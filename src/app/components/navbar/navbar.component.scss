@@ -655,6 +655,17 @@ $unverified: #ff8a5b;
     background: #ca33e9;
     box-shadow: 0 2px 16px rgba(184, 0, 224, 0.3);
   }
+
+  &.is-quiet {
+    background: transparent;
+    color: var(--text-secondary);
+
+    &:hover {
+      background: var(--bg-raised);
+      box-shadow: none;
+      color: var(--text-primary);
+    }
+  }
 }
 
 .nav-settings {

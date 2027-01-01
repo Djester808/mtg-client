@@ -59,7 +59,7 @@ export class CollectionPickerDialogComponent implements OnChanges {
   normal = 0;
   foil = 0;
   etched = 0;
-  @Input() heading = 'Choose Collection';
+  @Input() heading = 'Choose collection';
   /** Sentence above the list explaining what will happen. */
   @Input() lead = '';
   @Input() targets: CollectionDto[] = [];

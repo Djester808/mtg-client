@@ -525,7 +525,7 @@
   <!-- Move-card dialog (shared with the list's merge dialog). -->
   <app-collection-picker-dialog
     *ngIf="moves.moveCard as moving"
-    heading="Move Card"
+    heading="Move card"
     [lead]="moves.moveLead(moving)"
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"

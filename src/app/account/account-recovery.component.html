@@ -1,0 +1,95 @@
+<div class="auth-page">
+  <div class="auth-card animate-fade-up">
+    <h1>Reset your password</h1>
+    @if (!done()) {
+      <form #request="ngForm" class="auth-form" (ngSubmit)="send(request)">
+        <div class="field-group">
+          <label class="field-label" for="recovery-email">Account email</label>
+          <input
+            class="auth-field"
+            id="recovery-email"
+            name="email"
+            type="email"
+            email
+            [(ngModel)]="email"
+            (ngModelChange)="faults.changed('recovery-email')"
+            #emailModel="ngModel"
+            required
+            maxlength="254"
+            autocomplete="email"
+            aria-describedby="recovery-email-note"
+            [attr.aria-invalid]="faults.bad('recovery-email', emailModel) || null"
+          />
+          <app-field-note
+            id="recovery-email-note"
+            [error]="faults.text('recovery-email', emailModel, rules.email)"
+          />
+        </div>
+        <button
+          class="submit-btn"
+          [class.is-second]="requested()"
+          [class.is-loading]="busy() && !requested()"
+        >
+          <span>{{ requested() ? 'Send another code' : 'Send reset code' }}</span>
+        </button>
+      </form>
+    }
+    <p role="status" class="recovery-notice">{{ notice() }}</p>
+    @if (requested() && !done()) {
+      <form #reset="ngForm" class="auth-form" (ngSubmit)="save(reset)">
+        <div class="field-group">
+          <label class="field-label" for="reset-code">Six-digit code</label>
+          <input
+            class="auth-field code-field"
+            id="reset-code"
+            name="code"
+            [(ngModel)]="code"
+            (ngModelChange)="faults.changed('reset-code')"
+            #codeModel="ngModel"
+            required
+            pattern="[0-9]{6}"
+            maxlength="6"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            aria-describedby="reset-code-note"
+            [attr.aria-invalid]="faults.bad('reset-code', codeModel) || null"
+          />
+          <app-field-note
+            id="reset-code-note"
+            [error]="faults.text('reset-code', codeModel, rules.code)"
+          />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="reset-password">New password</label>
+          <input
+            class="auth-field"
+            id="reset-password"
+            name="password"
+            [(ngModel)]="password"
+            (ngModelChange)="faults.changed('reset-password')"
+            #passwordModel="ngModel"
+            type="password"
+            required
+            minlength="8"
+            maxlength="128"
+            autocomplete="new-password"
+            aria-describedby="reset-password-note"
+            [attr.aria-invalid]="faults.bad('reset-password', passwordModel) || null"
+          />
+          <app-field-note
+            id="reset-password-note"
+            hint="At least 8 characters"
+            [error]="faults.text('reset-password', passwordModel, rules.password)"
+          />
+        </div>
+        <button class="submit-btn" [class.is-loading]="busy()">
+          <span>Reset password</span>
+        </button>
+      </form>
+    }
+    @if (done()) {
+      <a class="submit-btn" routerLink="/login">Sign in with your new password</a>
+    }
+    <p class="auth-link"><a class="auth-text-link" routerLink="/login">Back to sign in</a></p>
+  </div>
+</div>

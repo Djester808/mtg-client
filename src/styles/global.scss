@@ -584,30 +584,6 @@ body.is-dragging-card * {
 // ---- Shared component patterns ----------------------------
 // (hover:not(:disabled) and ::placeholder can't be expressed as pure utilities)
 @layer components {
-  .btn-gold {
-    width: 100%;
-    padding: 14px;
-    background: var(--gold);
-    border: none;
-    @include ctl-filled-forced(14px, 14px);
-    border-radius: 10px;
-    font-family: var(--font-display);
-    font-size: calc(13px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: #ffffff;
-    cursor: pointer;
-    transition: all 0.2s;
-
-    &:hover:not(:disabled) {
-      background: #ca33e9;
-      box-shadow: 0 4px 24px rgba(184, 0, 224, 0.35);
-      transform: translateY(-1px);
-    }
-    // Disabled: the one global rule at the top of this file (40 %, not-allowed).
-  }
-
   .field-input {
     width: 100%;
     padding: 12px 16px;
@@ -644,15 +620,6 @@ body.is-dragging-card * {
     color: var(--text-secondary);
   }
 
-  // The rule a label carries beside its name, e.g. "(8-128 characters)".
-  // inline-block: at a large text size the rule moves to the next line whole instead of
-  // breaking at its en dash ("(8-" / "128 characters)").
-  .field-label-hint {
-    display: inline-block;
-    font-weight: 400;
-    color: var(--text-dim);
-  }
-
   // What sits under a field: its live hint (password strength) and its error.
   .field-hint,
   .field-error {
@@ -676,14 +643,7 @@ body.is-dragging-card * {
     }
   }
 
-  // The sign-in and register column: as wide as an email address asks on a desktop, which is
-  // the longest thing typed there, and the whole card on a phone. Its fields fill it.
-  .auth-form {
-    width: 100%;
-    max-width: calc(320px * var(--text-scale, 1));
-    margin-inline: auto;
-  }
-
+  // A field of the sign-in, register and reset forms; their frame is `_auth-frame.scss`.
   .auth-form .auth-field {
     @include ctl-field;
     height: auto;
@@ -6391,13 +6351,6 @@ app-collection-detail .card-tile {
   width: 116px;
   height: 30px;
   object-fit: contain;
-}
-.compleat-auth-logo {
-  display: block;
-  width: 112px;
-  height: 112px;
-  object-fit: contain;
-  margin: 0 auto 20px;
 }
 ::selection {
   background: rgba(184, 0, 224, 0.35);

@@ -1,0 +1,111 @@
+// The one frame of sign in, create account and reset password (MtgEngine#1200): the heading,
+// the fields and one main button. A phone has no card around it, so the fields take the width;
+// from `$bp-phone` it is a 384 px card in the middle, as wide as the reader's text asks.
+@use 'breakpoints' as *;
+@use 'controls' as *;
+@use 'preferences' as *;
+
+@mixin auth-frame {
+  :host {
+    display: block;
+    height: 100%;
+  }
+
+  .auth-page {
+    display: flex;
+    justify-content: center;
+    min-height: 100%;
+    background: var(--bg-void);
+  }
+
+  .auth-card {
+    width: 100%;
+    height: fit-content;
+    // 12 px above: with the keyboard up at 375 × 407 the Sign in button still ends in view.
+    padding: 12px 16px 24px;
+
+    @include from($bp-phone) {
+      @include preferences-card;
+      margin-block: auto;
+      max-width: calc(384px * var(--text-scale, 1));
+      padding: 24px 32px;
+    }
+  }
+
+  h1 {
+    @include preferences-title;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  // A tick box and the link beside it; the link takes its own line when it does not fit.
+  .auth-split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 16px;
+  }
+
+  .auth-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ctl-h);
+    color: var(--text-secondary);
+
+    input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+    }
+  }
+
+  .auth-text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ctl-h);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--accent-text);
+    cursor: pointer;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .submit-btn {
+    @include ctl-button(primary);
+    @include ctl-wrap;
+    width: 100%;
+    margin-top: 8px;
+
+    // Only the button that goes on: the one beside it (send another code) stays plain.
+    &.is-second {
+      background: var(--bg-raised);
+      border-color: var(--ctl-border);
+      color: var(--text-primary);
+    }
+  }
+
+  .auth-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: 4px;
+    margin-top: 8px;
+    color: var(--text-secondary);
+  }
+}
