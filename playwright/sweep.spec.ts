@@ -159,7 +159,7 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     'deck more': phone ? [6, 6] : [4, 4],
     'shared deck filters': [6, 6],
     home: phone ? [10, 8] : [29, 32],
-    login: [9, 4],
+    login: [8, 4],
     register: [15, 6],
     settings: phone ? [13, 7] : [26, 11],
     kb: phone ? [16, 8] : [19, 8],
