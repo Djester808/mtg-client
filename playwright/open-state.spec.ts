@@ -44,7 +44,7 @@ async function measure(button: Locator) {
       : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
     const disc = b.closest('app-collection-filters :is([data-chips="colors"], [data-chips="cmc"])');
     const s = getComputedStyle(face);
-    const caret = b.querySelector('.cp-check-caret, .set-trigger-arrow');
+    const caret = b.querySelector('.cp-check-caret, .asm-chev');
     const bar = b.closest('.fc-bar');
     const label = b.querySelector('.ctl-toggle-label > span');
     const glyph = label?.querySelector('i');
@@ -106,7 +106,7 @@ async function measure(button: Locator) {
       shadow: s.boxShadow,
       radius: s.borderRadius,
       flip: b.matches('.ct-flip, .modal-flip-btn, .card-flip-btn, .result-flip-btn'),
-      chosenSet: !!b.querySelector('.set-trigger-code'),
+      chosenSet: !!b.closest('app-set-picker') && b.textContent!.includes('·'),
       rarity: b.matches('.rarity-badge') && !b.closest('.binder-panel'),
       outer: !disc && b.matches('.color-chip'),
       disc: disc && {
@@ -182,13 +182,12 @@ async function contrast(page: Page, look: Look) {
   expect.soft([...border.unread, ...label.unread]).toEqual([]);
   expect.soft(border.inks[0]?.ratio).toBeGreaterThanOrEqual(3);
   if (look.chosenSet) {
-    for (const part of ['set-trigger-code', 'set-trigger-name'])
-      expect
-        .soft(
-          label.inks.some((ink) => ink.what.includes(part)),
-          part,
-        )
-        .toBe(true);
+    expect
+      .soft(
+        label.inks.some((ink) => ink.what.includes('asm-label')),
+        'asm-label',
+      )
+      .toBe(true);
   }
   if (look.rarity || look.flip) expect.soft(label.inks.length).toBeGreaterThan(0);
   if (mana) expect.soft(label.inks).toHaveLength(1);
@@ -586,21 +585,21 @@ test.describe('mouse including folded layouts', () => {
           await check(scope.locator('.rarity-common'), 'Rarity');
           return;
         }
-        const trigger = scope.locator('.set-trigger');
+        const trigger = scope.locator('app-set-picker .asm-btn');
+        const menu = page.locator('.asm-menu');
         if (kind === 'chosen Set') {
           await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
           await trigger.click();
-          await scope.locator('.set-option').first().click();
-          await expect(trigger.locator('.set-trigger-code')).toHaveText('UND');
-          await expect(trigger.locator('.set-trigger-name')).toHaveText('Unsanctioned');
+          await menu.locator('[role=option]').nth(1).click();
+          await expect(trigger.locator('.asm-label')).toHaveText('UND · Unsanctioned');
         }
         await check(trigger, 'set-list');
-        await expect(trigger).toBeFocused();
-        await expect(scope.locator('.set-dropdown')).toBeVisible();
-        await trigger.press('Space');
+        await expect(menu).toBeVisible();
+        // A phone draws the list as a sheet, which holds the focus until it closes.
+        await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
         await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-        await expect(scope.locator('.set-dropdown')).toHaveCount(0);
+        await expect(menu).toHaveCount(0);
       });
     }
   }

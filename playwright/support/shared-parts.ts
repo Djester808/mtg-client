@@ -210,6 +210,7 @@ export const sharedParts = {
       'Account identity section',
     ),
     omit('app-load-error', 'components/card-community/card-community', 'Community tab'),
+    omit('app-load-error', 'components/set-picker/set-picker', 'Failed set list, inside its menu'),
     omit('app-load-error', 'components/card-history-panel/card-history-panel', 'History tab'),
     omit('app-load-error', 'components/card-modal/card-modal', 'Card window subrequest'),
     omit('app-load-error', 'components/card-prices-panel/card-prices-panel', 'Prices tab'),

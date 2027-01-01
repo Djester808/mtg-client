@@ -259,15 +259,16 @@ test('the chosen deck format row carries the check mark', async ({ page, context
 // A late filter change can restart the debounce after openRoute froze Date.now (#1108).
 // Open once, then advance only the clock until the list has something to choose.
 async function openSetList(page: Page, scope: Locator) {
-  const trigger = scope.locator('.set-trigger');
+  const trigger = scope.locator('app-set-picker .asm-btn');
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  const rows = scope.locator('.set-option');
+  // The list is lifted to the body; its first row is "All sets".
+  const rows = page.locator('.asm-menu [role=option]');
   await expect
     .poll(
       async () => {
         await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-        return rows.first().isVisible();
+        return rows.nth(1).isVisible();
       },
       { message: 'the open set list shows a choice' },
     )
@@ -310,9 +311,9 @@ for (const host of ['home', 'card-search']) {
     const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
     if (await toggle.isVisible()) await toggle.click();
     const rows = await openSetList(page, scope);
-    await rows.first().click();
-    await scope.locator('.set-trigger').click();
-    await checkMarks(page, rows, rows.and(scope.locator('.is-active')), `set-${host}`);
+    await rows.nth(1).click();
+    await scope.locator('app-set-picker .asm-btn').click();
+    await checkMarks(page, rows, rows.and(page.locator('.is-active')), `set-${host}`);
   });
 }
 
@@ -370,31 +371,45 @@ for (const host of ['home', 'add-cards']) {
       }
       const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
       if (await toggle.isVisible()) await toggle.click();
-      const row = (await openSetList(page, scope)).first();
+      const row = (await openSetList(page, scope)).nth(1);
       const height = async () => {
         await settle(row);
         return (await row.boundingBox())!.height;
       };
       const before = await height();
       await row.click();
-      await scope.locator('.set-trigger').click();
+      await scope.locator('app-set-picker .asm-btn').click();
       await expect(row).toHaveClass(/is-active/);
       await capture(page, `set-row-${host}-${scale}`);
-      const onTop = await scope.locator('.set-search-input').evaluate((input) => {
-        input.scrollIntoView({ block: 'center' });
-        const box = input.getBoundingClientRect();
+      // One set needs no find field: the chosen row stands for the open list.
+      const onTop = await row.evaluate((el) => {
+        el.scrollIntoView({ block: 'nearest' });
+        const box = el.getBoundingClientRect();
         const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        return hit === input;
+        return el.contains(hit);
       });
       expect.soft(onTop, 'nothing painted over the open list').toBe(true);
       expect.soft(Math.abs((await height()) - before), 'row growth').toBeLessThan(0.5);
-      const name = await row.locator('.set-opt-name').evaluate((el) => {
+      const name = await row.locator('.name').evaluate((el) => {
+        // The text node beside the set symbol.
+        const text = Array.from(el.childNodes).find(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim(),
+        )!;
         const range = document.createRange();
-        range.selectNodeContents(el);
-        return { cut: el.scrollWidth - el.clientWidth, lines: range.getClientRects().length };
+        range.selectNodeContents(text);
+        const words = text.textContent!.trim().split(/\s+/);
+        return {
+          cut: el.scrollWidth - el.clientWidth,
+          broken: words.filter((word) => {
+            const at = text.textContent!.indexOf(word);
+            range.setStart(text, at);
+            range.setEnd(text, at + word.length);
+            return range.getClientRects().length > 1;
+          }),
+        };
       });
       expect.soft(name.cut, 'name cut').toBeLessThanOrEqual(0);
-      expect.soft(name.lines, 'one word on one line').toBe(1);
+      expect.soft(name.broken, 'no word split over lines').toEqual([]);
     });
   }
 }

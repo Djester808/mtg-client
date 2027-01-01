@@ -96,7 +96,7 @@ for (const host of ['home', 'binder', 'add']) {
         const filters = page.locator(panel + ' app-filter-facets');
         await capture(page, 'drawer-branch', filters);
         expect(
-          await filters.locator('.fx-cmc, .set-trigger').evaluateAll((es) =>
+          await filters.locator('.fx-cmc, app-set-picker .asm-btn').evaluateAll((es) =>
             es.map((e) => {
               const { x, y, width, height } = e.getBoundingClientRect();
               return [x, y, width, height];
@@ -109,12 +109,12 @@ for (const host of ['home', 'binder', 'add']) {
           [1182.34375, 601.984375, 81.359375, 24],
         ]);
       }
-      await page.locator(panel + ' .set-trigger').click();
-      await page
-        .locator(panel + ' .set-option')
-        .first()
-        .click();
-      await expect(page.locator(panel + ' .set-trigger-name')).toHaveText(setName);
+      await page.locator(panel + ' app-set-picker .asm-btn').click();
+      // The list is lifted to the body; its first row is "All sets".
+      await page.locator('.asm-menu [role=option]').nth(1).click();
+      await expect(page.locator(panel + ' app-set-picker .asm-label')).toHaveText(
+        'PAFR · ' + setName,
+      );
     }
     await sweep(page, {
       widths,
@@ -127,15 +127,15 @@ for (const host of ['home', 'binder', 'add']) {
           await shot(page, host + '-pips', scope + ' .chip-row:has(.color-chip)');
           await chips.first().click();
           if (host === 'add') {
-            await expect(page.locator(panel + ' .set-trigger-code')).toHaveText('PAFR');
-            await shot(page, 'set', panel + ' .set-trigger');
+            await expect(page.locator(panel + ' app-set-picker .asm-label')).toContainText('PAFR');
+            await shot(page, 'set', panel + ' app-set-picker .asm-btn');
           }
         }
         if (host === 'add' && width < 640)
           expect
             .soft(
               await page
-                .locator(panel + ' .set-trigger-name')
+                .locator(panel + ' app-set-picker .asm-label')
                 .evaluate((e) => getComputedStyle(e).textAlign),
               where,
             )
@@ -167,7 +167,7 @@ for (const host of ['home', 'binder', 'add']) {
             expect.soft(boxes[0].ratio, where).toBeCloseTo(ratios.get(width)!, 2);
         }
         if (host === 'add' && width >= 640)
-          await noCutText(page, panel + ' .set-trigger', { where });
+          await noCutText(page, panel + ' app-set-picker .asm-btn', { where });
         expect
           .soft(
             boxes.every(

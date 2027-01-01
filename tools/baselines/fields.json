@@ -42,9 +42,6 @@
     "src/app/components/card-search-panel/build-search-tools.component.html": {
       "input app-search-input [placeholder]= search.commanderFilter || narrow || (!phone() && bp.isShortLandscape()) ? 'Search' : deckQuery !== null ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": 1
     },
-    "src/app/components/card-search-panel/card-search-panel.component.html": {
-      "input aria-label=Search sets": 1
-    },
     "src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html": {
       "input app-search-input placeholder=Search by name, creature type or rules text…": 1
     },
@@ -59,8 +56,7 @@
       "input app-search-input placeholder=Search decks or players…": 1
     },
     "src/app/home/home.component.html": {
-      "input placeholder=Search for any card…": 1,
-      "input placeholder=Search sets…": 1
+      "input placeholder=Search for any card…": 1
     },
     "src/app/kb/kb.component.html": {
       "input app-search-input placeholder=Search the rules…": 1

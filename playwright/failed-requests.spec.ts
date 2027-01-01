@@ -368,17 +368,17 @@ for (const variant of ['normal', 'large', '320', '320large']) {
           rows.length,
         );
         const toggle = host.locator('.fx-toggle[aria-expanded=false]');
-        if (!(await host.locator('.set-trigger').isVisible()) && (await toggle.isVisible()))
-          await toggle.click();
-        await host.locator('.set-trigger').click();
+        const picker = host.locator('app-set-picker .asm-btn');
+        if (!(await picker.isVisible()) && (await toggle.isVisible())) await toggle.click();
+        await picker.click();
         await recover(
           page,
           add ? 'add-sets' : 'home-sets',
           sets,
           "Sets didn't load",
-          scope + ' .set-list',
+          '.asm-menu section',
         );
-        await expect(host.locator('.set-no-results')).toHaveText('No sets to show');
+        await expect(page.locator('.asm-menu .app-menu-empty')).toHaveText('No sets to show');
       });
     }
 

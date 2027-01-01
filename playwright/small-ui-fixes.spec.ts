@@ -56,10 +56,11 @@ for (const host of ['binder', 'deck'] as const)
     await settleLayout(page);
     await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
 
-    await panel.locator('.set-trigger').click();
-    await panel.locator('.set-option').first().click();
-    const name = panel.locator('.set-trigger-name');
-    await expect(name).toHaveText(setName);
+    const set = panel.locator('app-set-picker .asm-btn');
+    await set.click();
+    await page.locator('.asm-menu [role=option]').nth(1).click();
+    const name = set.locator('.asm-label');
+    await expect(name).toHaveText('PAFR · ' + setName);
     for (const [width, scale] of [
       [375, 1],
       [640, 1],
@@ -69,7 +70,7 @@ for (const host of ['binder', 'deck'] as const)
       await resize(page, { width, height: 667 });
       await textScale(page, scale);
       await settleLayout(page);
-      await panel.locator('.set-trigger').scrollIntoViewIfNeeded();
+      await set.scrollIntoViewIfNeeded();
       if (scale > 1) {
         const lines = await name.evaluate((el) => {
           const range = document.createRange();
@@ -115,10 +116,10 @@ for (const scheme of ['light', 'dark'] as const)
     const panel = page.locator('app-card-search-panel.is-open');
     await expect(panel).toBeVisible();
     await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-    await panel.locator('.set-trigger').click();
-    await panel.locator('.set-option').first().click();
-    await panel.locator('.set-trigger').click();
-    const icon = panel.locator('.set-option.is-active app-set-icon img');
+    await panel.locator('app-set-picker .asm-btn').click();
+    await page.locator('.asm-menu [role=option]').nth(1).click();
+    await panel.locator('app-set-picker .asm-btn').click();
+    const icon = page.locator('.asm-menu [role=option].is-active app-set-icon img');
     await expect(icon).toHaveCSS('filter', 'invert(0.88)');
     await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
     await expect(icon).toHaveCSS('filter', scheme === 'light' ? 'none' : 'invert(1)');

@@ -64,7 +64,9 @@ async function settleSets(page: Page) {
 
 /** A phone keeps the Add cards filters behind their pill. */
 async function reveal(page: Page, host: string) {
-  const picker = page.locator(scopeOf(host) + ' app-set-picker, ' + scopeOf(host) + ' .set-trigger');
+  const picker = page.locator(
+    scopeOf(host) + ' app-set-picker, ' + scopeOf(host) + ' .set-trigger',
+  );
   if (!(await picker.first().isVisible())) {
     const toggle = page.locator(scopeOf(host) + ' .fx-toggle[aria-expanded=false]');
     if (await toggle.isVisible()) await toggle.click();
@@ -76,111 +78,115 @@ const button = (page: Page, host: string) =>
   page.locator(scopeOf(host)).getByRole('combobox', { name: /^Set: / });
 
 for (const host of HOSTS) {
-  test(host + ': the set picker is the shared dropdown, with find, symbols and counts', async ({
-    page,
-    context,
-  }, info) => {
-    await open(page, context, host);
-    const set = button(page, host);
-    await expect(set).toHaveAccessibleName('Set: All sets');
-    const phone = page.viewportSize()!.width < 640;
-    expect((await set.boundingBox())!.height).toBeCloseTo(
-      ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width),
-      0,
-    );
-    await capture(page, host + '-closed');
+  test(
+    host + ': the set picker is the shared dropdown, with find, symbols and counts',
+    async ({ page, context }, info) => {
+      await open(page, context, host);
+      const set = button(page, host);
+      await expect(set).toHaveAccessibleName('Set: All sets');
+      const phone = page.viewportSize()!.width < 640;
+      expect((await set.boundingBox())!.height).toBeCloseTo(
+        ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width),
+        0,
+      );
+      await capture(page, host + '-closed');
 
-    await set.press('Enter');
-    const menu = page.locator('.asm-menu');
-    const rows = menu.getByRole('option');
-    await expect(rows).toHaveCount(SETS.length + 1);
-    await expect(rows.first()).toHaveAccessibleName(/All sets/);
-    await expect(rows.nth(1).locator('app-set-icon img')).toHaveCount(1);
-    await expect(rows.nth(1).locator('.asm-detail')).toHaveText('1,234');
-    await expect(menu.getByRole('combobox', { name: 'Find an option' })).toBeVisible();
-    if (phone) {
-      await expect(page.getByRole('dialog', { name: 'Set' })).toBeVisible();
-      await expect(menu.getByRole('button', { name: 'Close sets' })).toBeVisible();
-    }
-    await settleLayout(page);
-    await capture(page, host + '-open');
+      await set.press('Enter');
+      const menu = page.locator('.asm-menu');
+      const rows = menu.getByRole('option');
+      await expect(rows).toHaveCount(SETS.length + 1);
+      await expect(rows.first()).toHaveAccessibleName(/All sets/);
+      await expect(rows.nth(1).locator('app-set-icon img')).toHaveCount(1);
+      await expect(rows.nth(1).locator('.asm-detail')).toHaveText('1,234');
+      await expect(menu.getByRole('combobox', { name: 'Find an option' })).toBeVisible();
+      if (phone) {
+        await expect(page.getByRole('dialog', { name: 'Set' })).toBeVisible();
+        await expect(menu.getByRole('button', { name: 'Close sets' })).toBeVisible();
+      }
+      await settleLayout(page);
+      await capture(page, host + '-open');
 
-    const find = menu.getByRole('combobox', { name: 'Find an option' });
-    await find.fill('pafr');
-    await expect(rows).toHaveCount(1);
-    await find.press('Enter');
-    await expect(menu).toHaveCount(0);
-    await expect(set).toBeFocused();
-    await expect(set).toHaveAccessibleName(
-      'Set: PAFR · Adventures in the Forgotten Realms Promos',
-    );
-    await capture(page, host + '-chosen');
+      const find = menu.getByRole('combobox', { name: 'Find an option' });
+      await find.fill('pafr');
+      await expect(rows).toHaveCount(1);
+      await find.press('Enter');
+      await expect(menu).toHaveCount(0);
+      await expect(set).toBeFocused();
+      await expect(set).toHaveAccessibleName(
+        'Set: PAFR · Adventures in the Forgotten Realms Promos',
+      );
+      await capture(page, host + '-chosen');
 
-    const clear = page.locator(scopeOf(host)).getByRole('button', { name: 'Clear set filter' });
-    const box = (await clear.boundingBox())!;
-    const size = ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width);
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(size - 0.5);
-    await clear.press('Enter');
-    await expect(set).toHaveAccessibleName('Set: All sets');
-    await expect(set).toBeFocused();
-    await expect(clear).toHaveCount(0);
-  });
+      const clear = page.locator(scopeOf(host)).getByRole('button', { name: 'Clear set filter' });
+      const box = (await clear.boundingBox())!;
+      const size = ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(size - 0.5);
+      await clear.press('Enter');
+      await expect(set).toHaveAccessibleName('Set: All sets');
+      await expect(set).toBeFocused();
+      await expect(clear).toHaveCount(0);
+    },
+  );
 
-  test(host + ': a failed set list says so in the list and Try again reads it', async ({
-    page,
-    context,
-  }) => {
-    await open(page, context, host, 1);
-    await button(page, host).click();
-    const menu = page.locator('.asm-menu');
-    await expect(menu).toContainText("Sets didn't load");
-    await expect(menu.getByRole('option')).toHaveCount(0);
-    await capture(page, host + '-failed');
-    await menu.getByRole('button', { name: 'Try again' }).click();
-    await expect(menu.getByRole('option')).toHaveCount(SETS.length + 1);
-  });
+  test(
+    host + ': a failed set list says so in the list and Try again reads it',
+    async ({ page, context }) => {
+      await open(page, context, host, 1);
+      await button(page, host).click();
+      const menu = page.locator('.asm-menu');
+      await expect(menu).toContainText("Sets didn't load");
+      await expect(menu.getByRole('option')).toHaveCount(0);
+      await capture(page, host + '-failed');
+      await menu.getByRole('button', { name: 'Try again' }).click();
+      await expect(menu.getByRole('option')).toHaveCount(SETS.length + 1);
+    },
+  );
 
-  test(host + ': the list and the chosen set fit every width and text size', async ({
-    page,
-    context,
-  }) => {
-    test.setTimeout(240_000);
-    await open(page, context, host);
-    await sweep(page, {
-      widths: [320, 375, { width: 667, height: 375 }, 768, 1280, 1920],
-      scales: [1, 2],
-      each: async ({ where }) => {
-        await reveal(page, host);
-        const set = button(page, host);
-        await set.scrollIntoViewIfNeeded();
-        await set.click();
-        const menu = page.locator('.asm-menu');
-        await expect(menu.getByRole('option').first()).toBeVisible();
-        await settleLayout(page);
-        await capture(page, host + '-open-' + where);
-        const out = await menu.locator('section').evaluate((el) => {
-          const box = el.getBoundingClientRect();
-          return [
-            -box.left,
-            box.right - innerWidth,
-            -box.top,
-            box.bottom - innerHeight,
-            ...Array.from(el.querySelectorAll('.choices, .name, .asm-detail'), (item) =>
-              item.scrollWidth - item.clientWidth,
-            ),
-          ];
-        });
-        expect.soft(Math.max(...out), where + ' list').toBeLessThanOrEqual(0.5);
-        await menu.getByRole('option').nth(1).click();
-        await expect(menu).toHaveCount(0);
-        await expect(set).toHaveAccessibleName(/LTC/);
-        await settleLayout(page);
-        await capture(page, host + '-chosen-' + where);
-        await noHorizontalScroll(page, where, true);
-        await page.locator(scopeOf(host)).getByRole('button', { name: 'Clear set filter' }).click();
-      },
-    });
-  });
+  test(
+    host + ': the list and the chosen set fit every width and text size',
+    async ({ page, context }) => {
+      test.setTimeout(240_000);
+      await open(page, context, host);
+      await sweep(page, {
+        widths: [320, 375, { width: 667, height: 375 }, 768, 1280, 1920],
+        scales: [1, 2],
+        each: async ({ where }) => {
+          await reveal(page, host);
+          const set = button(page, host);
+          await set.scrollIntoViewIfNeeded();
+          await set.click();
+          const menu = page.locator('.asm-menu');
+          await expect(menu.getByRole('option').first()).toBeVisible();
+          await settleLayout(page);
+          await capture(page, host + '-open-' + where);
+          const out = await menu.locator('section').evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return [
+              -box.left,
+              box.right - innerWidth,
+              -box.top,
+              box.bottom - innerHeight,
+              ...Array.from(
+                el.querySelectorAll('.choices, .name, .asm-detail'),
+                (item) => item.scrollWidth - item.clientWidth,
+              ),
+            ];
+          });
+          expect.soft(Math.max(...out), where + ' list').toBeLessThanOrEqual(0.5);
+          await menu.getByRole('option').nth(1).click();
+          await expect(menu).toHaveCount(0);
+          await expect(set).toHaveAccessibleName(/LTC/);
+          await settleLayout(page);
+          await capture(page, host + '-chosen-' + where);
+          await noHorizontalScroll(page, where, true);
+          await page
+            .locator(scopeOf(host))
+            .getByRole('button', { name: 'Clear set filter' })
+            .click();
+        },
+      });
+    },
+  );
 }
 
 test('Home draws the set before Sort, as Add cards does', async ({ page, context }) => {
