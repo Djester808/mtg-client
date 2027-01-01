@@ -179,18 +179,21 @@ test('chart values: a name and its figures on one line, rows as high as a contro
 test('a chart value name is a link in the link colour', async ({ page, context }) => {
   await open(page, context, true);
   await openValues(page);
-  const colors = await page.locator('.scatter-card').first().evaluate((el) => {
-    const probe = document.createElement('span');
-    probe.style.color = 'var(--accent-text)';
-    el.append(probe);
-    const wanted = getComputedStyle(probe).color;
-    probe.remove();
-    return {
-      color: getComputedStyle(el).color,
-      wanted,
-      line: getComputedStyle(el).textDecorationLine,
-    };
-  });
+  const colors = await page
+    .locator('.scatter-card')
+    .first()
+    .evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent-text)';
+      el.append(probe);
+      const wanted = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        color: getComputedStyle(el).color,
+        wanted,
+        line: getComputedStyle(el).textDecorationLine,
+      };
+    });
   expect(colors.color).toBe(colors.wanted);
   expect(colors.line).toBe('underline');
 });
@@ -212,11 +215,13 @@ test('figures of a card wrap two to a line at large text, and one is singular', 
     await fonts(page, face);
     await textScale(page, 2);
     await settleLayout(page);
-    const tops = await page.locator('.explore-entry .entry-metrics').evaluateAll((all) =>
-      all.map((m) =>
-        Array.from(m.children, (c) => Math.round(c.getBoundingClientRect().top)).slice(0, 2),
-      ),
-    );
+    const tops = await page
+      .locator('.explore-entry .entry-metrics')
+      .evaluateAll((all) =>
+        all.map((m) =>
+          Array.from(m.children, (c) => Math.round(c.getBoundingClientRect().top)).slice(0, 2),
+        ),
+      );
     expect(tops.length, face).toBe(NAMES.length);
     for (const [a, b] of tops) expect.soft(b, `${face}: first two figures on one line`).toBe(a);
   }
