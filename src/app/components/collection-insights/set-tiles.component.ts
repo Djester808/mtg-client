@@ -17,12 +17,8 @@ import {
 } from '@angular/core';
 import { InsightTableComponent } from './insight-table.component';
 import { View } from '../../services/chart-views';
-import {
-  insightRows,
-  tileCaption,
-  setLayouts,
-  TileModel,
-} from '../../services/collection-insights.service';
+import { insightRows, setLayouts, TileModel } from '../../services/collection-insights.service';
+import { tileCaption } from '../../services/tile-caption';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { StatsChartComponent } from '../stats-chart/stats-chart.component';
 

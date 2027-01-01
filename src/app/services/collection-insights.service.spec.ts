@@ -1,12 +1,12 @@
 import {
   insightRows,
   presentInsights,
-  tileCaption,
   tileLayout,
   setBreakdown,
   setLayouts,
   splitSegments,
 } from './collection-insights.service';
+import { tileCaption } from './tile-caption';
 
 const p = (label: string, value: number) => ({ label, value });
 
