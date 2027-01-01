@@ -41,7 +41,7 @@ import { coverArt } from '../../utils/cover-art';
     }
     @if (missing) {
       @if (name) {
-        <span class="message"
+        <span class="message" [class.waiting]="!failed()"
           ><b>{{ name }}</b>
           @if (failed()) {
             <span>Picture didn't load</span>
@@ -179,6 +179,10 @@ import { coverArt } from '../../utils/cover-art';
     /* The slot prints the name itself; the box says only that the picture failed. */
     :host(.captioned) b {
       display: none;
+    }
+    /* With the name outside the box, a waiting picture has nothing else to show. */
+    :host(.captioned) .message.waiting + i {
+      display: grid;
     }
     @container (width < 90px) {
       :host([framed]) .message span {
