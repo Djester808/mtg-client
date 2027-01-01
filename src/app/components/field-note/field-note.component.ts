@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular/core';
 
 /**
  * What stands under a field (MtgEngine#1200): its hint, or what is wrong in the same place.
@@ -10,7 +10,6 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   selector: 'app-field-note',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.is-empty]': '!error && !hint' },
   template: `<div role="alert">
       @if (error) {
         <p class="field-error auth-error">
@@ -42,4 +41,9 @@ export class FieldNoteComponent {
   @Input() hint = '';
   /** A hint that changes as the reader types is read out. */
   @Input() live = false;
+
+  @HostBinding('class.is-empty')
+  get empty(): boolean {
+    return !this.error && !this.hint;
+  }
 }

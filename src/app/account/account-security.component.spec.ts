@@ -176,7 +176,6 @@ describe('Account management screens', () => {
     const fixture = TestBed.createComponent(AccountRecoveryComponent);
     const host = fixture.nativeElement as HTMLElement;
     document.body.append(host);
-    const page = fixture.componentInstance;
     const press = async (id: string) => {
       fixture.detectChanges();
       await fixture.whenStable();
@@ -191,7 +190,13 @@ describe('Account management screens', () => {
     expect(said('recovery-email')).toBe('Enter an email like you@example.com.');
     expect(document.activeElement!.id).toBe('recovery-email');
 
-    page.email = 'nissa@example.test';
+    // Typed, not set on the component: it is OnPush and would not draw a value set from outside.
+    const type = (id: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('recovery-email', 'nissa@example.test');
     await press('recovery-email');
     expect(api.forgot).toHaveBeenCalled();
 
@@ -199,7 +204,7 @@ describe('Account management screens', () => {
     expect(said('reset-code')).toBe('Enter all six digits.');
     expect(document.activeElement!.id).toBe('reset-code');
 
-    page.code = '123456';
+    type('reset-code', '123456');
     await press('reset-code');
     expect(said('reset-password')).toBe('Use at least 8 characters.');
     expect(document.activeElement!.id).toBe('reset-password');

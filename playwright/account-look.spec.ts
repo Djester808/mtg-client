@@ -60,19 +60,6 @@ const purple = (page: Page) =>
 const boxOf = async (page: Page, selector: string) =>
   (await page.locator(selector).first().boundingBox())!;
 
-/**
- * The places under the heading of what must not move when an error comes. Measured from the
- * heading, so that focus scrolling a short screen moves nothing here.
- */
-const places = async (page: Page, selectors: string[]) => {
-  const top = (await boxOf(page, 'h1')).y;
-  const result: Record<string, number> = {};
-  for (const s of selectors) result[s] = Math.round((await boxOf(page, s)).y - top);
-  return result;
-};
-
-const signInParts = ['app-login h1', '#username', '#password', 'app-login .submit-btn'];
-
 async function buttonOnFirstScreen(page: Page, when: string) {
   const button = await boxOf(page, 'app-login .submit-btn');
   expect(button.y + button.height, `${when}: Sign in ends inside the screen`).toBeLessThanOrEqual(
