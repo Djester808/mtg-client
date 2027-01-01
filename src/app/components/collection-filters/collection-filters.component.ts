@@ -39,12 +39,11 @@ import { RetryHoldDirective } from '../load-error/retry-hold';
 import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
-import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
+import { FilterToken, SEARCH_OPTIONS, filterTokens, HostSheet } from './filter-tokens';
 import { placeUnderTrigger } from '../../shared/menu-placement';
 import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
 import { CollectionChoices } from '../../services/collection-api.service';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
-import { HostSheet } from './host-sheet';
 
 /** What a host without the server's choices hands the panel: the values of its own cards. */
 export interface HostChoices {
@@ -482,7 +481,8 @@ export class CollectionFiltersComponent
   }
 
   ngOnDestroy(): void {
-    if (this.expanded) this.entry.release();
+    // A turn of the phone takes the panel down while it is open: it gives back as a close does.
+    if (this.expanded && this.entry.held) this.releaseEntry();
     this.resize.disconnect();
     this.choices.close();
   }

@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { CollectionFiltersComponent } from './collection-filters.component';
-import { HostSheet } from './host-sheet';
+import { HostSheet } from './filter-tokens';
 
 // A page with filters of its own in the shared sheet (MtgEngine#1195). The browser's history is
 // faked here; playwright/explore-filter-sheet.spec.ts uses the real one.
