@@ -302,8 +302,9 @@ test('Explore explains both card filters and wraps missing art names at double s
     ready: '.card-preview',
   });
   const hint = 'Names or oracle IDs, separated by commas';
-  // A phone keeps these fields in the Filters sheet (MtgEngine#1195).
-  const narrow = page.viewportSize()!.width < 640;
+  // A phone, upright or on its side, keeps these fields in the Filters sheet (MtgEngine#1195).
+  const { width: across, height: down } = page.viewportSize()!;
+  const narrow = across < 640 || (down <= 540 && across > down);
   const filters = page.locator('.filters-trigger').first();
   const openSheet = async () => {
     if (!narrow) return;
