@@ -53,13 +53,12 @@ import { DialogFocusDirective } from '../shared/dialog-focus.directive';
 import { SignInLinkDirective } from '../shared/sign-in-link.directive';
 import {
   signInMessage,
-  SIGN_IN_LIST,
-  needsSignIn,
   LoadFailure,
   loadFailure,
   refusedQuery,
   searchPause,
 } from '../utils/http-error.utils';
+import { ENDED_OFFERS } from './explore-offers';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 @Component({
@@ -104,12 +103,7 @@ export class ExploreComponent {
   readonly notice = signal('');
   /** The request an ended session refused: Sign in stands where its answer would. */
   readonly ended = signal<'' | 'decks' | 'add' | 'copy'>('');
-  private readonly addOffer = needsSignIn('Sign in to add this card');
-  private readonly decksOffer = needsSignIn(SIGN_IN_LIST);
-  readonly copyOffer = needsSignIn('Sign in to copy this deck');
-  readonly dialogOffer = computed(() =>
-    this.ended() === 'decks' ? this.decksOffer : this.ended() === 'add' ? this.addOffer : null,
-  );
+  readonly offers = ENDED_OFFERS;
   readonly query = signal('');
   readonly section = signal('');
   readonly sort = signal('decks');
