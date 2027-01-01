@@ -493,7 +493,13 @@ export class CollectionFiltersComponent
       '.filter-token:not(.is-spare)',
     );
     const next = this.fit ? rest[index] : rest[Math.min(index, rest.length - 1)];
-    (next ?? this.trigger.nativeElement).focus({ preventScroll: true });
+    // The deck's row keeps only what fits: with no next chip in it, its Clear all is next.
+    const clear = this.fit
+      ? this.host.nativeElement.querySelector<HTMLButtonElement>(
+          '.filter-tokens .clear:not(.is-spare)',
+        )
+      : null;
+    (next ?? clear ?? this.trigger.nativeElement).focus({ preventScroll: true });
   }
 
   /**
