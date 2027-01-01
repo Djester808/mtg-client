@@ -5,6 +5,7 @@ import { catchError, of, switchMap, throwError, throwIfEmpty } from 'rxjs';
 import { AuthActions } from '../store/auth/auth.actions';
 import { selectToken, selectUsername } from '../store/auth/auth.selectors';
 import { AuthRefreshService } from '../services/auth-refresh.service';
+import { SignInReturn } from '../services/sign-in-return.service';
 
 const signed = (request: HttpRequest<unknown>, token: string) =>
   request.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
@@ -17,6 +18,7 @@ const signed = (request: HttpRequest<unknown>, token: string) =>
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const store = inject(Store);
   const refresh = inject(AuthRefreshService);
+  const signInReturn = inject(SignInReturn);
   // The store, not storage: subscribers to the store run on sign-in before AuthEffects
   // persists the token, so a request they fire would otherwise go out unsigned (#284).
   // restoreSession fills the store from storage at boot. Untracked, so a request sent from
@@ -42,15 +44,19 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       // The session is over. A read a guest may do must not ask them to sign in.
       const read = request.method === 'GET';
       if (!now.token && read) return next(request);
-      // Never replay one account's request as another's.
-      if (now.user !== sent.user) return throwError(() => error);
+      // Never replay one account's request as another's. Nor is its sign-in the other's.
+      const another = () => {
+        signInReturn.sessionEnded(sent.user);
+        return throwError(() => error);
+      };
+      if (now.user !== sent.user) return another();
       // Another request already refreshed while this one was in flight: replay, don't rotate again.
       if (now.token !== sent.token) return next(signed(request, now.token!));
       return refresh.refresh().pipe(
         catchError((failure) => {
           if (!(failure instanceof HttpErrorResponse && failure.status === 401))
             return throwError(() => failure);
-          store.dispatch(AuthActions.logout(true));
+          store.dispatch(AuthActions.logout(true, sent.user ?? undefined));
           // null: ask again as a guest.
           return read ? of(null) : throwError(() => failure);
         }),
@@ -60,9 +66,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
         // `next`, not the full chain: a second 401 reaches the caller instead of refreshing again.
         switchMap((renewed) => {
           if (!renewed) return next(request);
-          return renewed.username === sent.user
-            ? next(signed(request, renewed.token))
-            : throwError(() => error);
+          return renewed.username === sent.user ? next(signed(request, renewed.token)) : another();
         }),
       );
     }),

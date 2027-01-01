@@ -16,7 +16,8 @@ export const AuthActions = createActionGroup({
     'Register Success': props<{ token: string; username: string }>(),
     'Register Failure': props<{ error: string }>(),
 
-    Logout: (expired?: boolean) => ({ expired }),
+    /** `account` is whose session ran out, as the refused request was signed. */
+    Logout: (expired?: boolean, account?: string) => ({ expired, account }),
 
     'Restore Session': emptyProps(),
   },
