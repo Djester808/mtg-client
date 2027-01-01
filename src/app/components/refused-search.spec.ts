@@ -62,8 +62,8 @@ describe('Refused card searches', () => {
     [CoverPickerModalComponent, '.cp-search-input', 350, 40],
     [BackgroundPickerComponent, '.si-input', 550, 24],
     [CardScannerComponent, '.si-input', 0, 13],
-    [ExploreComponent, 'input[name=search]', 200, 0],
-    [ExploreComponent, 'input[name=search]', 0, 0],
+    [ExploreComponent, '.explore-search input', 200, 0],
+    [ExploreComponent, '.explore-search input', 0, 0],
   ] as const;
   for (const [component, selector, delay, limit] of screens) {
     it(
@@ -264,7 +264,7 @@ describe('Refused card searches', () => {
       f.detectChanges();
       tick(); // ngModel registers its control in a microtask.
       const host: HTMLElement = f.nativeElement;
-      const field = host.querySelector<HTMLInputElement>('input[name=search]')!;
+      const field = host.querySelector<HTMLInputElement>('.explore-search input')!;
       const type = (q: string) => {
         field.value = q;
         field.dispatchEvent(new Event('input'));
@@ -356,7 +356,7 @@ describe('Refused card searches', () => {
       f.detectChanges();
       tick();
       const host: HTMLElement = f.nativeElement;
-      const field = host.querySelector<HTMLInputElement>('input[name=search]')!;
+      const field = host.querySelector<HTMLInputElement>('.explore-search input')!;
       field.value = '[a';
       field.dispatchEvent(new Event('input'));
       field.form!.dispatchEvent(new Event('submit', { cancelable: true }));

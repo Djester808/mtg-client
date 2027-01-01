@@ -179,6 +179,18 @@ function reason(err: HttpErrorResponse, ai: boolean): string {
   return 'The server had a fault. Try again in a moment.';
 }
 
+export const SIGN_IN_SEARCH = 'Sign in to search';
+export const SIGN_IN_LIST = 'Sign in to see this';
+
+/** A read that cannot succeed until the reader has a session. */
+export function signInMessage(err: unknown, search = false): string {
+  return err instanceof HttpErrorResponse && err.status === 401
+    ? search
+      ? SIGN_IN_SEARCH
+      : SIGN_IN_LIST
+    : '';
+}
+
 export interface LoadFailure {
   message: string;
   refused?: true;
@@ -209,8 +221,12 @@ export function afterSearchPause<T>(): MonoTypeOperatorFunction<T> {
 /**
  * Keep the screen's own sentence as its heading; this is the reason under it. Empty for a
  * failure the server gave no general reason for (a 403, a 404), so a screen's advice stands.
+ * 'search' shows a refused query in the server's words. 'query' is a list read that was asked
+ * with words: a 401 says to sign in to search, and every other failure reads as a list's.
  */
-export function loadFailure(err: unknown, kind: boolean | 'search' = false): LoadFailure {
+export function loadFailure(err: unknown, kind: boolean | 'search' | 'query' = false): LoadFailure {
+  const signIn = signInMessage(err, kind === 'search' || kind === 'query');
+  if (signIn) return { message: signIn };
   if (kind === 'search') {
     const message = refusedQuery(err);
     if (message) return { message, refused: true };

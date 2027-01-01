@@ -11,7 +11,7 @@ const base64url = (value: object): string =>
  * will find a sane subject and an expiry far past any test run. It is never sent
  * anywhere, because every /api call is answered by the fixtures.
  */
-function fixtureToken(username: string): string {
+export function fixtureToken(username: string): string {
   const header = base64url({ alg: 'none', typ: 'JWT' });
   const claims = base64url({ sub: username, unique_name: username, exp: 4102444800 });
   return `${header}.${claims}.fixture`;

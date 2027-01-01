@@ -104,32 +104,6 @@
     "src/app/deck/deck-list/deck-list.component.html": {
       "input id=create-deck-name": 1
     },
-    "src/app/explore/commander-directory/commander-directory.component.html": {
-      "input [ngmodel]=state()['q'] ?? ''": 1,
-      "input placeholder=WUBRG; C for colorless": 1,
-      "select [ngmodel]=state()['mode'] ?? 'within'": 1,
-      "select [ngmodel]=state()['window'] ?? 'all'": 1,
-      "select [ngmodel]=state()['sort'] ?? 'decks'": 1,
-      "select [ngmodel]=state()['dir'] ?? 'desc'": 1,
-      "select [ngmodel]=state()['pageSize'] ?? '40'": 1
-    },
-    "src/app/explore/explore.component.html": {
-      "select [ngmodel]=p.variant": 1,
-      "select name=kind": 1,
-      "input name=search": 1,
-      "input [ngmodel]=query()": 1,
-      "select [ngmodel]=section()": 1,
-      "select [ngmodel]=sort()": 1,
-      "select [ngmodel]=view()": 1,
-      "select [ngmodel]=advanced().dir": 1,
-      "select [ngmodel]=advanced().group": 1,
-      "select [ngmodel]=advanced().color": 1,
-      "select [ngmodel]=advanced().rarity": 1,
-      "select [ngmodel]=advanced().type": 1,
-      "input placeholder=Name or ID": 2,
-      "select [(ngmodel)]=destination": 1,
-      "input [(ngmodel)]=quantity": 1
-    },
     "src/app/forum/forum-list/forum-list.component.html": {
       "input app-search-input placeholder=Search decks or players…": 1
     },
@@ -212,20 +186,6 @@
         "input username: height",
         "input username: one-border-in-use"
       ],
-      "explore": [
-        "input Filter cards: one-border-in-use",
-        "input WITH cards: one-border-in-use",
-        "input WITHOUT cards: one-border-in-use",
-        "input search: one-border-in-use",
-        "select Color identity: one-border-in-use",
-        "select Direction: one-border-in-use",
-        "select Group by: one-border-in-use",
-        "select Rarity: one-border-in-use",
-        "select Sort: one-border-in-use",
-        "select Type: one-border-in-use",
-        "select View: one-border-in-use",
-        "select kind: one-border-in-use"
-      ],
       "commanders": ["input Search all commanders…: one-border-in-use"],
       "deck-detail": [
         "input Add a tag: border-contrast",
@@ -307,32 +267,6 @@
         "input password: one-border-in-use",
         "input username: height",
         "input username: one-border-in-use"
-      ],
-      "explore": [
-        "input Filter cards: height",
-        "input Filter cards: one-border-in-use",
-        "input WITH cards: height",
-        "input WITH cards: one-border-in-use",
-        "input WITHOUT cards: height",
-        "input WITHOUT cards: one-border-in-use",
-        "input search: height",
-        "input search: one-border-in-use",
-        "select Color identity: height",
-        "select Color identity: one-border-in-use",
-        "select Direction: height",
-        "select Direction: one-border-in-use",
-        "select Group by: height",
-        "select Group by: one-border-in-use",
-        "select Rarity: height",
-        "select Rarity: one-border-in-use",
-        "select Sort: height",
-        "select Sort: one-border-in-use",
-        "select Type: height",
-        "select Type: one-border-in-use",
-        "select View: height",
-        "select View: one-border-in-use",
-        "select kind: height",
-        "select kind: one-border-in-use"
       ],
       "commanders": ["input Search all commanders…: one-border-in-use"],
       "deck-detail": [

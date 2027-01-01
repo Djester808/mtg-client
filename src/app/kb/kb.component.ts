@@ -1,3 +1,4 @@
+import { SignInReturn } from '../services/sign-in-return.service';
 import { loadFailure } from '../utils/http-error.utils';
 import {
   Component,
@@ -130,7 +131,11 @@ export class KbComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef,
     private zone: NgZone,
     private location: Location,
-  ) {}
+    login: SignInReturn,
+  ) {
+    const saved = login.keep(this, () => ({ searchQuery: this.searchQuery, tab: this.tab }));
+    if (saved) Object.assign(this, saved);
+  }
 
   ngOnInit(): void {
     this.searches
@@ -140,7 +145,7 @@ export class KbComponent implements OnInit, OnDestroy {
             ? of({ hits: [], total: 0 })
             : this.api.search(q).pipe(
                 catchError((err) => {
-                  this.searchFailed = loadFailure(err);
+                  this.searchFailed = loadFailure(err, 'query');
                   return of(null);
                 }),
               ),
@@ -159,6 +164,8 @@ export class KbComponent implements OnInit, OnDestroy {
       if (this.meta) this.openFromRoute();
     });
     this.load();
+    if (this.searchQuery) this.onSearch(this.searchQuery);
+    else if (this.tab === 'glossary') this.setTab('glossary');
   }
   ngOnDestroy(): void {
     this.selectionRequest?.unsubscribe();

@@ -478,7 +478,7 @@ export class DeckApiService {
             // This path uses fetch, so the auth interceptor never runs — mirror its
             // behaviour and log out on an expired session instead of a silent inline error.
             if (resp.status === 401 && token) {
-              this.zone.run(() => this.store.dispatch(AuthActions.logout()));
+              this.zone.run(() => this.store.dispatch(AuthActions.logout(true)));
             }
             emit({ type: 'error', message: await streamFailure(resp, 'Request failed') });
             this.zone.run(() => subscriber.complete());

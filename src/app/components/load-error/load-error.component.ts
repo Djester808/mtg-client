@@ -1,3 +1,5 @@
+import { SignInReturn } from '../../services/sign-in-return.service';
+import { SIGN_IN_SEARCH, SIGN_IN_LIST } from '../../utils/http-error.utils';
 import { focusHeading } from '../../shared/route-focus.service';
 import {
   AfterViewInit,
@@ -24,7 +26,7 @@ import { RetryHold } from './retry-hold';
  *
  * Headings name what failed, with no full stop: "Search didn't work" for any search,
  * "<Things> didn't load" for a read ("Cards didn't load", "This post didn't load"), and
- * "<Thing> not found" when there is nothing to retry. The action is "Try again".
+ * "<Thing> not found" when there is nothing to retry. A 401 replaces both the heading and the retry with sign-in.
  *
  * While `busy` the button stays focusable (aria-disabled, not disabled) so a keyboard or
  * screen-reader user who pressed it is not dropped to <body> mid-retry.
@@ -48,6 +50,10 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
   private frame = 0;
   private clearAlert?: ReturnType<typeof setTimeout>;
 
+  private readonly login = inject(SignInReturn);
+  signIn = false;
+  title = '';
+
   private readonly hold = new RetryHold();
   readonly held = this.hold.held;
   /** Said once, politely, when a wait ends. */
@@ -56,7 +62,9 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   /** A ProblemDetails sentence can repeat both the heading and the action verbatim. */
   get detail(): string {
-    return this.message === this.heading + '. ' + this.actionLabel + '.' ? '' : this.message;
+    return this.signIn || this.message === this.heading + '. ' + this.actionLabel + '.'
+      ? ''
+      : this.message;
   }
 
   get shown(): string {
@@ -64,6 +72,9 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   ngOnChanges(): void {
+    this.signIn =
+      !this.reasonOnly && (this.message === SIGN_IN_SEARCH || this.message === SIGN_IN_LIST);
+    this.title = this.reasonOnly || this.signIn ? this.message : this.heading;
     // A new wait starts with a new failure, not while its retry is in flight.
     if (!this.busy) {
       this.heldFor = !this.reasonOnly && this.actionLabel === 'Try again' ? this.message : '';
@@ -88,8 +99,12 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     // Give the empty live region a turn in the accessibility tree, also on repeated failures.
     this.frame = requestAnimationFrame(() => {
       this.frame = requestAnimationFrame(() => {
+        // A search brings its answer into view. Two frames on, because a page that puts
+        // back its scroll place when a search ends (Explore) does it by then.
+        if (this.signIn && this.message === SIGN_IN_SEARCH)
+          this.host.nativeElement.scrollIntoView({ block: 'nearest' });
         this.announcement.set(
-          this.reasonOnly ? this.message : [this.heading, this.detail].join(' ').trim(),
+          this.reasonOnly ? this.message : [this.title, this.detail].join(' ').trim(),
         );
         // Keep only the visible copy in the reading order once the alert has fired.
         this.clearAlert = setTimeout(() => this.announcement.set(''), 1000);
@@ -178,6 +193,10 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   press(): void {
     if (this.busy || this.held()) return;
+    if (this.signIn) {
+      this.login.signIn();
+      return;
+    }
     const host = this.host.nativeElement;
     if (this.actionLabel === 'Try again' && host.contains(host.ownerDocument.activeElement)) {
       if (this.focusNew && this.focusTarget) {

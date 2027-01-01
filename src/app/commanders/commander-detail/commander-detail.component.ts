@@ -1,5 +1,6 @@
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
-import { loadFailure, describeAiError } from '../../utils/http-error.utils';
+import { loadFailure, describeAiError, signInMessage } from '../../utils/http-error.utils';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import {
   ChangeDetectionStrategy,
@@ -123,7 +124,21 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
     private printings: PrintingsService,
     private cdr: ChangeDetectorRef,
     private router: Router,
-  ) {}
+    login?: SignInReturn,
+  ) {
+    this.returnFilters = login?.keep(this, () => ({
+      activeTab: this.activeTab,
+      sortMode: this.sortMode,
+      deckSort: this.deckSort,
+      deckBracket: this.deckBracket,
+      deckSearch: this.deckSearch,
+      deckTag: this.deckTag,
+    }));
+  }
+  private returnFilters?: Pick<
+    CommanderDetailComponent,
+    'activeTab' | 'sortMode' | 'deckSort' | 'deckBracket' | 'deckSearch' | 'deckTag'
+  >;
 
   ngOnInit(): void {
     this.routeSub = this.route.paramMap.subscribe((params) => {
@@ -131,6 +146,8 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
       if (id && id !== this.oracleId) {
         this.oracleId = id;
         this.reset();
+        Object.assign(this, this.returnFilters);
+        this.returnFilters = undefined;
         this.loadProfile();
         this.loadCards();
         this.loadDecks();
@@ -253,7 +270,9 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
         error: (err) => {
-          this.suggestionsFailed = { message: describeAiError(err, '') };
+          this.suggestionsFailed = {
+            message: signInMessage(err) || describeAiError(err, ''),
+          };
           this.suggestionsLoading = false;
           this.cdr.markForCheck();
         },

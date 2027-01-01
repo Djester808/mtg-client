@@ -1,7 +1,7 @@
 import { AfterViewInit, Directive, ElementRef, NgZone, OnDestroy, inject } from '@angular/core';
 
-/** Free arrange columns keep room for the tallest column name on the board, so the counts,
- * prices and first cards stand level. `--col-name-lines` carries that name's line count. */
+/** Free arrange reserves the tallest name and inline count above every price and first card.
+ * Measure the un-stretched title, never the grid row whose height we set. */
 @Directive({ selector: '[appLevelNames]', standalone: true })
 export class LevelNamesDirective implements AfterViewInit, OnDestroy {
   private readonly host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
@@ -25,7 +25,7 @@ export class LevelNamesDirective implements AfterViewInit, OnDestroy {
   }
 
   private labels(): HTMLElement[] {
-    return Array.from(this.host.querySelectorAll<HTMLElement>('.free-col-label'));
+    return Array.from(this.host.querySelectorAll<HTMLElement>('.free-col-title'));
   }
 
   private watch(): void {
@@ -37,11 +37,7 @@ export class LevelNamesDirective implements AfterViewInit, OnDestroy {
   }
 
   private level(): void {
-    const lines = this.labels().map((label) => {
-      const words = document.createRange();
-      words.selectNodeContents(label);
-      return new Set(Array.from(words.getClientRects(), (r) => Math.round(r.top))).size;
-    });
-    this.host.style.setProperty('--col-name-lines', String(Math.max(1, ...lines)));
+    const heights = this.labels().map((title) => title.getBoundingClientRect().height);
+    this.host.style.setProperty('--col-name-height', Math.max(0, ...heights) + 'px');
   }
 }

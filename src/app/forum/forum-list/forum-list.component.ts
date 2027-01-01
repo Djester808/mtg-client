@@ -1,3 +1,4 @@
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
@@ -93,7 +94,17 @@ export class ForumListComponent implements OnInit {
   constructor(
     private store: Store<AppState>,
     readonly cdr: ChangeDetectorRef,
+    login?: SignInReturn,
   ) {
+    const saved = login?.keep(this, () => ({
+      searchQuery: this.searchQuery,
+      selectedColors: this.selectedColors,
+      selectedFormats: this.selectedFormats,
+      sortBy: this.sortBy,
+      filtersOpen: this.filtersOpen,
+    }));
+    if (saved) Object.assign(this, saved);
+
     this.posts$ = this.store.select(selectForumPosts);
     this.loading$ = this.store.select(selectForumLoading);
     this.isLoggedIn$ = this.store.select(selectIsLoggedIn);

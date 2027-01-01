@@ -25,20 +25,16 @@ export class ReorderMotionDirective implements OnChanges, OnDestroy {
     }
     this.cancel();
     const origins = new Map<string, DOMRect>();
-    for (const item of Array.from(
-      this.root.nativeElement.querySelectorAll<HTMLElement>(this.selector),
-    )) {
+    for (const [key, item] of this.items()) {
       const rect = item.getBoundingClientRect();
-      if (this.visible(rect)) origins.set(this.key(item), rect);
+      if (this.visible(rect)) origins.set(key, rect);
     }
     if (!origins.size) return;
     this.frame = view.requestAnimationFrame(() => {
       this.frame = null;
       if (motionReduced(this.document)) return;
-      for (const item of Array.from(
-        this.root.nativeElement.querySelectorAll<HTMLElement>(this.selector),
-      )) {
-        const from = origins.get(this.key(item));
+      for (const [key, item] of this.items()) {
+        const from = origins.get(key);
         const to = item.getBoundingClientRect();
         if (!from || !this.visible(to)) continue;
         const dx = from.left - to.left,
@@ -54,10 +50,21 @@ export class ReorderMotionDirective implements OnChanges, OnDestroy {
       origins.clear();
     });
   }
-  private key(item: HTMLElement): string {
-    return item.dataset['cardId']
-      ? `card:${item.dataset['cardId']}`
-      : `heading:${item.closest<HTMLElement>('[data-col-id]')?.dataset['colId']}`;
+  /** Copies of a card share its id: each is told apart by its turn in the board, or every
+   * copy would glide from the last one's place. */
+  private items(): [string, HTMLElement][] {
+    const copies = new Map<string, number>();
+    return Array.from(
+      this.root.nativeElement.querySelectorAll<HTMLElement>(this.selector),
+      (item) => {
+        const card = item.dataset['cardId'];
+        if (!card)
+          return [`heading:${item.closest<HTMLElement>('[data-col-id]')?.dataset['colId']}`, item];
+        const copy = copies.get(card) ?? 0;
+        copies.set(card, copy + 1);
+        return [`card:${card}:${copy}`, item];
+      },
+    );
   }
   private visible(rect: DOMRect): boolean {
     const view = this.document.defaultView;
