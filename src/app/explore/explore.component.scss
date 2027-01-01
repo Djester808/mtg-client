@@ -210,10 +210,21 @@
   border-bottom: 1px solid var(--border-subtle);
   min-width: 0;
 }
-.entry-info {
+.entry-body {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.entry-info {
+  // The button leaves the line before the name gets less than about nine letters, or less than
+  // its longest word (MtgEngine#1196). The automatic minimum is that word, so only `break-word`
+  // will do here, and only a word wider than the whole row is broken.
+  flex: 1 1 9ch;
+  max-width: 100%;
+  overflow-wrap: break-word;
   a,
   strong {
     display: block;
@@ -228,10 +239,17 @@
 }
 .add-card {
   flex-shrink: 0;
+  max-width: 100%;
+}
+.related a,
+.related span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  // At large text a card grows to hold a word of about twelve letters.
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(190px, 12ch)), 1fr));
   gap: 16px;
   .explore-entry {
     flex-direction: column;
@@ -241,6 +259,15 @@
   }
   .card-preview {
     width: 100%;
+  }
+  // The button stays at the foot of the card, as wide as it.
+  .entry-body {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .entry-info {
+    flex: 1 0 auto;
   }
 }
 .empty-state,
@@ -283,6 +310,10 @@
     flex-wrap: wrap;
     justify-content: end;
     gap: 12px;
+    // The shared control height: as tall as the fields above (MtgEngine#1196).
+    button {
+      @include ctl-button;
+    }
   }
 }
 @include upto($bp-phone) {
@@ -305,7 +336,9 @@
   .explore-entry {
     gap: 10px;
     padding: 10px 0;
-    flex-wrap: wrap;
+  }
+  .entry-body {
+    column-gap: 10px;
   }
   .card-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, max(12ch, 46%)), 1fr));
@@ -319,11 +352,13 @@
   }
 }
 
+// A column, so the text is as wide as the link and a word wider than it breaks.
 .explore-entry .entry-info a,
 .related a {
   min-height: 44px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .explore-hero a,
