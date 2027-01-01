@@ -10,7 +10,7 @@ import { Store } from '@ngrx/store';
 import { Observable, forkJoin } from 'rxjs';
 import { AccountApiService, AccountDetails, AccountSession } from '../services/account-api.service';
 import { AuthActions } from '../store/auth/auth.actions';
-import { describeHttpError, loadFailure } from '../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 import { FieldFaults } from '../utils/field-faults';
 
@@ -37,7 +37,7 @@ export class AccountSecurityComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   /** Why the page's own read failed, with nothing to show yet. */
-  readonly loadReason = signal<string | null>(null);
+  readonly loadReason = signal<LoadFailure | null>(null);
   readonly notice = signal('');
   readonly faults = new FieldFaults();
   password = '';
@@ -68,7 +68,7 @@ export class AccountSecurityComponent implements OnInit {
         // A reload over a shown account keeps it and says so in a line.
         if (this.account())
           this.error.set(describeHttpError(error, 'Account settings could not load.'));
-        else this.loadReason.set(loadFailure(error).message);
+        else this.loadReason.set(loadFailure(error));
         this.busy.set(false);
       },
     });

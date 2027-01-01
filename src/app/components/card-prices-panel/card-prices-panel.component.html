@@ -132,7 +132,7 @@
   inline
   *ngIf="historyFailed as failure; else historyChart"
   heading="Price history didn't load"
-  [message]="failure.message"
+  [failure]="failure"
   [busy]="historyLoading"
   [focusTarget]="historyTitle"
   (action)="retryHistory()"

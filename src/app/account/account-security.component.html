@@ -9,7 +9,7 @@
     inline
     *ngIf="loadReason() !== null"
     heading="Account settings didn't load"
-    [message]="loadReason() ?? ''"
+    [failure]="loadReason()"
     [busy]="busy()"
     (action)="load(true)"
   />

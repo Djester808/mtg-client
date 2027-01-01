@@ -322,7 +322,7 @@ describe('Names and cover art (#1143, #1139)', () => {
     fixture.componentRef.setInput('allowCreate', true);
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
-    const field = root.querySelector<HTMLInputElement>('[placeholder="Collection name"]')!;
+    const field = root.querySelector<HTMLInputElement>('input.picker-name')!;
     const button = root.querySelector<HTMLButtonElement>('.picker-confirm')!;
     const names: string[] = [];
     fixture.componentInstance.confirmed.subscribe(({ newName }) => names.push(newName!));

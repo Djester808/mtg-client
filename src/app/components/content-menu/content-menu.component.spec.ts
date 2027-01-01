@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { ContentMenuComponent } from './content-menu.component';
 import { ToastService } from '../../services/toast.service';
 import { ContentKind } from '../../models/safety.models';
+import { SignInOffer } from '../../services/sign-in-offer.service';
 
 @Component({ standalone: true, template: '' })
 class DeckBuilderStubComponent {}
@@ -711,6 +712,18 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     http.expectOne('/api/safety/blocks/alice').flush(null);
     expect(blocked).toEqual([true]);
     expect(removed).toBe(0);
+  });
+
+  it('offers Sign in where an ended session refused an unblock', () => {
+    create('Profile', true);
+    open();
+    item('Unblock').click();
+    http
+      .expectOne('/api/safety/blocks/alice')
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(TestBed.inject(SignInOffer).refused()?.failure.message).toBe(
+      'Sign in to unblock this player',
+    );
   });
 
   it('unblocks straight away, with no confirmation', () => {

@@ -23,7 +23,7 @@ import { CardLanguagesService, LanguageOptionsPipe } from '../../services/card-l
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { CollectionCardDto } from '../../models/collection.models';
 import { CARD_FINISHES, finishInfo, ownedFinishes } from '../../models/card-finishes';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
@@ -84,6 +84,8 @@ export class CollectionMetadataComponent implements OnChanges {
   readonly busy = signal(false);
   /** A failed load: shown above the form, with Try again to reload. */
   readonly error = signal('');
+  /** The kind of the failed load `error` words. */
+  readonly failure = signal<LoadFailure | null>(null);
   /** A failed save: shown under Save. The edits stay; Save sends them again. */
   // mutation-gate equivalent `"Stryker was here!"`: load() clears it before the form renders.
   readonly saveError = signal('');
@@ -175,7 +177,9 @@ export class CollectionMetadataComponent implements OnChanges {
       },
       error: (e) => {
         if (generation !== this.generation) return;
-        this.error.set(loadFailure(e).message || 'Card details could not load.');
+        const failure = loadFailure(e);
+        this.failure.set(failure);
+        this.error.set(failure.message || 'Card details could not load.');
         this.busy.set(false);
       },
     });

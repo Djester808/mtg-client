@@ -11,6 +11,7 @@
     *ngIf="error !== null && !missing"
     heading="This profile didn't load"
     [message]="error"
+    [failure]="failure"
     [busy]="loading"
     (action)="retry()"
   />
@@ -42,6 +43,14 @@
         (blockedChange)="blockChanged($event)"
       />
     </header>
+    <app-load-error
+      *ngIf="offer.refused() as refused"
+      inline
+      takeFocus
+      start
+      class="up-refused"
+      [failure]="refused.failure"
+    />
     <p class="up-blocked" role="status" *ngIf="blocked">
       You blocked this player. Their decks and comments are hidden from you, and their comments are
       off your decks for everyone.
@@ -293,7 +302,7 @@
           inline
           *ngIf="commentsFailed as failure"
           heading="More comments didn't load"
-          [message]="failure.message"
+          [failure]="failure"
           [busy]="commentsLoading"
           [focusTarget]="commentList"
           focusNew=".up-comment-row"

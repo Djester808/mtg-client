@@ -48,9 +48,9 @@
         <app-load-error
           inline
           *ngIf="searchFailed as failure"
-          [reasonOnly]="!!failure.refused"
+          [reasonOnly]="failure.kind === 'refused'"
           heading="Search didn't work"
-          [message]="failure.message"
+          [failure]="failure"
           [busy]="searching"
           [focusTarget]="searchBox.querySelector('input')"
           focusNew=".art-tile"

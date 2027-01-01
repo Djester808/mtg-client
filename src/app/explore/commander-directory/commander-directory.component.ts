@@ -29,7 +29,7 @@ import {
   filter,
 } from 'rxjs';
 import { ExploreApiService, ExploreEntry } from '../../services/explore-api.service';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CollectionFiltersComponent } from '../../components/collection-filters/collection-filters.component';
 import { HostSheet } from '../../components/collection-filters/filter-tokens';
@@ -95,7 +95,7 @@ export class CommanderDirectoryComponent {
   readonly size = signal(40);
   readonly loading = signal(false);
   /** Why the directory did not load, else null. */
-  readonly failed = signal<string | null>(null);
+  readonly failed = signal<LoadFailure | null>(null);
   constructor() {
     combineLatest([this.route.queryParamMap, this.reload.pipe(startWith(0))])
       .pipe(
@@ -117,10 +117,11 @@ export class CommanderDirectoryComponent {
           this.failed.set(null);
           return this.api.directoryPage(p).pipe(
             catchError((err) => {
-              this.failed.set(
-                loadFailure(err, p['q']?.trim() ? 'query' : false).message ||
-                  'Check the filters or try again.',
-              );
+              const failure = loadFailure(err, p['q']?.trim() ? 'query' : false);
+              this.failed.set({
+                ...failure,
+                message: failure.message || 'Check the filters or try again.',
+              });
               return of(null);
             }),
           );

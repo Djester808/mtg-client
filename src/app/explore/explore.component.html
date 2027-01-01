@@ -42,9 +42,11 @@
           }
           @if (p.kind === 'average') {
             <span
-              >{{ totalCards() | number }} cards +
-              {{ p.commanders.length | number }} commander(s)</span
-            >
+              >{{ totalCards() | number }} {{ totalCards() === 1 ? 'card' : 'cards' }}
+              @if (p.commanders.length; as count) {
+                + {{ count | number }} {{ count === 1 ? 'commander' : 'commanders' }}
+              }
+            </span>
           }
         </div>
         <p class="source">
@@ -90,8 +92,11 @@
         <button class="copy-deck" (click)="copyAverage()" [disabled]="saving() || loading()">
           {{ saving() ? 'Copying…' : 'Copy to my decks' }}
         </button>
-      } @else {
+      } @else if (ended() !== 'copy') {
         <a appSignInLink class="copy-deck">Sign in to copy this deck</a>
+      }
+      @if (ended() === 'copy') {
+        <app-load-error inline start takeFocus class="ended-offer" [failure]="offers.copy" />
       }
     }
     @if (p.commanders.length) {
@@ -157,12 +162,12 @@
         <button type="submit" [disabled]="loading()">Search</button>
       </div>
     </form>
-    @if (refusal()) {
+    @if (refusal(); as refused) {
       <app-load-error
         inline
         heading="Search didn't work"
-        [reasonOnly]="refusal() !== signInSearch"
-        [message]="refusal()"
+        [reasonOnly]="refused.kind === 'refused'"
+        [failure]="refused"
       />
     }
     @if (home.recents().length) {
@@ -206,11 +211,11 @@
     </details>
   }
   <!-- One Sign in button is enough; a fault keeps its own panel and retry. -->
-  @if (error() && !(refusal() === signInSearch && errorReason() === signInList)) {
+  @if (error() && !(refusal()?.kind === 'sign-in' && errorReason()?.kind === 'sign-in')) {
     <app-load-error
       inline
       [heading]="error()"
-      [message]="errorReason()"
+      [failure]="errorReason()"
       [busy]="loading()"
       (action)="retry()"
     />
@@ -435,28 +440,38 @@
               <!-- The button goes under the name when beside it the name would get too little. -->
               <div class="entry-body">
                 <div class="entry-info">
-                  @if (entry.card) {
-                    <a [routerLink]="link(entry)">{{ entry.name }}</a>
-                  } @else {
-                    <strong>{{ entry.name }}</strong>
-                  }
+                  <!-- The price stands by the name, so the figures keep one line. -->
+                  <div class="entry-head">
+                    @if (entry.card) {
+                      <a [routerLink]="link(entry)">{{ entry.name }}</a>
+                    } @else {
+                      <strong>{{ entry.name }}</strong>
+                    }
+                    @if (
+                      entry.card?.prices?.usd !== null && entry.card?.prices?.usd !== undefined
+                    ) {
+                      <span class="entry-price">{{
+                        entry.card?.prices?.usd | currency: 'USD'
+                      }}</span>
+                    }
+                  </div>
                   <div class="entry-metrics">
                     @if (page()?.kind === 'average') {
-                      <span>{{ entry.quantity | number }} copies</span>
+                      <span
+                        >{{ entry.quantity | number }}
+                        {{ entry.quantity === 1 ? 'copy' : 'copies' }}</span
+                      >
                     }
                     @if (entry.decks !== null) {
-                      <span>{{ entry.decks | number }} decks</span>
+                      <span
+                        >{{ entry.decks | number }} {{ entry.decks === 1 ? 'deck' : 'decks' }}</span
+                      >
                     }
                     @if (entry.inclusion !== null) {
                       <span>{{ entry.inclusion | percent: '1.0-1' }} inclusion</span>
                     }
                     @if (entry.synergy !== null) {
                       <span>{{ entry.synergy | percent: '1.0-1' }} synergy</span>
-                    }
-                    @if (
-                      entry.card?.prices?.usd !== null && entry.card?.prices?.usd !== undefined
-                    ) {
-                      <span>{{ entry.card?.prices?.usd | currency: 'USD' }}</span>
                     }
                   </div>
                   @if (!entry.card) {
@@ -467,13 +482,16 @@
                   @if (loggedIn()) {
                     <button
                       class="add-card"
+                      [attr.data-add]="entry.card.oracleId"
                       (click)="openAdd(entry)"
                       [attr.aria-label]="'Add ' + entry.name + ' to a deck'"
                     >
                       + Deck
                     </button>
                   } @else {
-                    <a appSignInLink class="add-card">Sign in to add</a>
+                    <a appSignInLink class="add-card" [attr.data-add]="entry.card.oracleId"
+                      >Sign in to add</a
+                    >
                   }
                 }
               </div>
@@ -516,12 +534,21 @@
       aria-modal="true"
       aria-labelledby="add-title"
       appDialogFocus
+      returnFocusTo="[data-add='{{ entry.card?.oracleId }}']"
       (keydown.escape)="pending.set(null)"
     >
       <h2 id="add-title">Add to a deck</h2>
       <p>{{ entry.name }}</p>
-      @if (notice() === signInList) {
-        <app-load-error inline heading="Decks didn't load" [message]="signInList" />
+      @if (offers[ended()]; as offer) {
+        <app-load-error
+          inline
+          dialog
+          class="ended-offer"
+          [failure]="offer"
+          [takeFocus]="ended() === 'add'"
+          cancelLabel="Cancel"
+          (second)="pending.set(null)"
+        />
       } @else {
         <div class="field">
           Destination
@@ -542,13 +569,9 @@
           <p role="alert">{{ notice() }}</p>
         }
       }
-      <footer>
+      <footer *ngIf="!offers[ended()]">
         <button (click)="pending.set(null)" [disabled]="saving()">Cancel</button
-        ><button
-          *ngIf="notice() !== signInList"
-          (click)="add()"
-          [disabled]="!destination || saving()"
-        >
+        ><button class="main-action" (click)="add()" [disabled]="!destination || saving()">
           {{ saving() ? 'Adding…' : 'Add card' }}
         </button>
       </footer>

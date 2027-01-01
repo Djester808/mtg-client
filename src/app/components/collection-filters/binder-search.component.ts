@@ -21,6 +21,7 @@ import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SearchClearComponent } from '../search-clear/search-clear.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { binderMatches } from './binder-matches';
+import { anchorList } from '../../shared/anchor-list';
 
 @Component({
   selector: 'app-binder-search',
@@ -105,18 +106,7 @@ export class BinderSearchComponent implements AfterViewInit, OnDestroy {
     this.resize.observe(this.sizer.nativeElement);
   }
 
-  fit(box: HTMLInputElement, menu: HTMLElement): void {
-    const { top, bottom, left, width } = box.getBoundingClientRect();
-    const below = window.innerHeight - bottom;
-    const above = below < 144 && top > below;
-    menu.classList.toggle('above', above);
-    menu.style.setProperty('--left', left + 'px');
-    menu.style.setProperty('--width', width + 'px');
-    // What is left of the screen, short of a page scrollbar and a margin.
-    menu.style.setProperty('--available', document.documentElement.clientWidth - left - 8 + 'px');
-    menu.style.setProperty('--anchor', (above ? window.innerHeight - top : bottom) + 6 + 'px');
-    menu.style.setProperty('--space', Math.max(0, (above ? top : below) - 14) + 'px');
-  }
+  readonly fit = anchorList;
 
   edit(value: string): void {
     this.active.set(-1);

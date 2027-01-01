@@ -807,7 +807,11 @@ $text-body: 15px;
     grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto minmax(0, 1fr);
     grid-template-areas: 'center facets view select .';
   } @else {
-    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) minmax(0, 1fr);
+    // The deck's filter chips stand in the last track. `--deck-chip-room` holds it open from
+    // the start, and search gives up that much of its 480 px (MtgEngine#1202).
+    grid-template-columns:
+      minmax(0, 480px) auto minmax(0, max-content)
+      minmax(var(--deck-chip-room, 0px), 1fr);
     grid-template-areas: 'center facets view .';
   }
   // From $bp-nav the empty track stays, so a chip row spans the bar. The last control takes

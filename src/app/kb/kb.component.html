@@ -113,7 +113,7 @@
         <app-load-error
           inline
           *ngIf="searchFailed as failure"
-          [message]="failure.message"
+          [failure]="failure"
           heading="Search didn't work"
           [focusTarget]="rulesResults"
           [busy]="searching"
@@ -199,7 +199,7 @@
             inline
             *ngIf="glossaryFailed as failure"
             heading="Glossary didn't load"
-            [message]="failure.message"
+            [failure]="failure"
             [busy]="glossaryLoading"
             [focusTarget]="glossaryList.parentElement"
             focusNew=".sidebar-item"
@@ -236,7 +236,7 @@
         class="detail-failed"
         *ngIf="detailFailed as failure"
         [heading]="failure.heading"
-        [message]="failure.message"
+        [failure]="failure"
         [busy]="detailBusy"
         [focusTarget]="detail"
         focusNew="h2"
@@ -309,7 +309,7 @@
       class="kb-failed"
       *ngIf="failed"
       heading="The rules didn't load"
-      [message]="loadMessage"
+      [failure]="loadFailed"
       [busy]="loading"
       (action)="retry()"
     />

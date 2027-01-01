@@ -4,7 +4,7 @@
   inline
   *ngIf="failed"
   heading="This card's history didn't load"
-  [message]="failureReason"
+  [failure]="failure"
   [busy]="loading"
   [focusTarget]="host.nativeElement"
   (action)="retry()"

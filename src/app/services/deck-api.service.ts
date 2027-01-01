@@ -116,6 +116,8 @@ export interface DeckDetailDto {
   legalityCheck?: 'pending' | 'failed';
   /** Why the check failed, in words. */
   legalityError?: string;
+  /** Present when the check needs a session: its panel offers Sign in. */
+  legalityKind?: 'sign-in';
 }
 
 export interface CreateDeckRequest {
@@ -434,6 +436,7 @@ export class DeckApiService {
     return new Observable<SuggestionStreamEvent>((subscriber) => {
       const controller = new AbortController();
       const token = storedAuth('auth_token');
+      const account = storedAuth('auth_username');
 
       const emit = (ev: SuggestionStreamEvent) => this.zone.run(() => subscriber.next(ev));
 
@@ -479,7 +482,9 @@ export class DeckApiService {
             // This path uses fetch, so the auth interceptor never runs — mirror its
             // behaviour and log out on an expired session instead of a silent inline error.
             if (resp.status === 401 && token) {
-              this.zone.run(() => this.store.dispatch(AuthActions.logout(true)));
+              this.zone.run(() =>
+                this.store.dispatch(AuthActions.logout(true, account ?? undefined)),
+              );
             }
             emit({ type: 'error', message: await streamFailure(resp, 'Request failed') });
             this.zone.run(() => subscriber.complete());

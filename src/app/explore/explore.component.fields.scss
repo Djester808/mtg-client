@@ -10,7 +10,6 @@
 .field {
   @include ctl-caption;
   app-select-menu {
-    --asm-button-max: calc(240px * var(--text-scale, 1));
     --asm-gap: 6px;
   }
   display: grid;
@@ -44,7 +43,6 @@
 .sheet-sort {
   min-width: 0;
   app-select-menu {
-    --asm-button-max: calc(240px * var(--text-scale, 1));
     --asm-gap: 6px;
   }
 }

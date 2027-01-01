@@ -24,6 +24,16 @@ describe('Explore insights screen', () => {
     expect(point).not.toBeNull();
     point.dispatchEvent(new MouseEvent('click'));
     expect(preview).toHaveBeenCalledWith(card);
+    // The dot chart stands beside the values once they are open, and not before.
+    const chart = f.nativeElement.querySelector('section.scatter');
+    const values = f.nativeElement.querySelector('.chart-values');
+    expect(chart.classList).not.toContain('beside');
+    for (const open of [true, false]) {
+      values.open = open;
+      values.dispatchEvent(new Event('toggle'));
+      f.detectChanges();
+      expect(chart.classList.contains('beside')).toBe(open);
+    }
     f.componentRef.setInput('page', { charts: [], sections: [] } as unknown as ExplorePage);
     f.detectChanges();
     expect(f.nativeElement.querySelector('.community-charts')).toBeNull();

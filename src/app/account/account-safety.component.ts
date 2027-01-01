@@ -12,7 +12,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { SafetyApiService } from '../services/safety-api.service';
 import { BlockedUser, HiddenContent } from '../models/safety.models';
-import { describeHttpError, loadFailure } from '../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 /**
@@ -38,7 +38,7 @@ export class AccountSafetyComponent implements OnInit {
   readonly loading = signal(true);
   /** Why a button press failed. A failed read is `loadReason`, with its own panel. */
   readonly error = signal<string | null>(null);
-  readonly loadReason = signal<string | null>(null);
+  readonly loadReason = signal<LoadFailure | null>(null);
   /** The row whose request is in flight, so only its button waits. */
   readonly pending = signal<string | null>(null);
 
@@ -59,7 +59,7 @@ export class AccountSafetyComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
-        this.loadReason.set(loadFailure(err).message);
+        this.loadReason.set(loadFailure(err));
         this.loading.set(false);
       },
     });

@@ -9,10 +9,31 @@ export class OwnerDraftsService {
    * token, and what is typed here must not be filed under them (MtgEngine#1090).
    */
   private page?: { token: string | null };
+  /** The account this page last showed: a sign-out clears the store before its effects run. */
+  private shown: string | null = null;
   constructor() {
     inject(Store, { optional: true })
       ?.select((state: { auth?: { token: string | null } } | undefined) => state?.auth)
-      .subscribe((auth) => (this.page = auth));
+      .subscribe((auth) => {
+        this.page = auth;
+        this.shown = ownerOf(() => auth?.token ?? null) ?? this.shown;
+      });
+  }
+  /**
+   * The page's account is leaving: drops its drafts of one kind, where one is named, and
+   * remembers it no longer.
+   */
+  forget(scope?: string): void {
+    const owner = this.page ? this.shown : this.owner();
+    this.shown = null;
+    if (!scope || owner === null) return;
+    try {
+      const prefix = 'compleat.draft.v1.' + owner + '.' + scope + '.';
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith(prefix)) localStorage.removeItem(key);
+    } catch {
+      // A browser that refuses its storage kept no draft in it.
+    }
   }
   /** The account this page shows, whatever another tab stored since. */
   owner(): string | null {

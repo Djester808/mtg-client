@@ -10,7 +10,7 @@
     <app-load-error
       inline
       [heading]="failure.heading"
-      [message]="failure.message"
+      [failure]="failure"
       [busy]="loading()"
       (action)="load(true)"
     />

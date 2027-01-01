@@ -243,7 +243,7 @@
           <app-load-error
             inline
             *ngIf="rulingsFailed as failure"
-            [message]="failure.message"
+            [failure]="failure"
             heading="Rulings didn't load"
             [busy]="rulingsLoading"
             [focusTarget]="infoTabsBar.querySelector('button.is-active')"
@@ -434,7 +434,7 @@
     class="modal-printings-section modal-printings-failed"
     *ngIf="printingsFailed as failure; else printingsStrip"
     heading="Printings didn't load"
-    [message]="failure.message"
+    [failure]="failure"
     [busy]="printingsLoading"
     [focusTarget]="infoTabsBar.querySelector('button.is-active')"
     (action)="loadPrintings(card!.oracleId)"

@@ -752,7 +752,7 @@ describe('DeckListComponent — offline', () => {
     ctx.fixture.detectChanges();
     expect(notice.holding()).toBeTrue();
 
-    answer(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    answer(DeckActions.loadDecksFailure({ error: 'No', status: 500, kind: 'server' }));
     const panel = el.querySelector('app-load-error.stale-rows')!;
     expect(panel.textContent).toContain('Showing what was last loaded.');
     panel.querySelector('button')!.click();
@@ -767,12 +767,37 @@ describe('DeckListComponent — offline', () => {
     expect(notice.holding()).toBeFalse();
   });
 
+  it('offers Sign in where an ended session refused a reread of saved decks', async () => {
+    const ctx = await setup();
+    const failure = { kind: 'sign-in' as const, message: 'Sign in to see your decks' };
+    TestBed.inject(OfflineNoticeService).showingSaved(1);
+    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
+    TestBed.inject(OfflineNoticeService).reachedServer();
+    TestBed.inject(ActionsSubject).next(
+      DeckActions.loadDecksFailure({ error: 'No', status: 401, kind: 'sign-in' }),
+    );
+    ctx.store.setState({
+      deck: { ...INITIAL_STATE.deck, decks: [makeDeck()], listFailure: failure },
+    });
+    ctx.fixture.detectChanges();
+
+    const panel = (ctx.fixture.nativeElement as HTMLElement).querySelector('.stale-rows')!;
+    expect(panel.querySelector('button')!.textContent!.trim()).toBe('Sign in');
+    // Both: the rows on screen are old, and what to do about it.
+    expect(panel.querySelector('.empty-title')!.textContent!.trim()).toBe(
+      'Showing what was last loaded. Sign in to update it.',
+    );
+    ctx.fixture.destroy();
+  });
+
   it('says it once when a saved list with no decks fails to reread (#1110)', async () => {
     const ctx = await setup();
     const notice = TestBed.inject(OfflineNoticeService);
     notice.showingSaved(1);
     TestBed.inject(ActionsSubject).next(DeckActions.loadDecksSuccess({ decks: [] }));
-    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    TestBed.inject(ActionsSubject).next(
+      DeckActions.loadDecksFailure({ error: 'No', status: 500, kind: 'server' }),
+    );
     ctx.store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true } });
     ctx.fixture.detectChanges();
 
@@ -803,6 +828,7 @@ describe('DeckListComponent — offline', () => {
       DeckActions.loadDecksFailure({
         error: 'Too many requests. Try again in 37 seconds.',
         status: 429,
+        kind: 'server',
       }),
     );
     store.setState({ ...INITIAL_STATE, deck });
@@ -1641,6 +1667,14 @@ describe('Deck list organisation', () => {
     expect(panel()).toBeNull();
     t.http.verify();
   });
+  it('offers Sign in where an ended session refused the folders', async () => {
+    const t = await loaded();
+    t.http.expectOne(readFolders).flush(null, { status: 401, statusText: 'Unauthorized' });
+    t.draw();
+    const button = t.el.querySelector('app-load-error[inline] button')!;
+    expect(button.textContent?.trim()).toBe('Sign in');
+  });
+
   it('only accepts the latest folder retry, even if the older one fails last', async () => {
     const t = await live(mixed, 'f');
     const retry = () => {

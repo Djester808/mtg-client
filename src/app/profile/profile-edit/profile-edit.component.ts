@@ -13,7 +13,7 @@ import { ProfileApiService } from '../../services/profile-api.service';
 import { ToastService } from '../../services/toast.service';
 import { AvatarLimits, CommanderBrief, MyProfile } from '../../models/profile.models';
 import { prepareImage } from '../../utils/avatar-image';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../../utils/http-error.utils';
 
 /** Offered as a picker rather than free text, so the profile stat groups cleanly. */
 const FORMATS = [
@@ -71,6 +71,8 @@ export class ProfileEditComponent implements OnInit {
   saving = false;
   uploading = false;
   error: string | null = null;
+  /** The kind of the failed read `error` words. */
+  failure: LoadFailure | null = null;
 
   // Edit buffer, kept apart from `me` so Cancel is just a re-copy.
   displayName = '';
@@ -125,8 +127,8 @@ export class ProfileEditComponent implements OnInit {
         this.cdr.markForCheck();
       },
       error: (err) => {
-        this.error =
-          loadFailure(err).message || describeHttpError(err, 'Could not load your profile.');
+        this.failure = loadFailure(err);
+        this.error = this.failure.message || describeHttpError(err, 'Could not load your profile.');
         this.loading = false;
         this.cdr.markForCheck();
       },

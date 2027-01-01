@@ -155,7 +155,7 @@
         <app-load-error
           inline
           *ngIf="setsFailed as failure"
-          [message]="failure.message"
+          [failure]="failure"
           heading="Sets didn't load"
           [busy]="setsLoading"
           [focusTarget]="setList"
@@ -355,7 +355,7 @@
     [focusTarget]="searchBody"
     focusNew=".results-count, .search-empty"
     [heading]="failure.heading"
-    [message]="failure.message"
+    [failure]="failure"
     (action)="retrySearch$.next()"
   />
 
@@ -619,7 +619,7 @@
           class="result-printings-error"
           *ngIf="printingsFailure(card.oracleId) as failure"
           heading="Printings didn't load"
-          [message]="failure.message"
+          [failure]="failure"
           [busy]="retryingPrintings.has(card.oracleId)"
           [focusTarget]="rowOpen"
           (action)="retryPrintings(card.oracleId)"
@@ -635,8 +635,8 @@
     <app-load-error
       inline
       *ngIf="pageFailed as failure"
-      [reasonOnly]="!!failure.refused"
-      [message]="failure.message"
+      [reasonOnly]="failure.kind === 'refused'"
+      [failure]="failure"
       heading="More cards didn't load"
       [busy]="loadingMore"
       [focusTarget]="resultList"
@@ -824,7 +824,7 @@
     class="result-printings-error"
     *ngIf="printingsFailure(card.oracleId) as failure"
     heading="Printings didn't load"
-    [message]="failure.message"
+    [failure]="failure"
     [busy]="retryingPrintings.has(card.oracleId)"
     [focusTarget]="retryFocus"
     (action)="retryPrintings(card.oracleId)"
