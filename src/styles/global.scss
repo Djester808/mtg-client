@@ -662,8 +662,34 @@ body.is-dragging-card * {
   .field-hint {
     color: var(--text-secondary);
   }
+  // The error is an icon and one sentence under its field (MtgEngine#893).
   .field-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
     color: var(--danger-text);
+    // An address at 200% text is wider than a phone: it breaks rather than leaving the box.
+    span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  // The sign-in and register column: as wide as an email address asks on a desktop, which is
+  // the longest thing typed there, and the whole card on a phone. Its fields fill it.
+  .auth-form {
+    width: 100%;
+    max-width: calc(320px * var(--text-scale, 1));
+    margin-inline: auto;
+  }
+
+  .auth-form .auth-field {
+    @include ctl-field;
+    height: auto;
+    min-height: var(--ctl-h);
+    width: 100%;
+    min-width: 0;
   }
 }
 

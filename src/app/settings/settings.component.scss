@@ -20,33 +20,21 @@
   header {
     margin-bottom: 24px;
   }
-  header label {
-    display: block;
-    margin-bottom: 8px;
+  // A search takes 480 px at most on a desktop and the line on a phone.
+  .settings-search {
+    max-width: calc(480px * var(--text-scale, 1));
   }
-  input[type='search'],
-  select {
-    width: 100%;
-    min-height: $tap-min;
-    border: 1px solid var(--border-subtle);
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    font: inherit;
-  }
-  input[type='search']::placeholder {
-    color: var(--text-dim);
-    opacity: 1;
+  // The label sits over its dropdown, which is as wide as the choice in it.
+  .setting-field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
   input[type='range'] {
     width: 100%;
     min-height: $tap-min;
     accent-color: var(--accent);
-  }
-  select {
-    display: block;
-    margin-top: 8px;
   }
   button,
   a {
@@ -133,12 +121,6 @@
 
 .settings-page header p {
   font-size: calc(13px * var(--text-scale, 1));
-  color: var(--text-dim);
-}
-.settings-page header label {
-  font: 700 calc(var(--type-min) * var(--text-scale, 1)) var(--font-display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-dim);
 }
 .settings-page nav button {

@@ -12,6 +12,7 @@ import { AccountApiService, AccountDetails, AccountSession } from '../services/a
 import { AuthActions } from '../store/auth/auth.actions';
 import { describeHttpError, loadFailure } from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
+import { FieldFaults } from '../utils/field-faults';
 
 @Component({
   selector: 'app-account-security',
@@ -38,6 +39,7 @@ export class AccountSecurityComponent implements OnInit {
   /** Why the page's own read failed, with nothing to show yet. */
   readonly loadReason = signal<string | null>(null);
   readonly notice = signal('');
+  readonly faults = new FieldFaults();
   password = '';
   newPassword = '';
   email = '';
@@ -71,10 +73,18 @@ export class AccountSecurityComponent implements OnInit {
       },
     });
   }
-  run(request: Observable<void>, message: string, signOut = false, reload = false) {
+  /** `field` names the input a failure is about; without one it is said above the sections. */
+  run(
+    request: Observable<void>,
+    message: string,
+    signOut = false,
+    reload = false,
+    field?: (reason: string) => string,
+  ) {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
+    this.faults.clear();
     this.notice.set('');
     request.subscribe({
       next: () => {
@@ -88,7 +98,9 @@ export class AccountSecurityComponent implements OnInit {
       },
       error: (error) => {
         this.busy.set(false);
-        this.error.set(describeHttpError(error, 'That change could not be saved.'));
+        const reason = describeHttpError(error, 'That change could not be saved.');
+        if (field) this.faults.set(field(reason), error, reason);
+        else this.error.set(reason);
       },
     });
   }
@@ -97,6 +109,8 @@ export class AccountSecurityComponent implements OnInit {
       this.api.changePassword(this.password, this.newPassword),
       'Password changed. Sign in again.',
       true,
+      false,
+      () => 'current-password',
     );
   }
   changeEmail() {
@@ -104,6 +118,9 @@ export class AccountSecurityComponent implements OnInit {
       this.api.changeEmail(this.password, this.email),
       'Email changed. Sign in and verify your new address.',
       true,
+      false,
+      // "Current password is incorrect." is about the password typed above.
+      (reason) => (/password/i.test(reason) ? 'current-password' : 'new-email'),
     );
   }
   revoke(session: AccountSession) {
@@ -112,9 +129,23 @@ export class AccountSecurityComponent implements OnInit {
   signOutAll() {
     this.run(this.api.signOutAll(), 'All devices signed out.', true);
   }
+  /**
+   * The typed name against the account's, character for character: a name may hold `+` or
+   * brackets, so it is never read as a pattern.
+   */
+  confirmation(field: { touched: boolean | null }, username: string) {
+    const value = this.deleteConfirmation;
+    return { touched: field.touched, invalid: value !== username, value };
+  }
   deleteAccount() {
     if (this.deleteConfirmation !== this.account()?.username || !this.deletePassword) return;
-    this.run(this.api.delete(this.deletePassword), 'Your account was deleted.', true);
+    this.run(
+      this.api.delete(this.deletePassword),
+      'Your account was deleted.',
+      true,
+      false,
+      () => 'delete-password',
+    );
   }
   trackSession(_index: number, session: AccountSession) {
     return session.id;
