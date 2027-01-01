@@ -81,10 +81,11 @@ describe('CollectionBulkToolsComponent form', () => {
     expect(left.cancelled).toBeTrue();
   });
 
-  it('keeps untagged rows out of the chips and clears errors on Cancel', async () => {
+  it('offers no tag dropdown for untagged rows and clears errors on Cancel', async () => {
     fixture.componentRef.setInput('cards', [{ id: 'r1', finishData: { foil: {} } }]);
     await choose('untag');
-    expect(fixture.nativeElement.querySelectorAll('.choices button').length).toBe(0);
+    expect(fixture.nativeElement.querySelector('.bulk-field .asm-btn')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('The selected cards have no tags.');
     const page = fixture.componentInstance;
     page.error.set('Could not save');
     page.cancel();
@@ -121,6 +122,8 @@ describe('CollectionBulkToolsComponent form', () => {
       'Set condition',
     ]);
     let index = 0;
+    // The keys go to the focused tab, as from a keyboard.
+    tabs[0].focus();
     for (const [key, next] of [
       ['ArrowRight', 1],
       ['ArrowRight', 2],
@@ -130,7 +133,8 @@ describe('CollectionBulkToolsComponent form', () => {
       ['ArrowLeft', 2],
       ['Home', 0],
     ] as const) {
-      const e = new KeyboardEvent('keydown', { key, cancelable: true });
+      // A real key bubbles: the tab list hears it (appTabKeys).
+      const e = new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true });
       tabs[index].dispatchEvent(e);
       await settle();
       expect(e.defaultPrevented).toBeTrue();
@@ -139,7 +143,7 @@ describe('CollectionBulkToolsComponent form', () => {
       expect(tabs[next].getAttribute('aria-selected')).toBe('true');
       index = next;
     }
-    const other = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    const other = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true, bubbles: true });
     tabs[index].dispatchEvent(other);
     expect(other.defaultPrevented).toBeFalse();
   });
@@ -151,7 +155,7 @@ describe('CollectionBulkToolsComponent form', () => {
     await choose('condition');
     page.condition = 'HP';
     const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
-    fixture.nativeElement.querySelector('.asm-btn').dispatchEvent(escape);
+    fixture.nativeElement.querySelector('.bulk-field .asm-btn').dispatchEvent(escape);
     expect(escape.defaultPrevented).toBeTrue();
     expect(closed).toHaveBeenCalledTimes(1);
     expect(applied).not.toHaveBeenCalled();
@@ -184,11 +188,11 @@ describe('CollectionBulkToolsComponent form', () => {
     ]);
     await choose('untag');
     expect(submit().disabled).toBeTrue();
-    const chips: HTMLButtonElement[] = Array.from(
-      fixture.nativeElement.querySelectorAll('.choices button'),
-    );
-    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Box A', 'Trade']);
-    chips[0].click();
+    fixture.nativeElement.querySelector('.bulk-field .asm-btn').click();
+    await settle();
+    const options = Array.from(document.querySelectorAll<HTMLElement>('.asm-menu [role=option]'));
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Box A', 'Trade']);
+    options[0].click();
     await settle();
     expect(submit().disabled).toBeFalse();
     submit().click();
@@ -196,7 +200,7 @@ describe('CollectionBulkToolsComponent form', () => {
     expect(req.request.body).toEqual({
       cardIds: ['r1'],
       action: 'untag',
-      tag: chips[0].textContent?.trim(),
+      tag: 'Box A',
       condition: null,
       locationId: null,
     });

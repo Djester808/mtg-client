@@ -997,13 +997,14 @@ test('the bulk tools follow the field rules', async ({ page, context }, info) =>
   await expect(dialog).toBeVisible();
   await settle(page);
 
-  const phone = page.viewportSize()!.width < 640;
   const tag = dialog.locator('input[name="tag"]');
   await expect(dialog.locator('datalist')).toHaveCount(0);
   const add = await measure(page, dialog, info);
   expect(add.found).toEqual([]);
   expect(add.seen).toBe(1);
-  expect(await wide(tag)).toBe(phone ? await line(tag.locator('xpath=..')) : 260);
+  // OWNER 2027-01-01, this window only (MtgEngine#1207): the field is as wide as the tabs.
+  const chooser = dialog.locator('.actions, .bulk-act').filter({ visible: true });
+  expect(await wide(tag)).toBe(await wide(chooser));
 
   // Suggestions open on what is typed, and only then.
   const list = page.getByRole('listbox', { name: 'Saved tags' });
@@ -1158,7 +1159,8 @@ test('the Move Card window keeps each count and its total on one line', async ({
   await expect(dialog.getByRole('spinbutton', { name: 'Regular, 12 available' })).toBeVisible();
 });
 
-test('the condition dropdown says its words on one line where 240 px holds them', async ({
+// OWNER 2027-01-01 (MtgEngine#1207): in this window a dropdown is as wide as the tabs.
+test('the condition dropdown is as wide as the field and says its words on one line', async ({
   page,
   context,
 }, info) => {
@@ -1175,14 +1177,8 @@ test('the condition dropdown says its words on one line where 240 px holds them'
       await resize(page, { width, height: 667 });
       await textScale(page, scale);
       await settle(page);
-      // "Near mint" at a touch screen's 32 px needs 245 px: it wraps, as the limit says.
-      const lines = scale === 2 && info.project.use.hasTouch ? 2 : 1;
-      expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(lines);
-      const box = await rect(button);
-      expect(box.right - box.left, `${scale}`).toBeLessThanOrEqual(240.5);
-      expect((await rect(button)).right, `${scale}`).toBeLessThanOrEqual(
-        (await rect(dialog.locator('.bulk-field, [role=tabpanel]').first())).right,
-      );
+      expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(1);
+      expect(await wide(button), `${scale}`).toBe(await wide(dialog.locator('.bulk-field')));
     }
   }
 });
@@ -1379,19 +1375,29 @@ for (const name of ['View', 'New Deck', 'Import cards'] as const) {
   });
 }
 
-test('no dropdown button in the bulk editor passes 240 px', async ({ page, context }) => {
+// OWNER 2027-01-01, the bulk editor only (MtgEngine#1207): its dropdowns are as wide as its
+// fields. Every other window keeps 240 px (the tests above).
+test('the bulk editor alone has full-width dropdowns', async ({ page, context }) => {
   await openRichBinder(page, context);
   const dialog = await openBulk(page);
-  await textScale(page, 2);
-  for (const [tab, name, option] of [
-    ['Set condition', /^Condition/, 'Moderately played'],
-    ['Set location', /^Location/, LOCATIONS[1].name],
-  ] as const) {
-    await dialog.getByRole('tab', { name: tab }).click();
-    await dialog.getByRole('combobox', { name }).or(dialog.getByRole('button', { name })).click();
-    await page.getByRole('option', { name: option }).click();
-    await settle(page);
-    expect(await widestSelect(dialog), tab).toBeLessThanOrEqual(240.5);
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    for (const [tab, name, option] of [
+      ['Set condition', /^Condition/, 'Moderately played'],
+      ['Set location', /^Location/, LOCATIONS[1].name],
+    ] as const) {
+      // At large text the four tabs are one dropdown.
+      const act = dialog.getByRole('combobox', { name: /^Edit action/ });
+      if (await act.isVisible()) {
+        await act.click();
+        await page.getByRole('option', { name: tab }).click();
+      } else await dialog.getByRole('tab', { name: tab }).click();
+      await dialog.getByRole('combobox', { name }).or(dialog.getByRole('button', { name })).click();
+      await page.getByRole('option', { name: option }).click();
+      await settle(page);
+      const field = await wide(dialog.locator('.bulk-field'));
+      expect(await wide(dialog.locator('.bulk-field .asm-btn')), `${tab} ${scale}`).toBe(field);
+    }
   }
 });
 

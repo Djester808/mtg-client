@@ -123,7 +123,7 @@ for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     const reads = await firstCardGone(page);
     await page.locator('.select-edit-btn').press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'Edit 2 selected cards' });
+    const dialog = page.getByRole('dialog', { name: 'Edit 2 cards' });
     await dialog.getByRole('button', { name: 'Remove 2 cards' }).click();
     await page
       .getByRole('alertdialog', { name: 'Remove 2 cards?' })

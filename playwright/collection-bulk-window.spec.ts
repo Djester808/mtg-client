@@ -1,0 +1,174 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, fonts, openScreen, resize, settle, test, textScale } from './support/kit';
+
+// MtgEngine#1207: the bulk edit window. One spacing step between its parts, one footer, the main
+// button in view when a message comes, and a top that holds still on a desktop.
+const SIZES: Record<string, { width: number; height: number }[]> = {
+  'se-375': [
+    { width: 375, height: 667 },
+    { width: 320, height: 568 },
+  ],
+  'phone-landscape': [{ width: 667, height: 375 }],
+  'desktop-1280': [
+    { width: 768, height: 1024 },
+    { width: 1280, height: 800 },
+  ],
+};
+const REFUSED = 'Not saved. Try again in a moment.';
+
+test.beforeEach(({}, info) => test.skip(!SIZES[info.project.name]));
+
+async function openEdit(page: Page) {
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Edit 1 card' });
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  return dialog;
+}
+
+/** Picks an edit from the tabs, or from the one dropdown where the tabs would not fit. */
+async function choose(page: Page, dialog: Locator, name: string) {
+  const act = dialog.getByRole('combobox', { name: /^Edit action/ });
+  if (await act.isVisible()) {
+    await act.click();
+    await page.getByRole('option', { name }).click();
+  } else await dialog.getByRole('tab', { name }).click();
+  await settle(page);
+}
+
+/** The space between the window's parts, in whole pixels. */
+const gaps = (dialog: Locator) =>
+  dialog.evaluate((panel) => {
+    const box = (s: string) => {
+      const all = Array.from(panel.querySelectorAll<HTMLElement>(s));
+      return all.find((e) => e.getClientRects().length)!.getBoundingClientRect();
+    };
+    const p = panel.getBoundingClientRect();
+    const edge = parseFloat(getComputedStyle(panel).borderLeftWidth);
+    const chooser = box('.actions, .bulk-act');
+    const field = box('.bulk-field');
+    const words = box('.bulk-field > :first-child');
+    const control = box('.bulk-field .asm-btn');
+    const foot = box('.bulk-actions').height ? box('.bulk-actions') : box('.bulk-pair');
+    const line = parseFloat(
+      getComputedStyle(panel.querySelector('.bulk-actions')!).borderTopWidth || '1',
+    );
+    const cancel = box('.bulk-cancel');
+    const apply = box('.bulk-apply');
+    const remove = box('.bulk-remove');
+    const round = Math.round;
+    return {
+      left: round(chooser.left - p.left - edge),
+      right: round(p.right - edge - chooser.right),
+      title: round(box('h2').left - p.left - edge),
+      headToTabs: round(chooser.top - box('.bulk-panel > :first-child').bottom),
+      tabsToField: round(field.top - chooser.bottom),
+      labelToField: round(control.top - words.bottom),
+      fieldToLine: round(foot.top - field.bottom),
+      lineToButtons: round(apply.top - foot.top - line),
+      betweenButtons: round(apply.left - cancel.right),
+      underButtons: round(p.bottom - edge - Math.max(apply.bottom, remove.bottom)),
+      fieldWidth: round(control.width - chooser.width),
+    };
+  });
+
+for (const face of ['dejavu', 'system'] as const)
+  test(`every gap is one step, in ${face}`, async ({ page, context }, info) => {
+    await fonts(page, face);
+    await openScreen(page, context, 'binder');
+    const dialog = await openEdit(page);
+    for (const size of SIZES[info.project.name]) {
+      await resize(page, size);
+      await choose(page, dialog, 'Set condition');
+      const step = size.height <= 540 ? 12 : 16;
+      const phone = size.width < 640;
+      expect(await gaps(dialog), `${size.width}x${size.height}`).toEqual({
+        left: step,
+        right: step,
+        title: step,
+        headToTabs: step,
+        tabsToField: step,
+        labelToField: 6,
+        fieldToLine: step,
+        lineToButtons: step,
+        betweenButtons: 8,
+        // On an upright phone Remove's own row stands 8 px off the foot.
+        underButtons: phone ? 8 : step,
+        fieldWidth: 0,
+      });
+      const width = (await dialog.boundingBox())!.width;
+      expect(Math.round(width), 'the window width').toBe(Math.min(480, size.width - 16));
+    }
+  });
+
+for (const scale of [1, 1.5, 2] as const)
+  test(`a message leaves the main button in view at ${scale * 100}% text`, async ({
+    page,
+    context,
+  }, info) => {
+    await fonts(page, 'dejavu');
+    await openScreen(page, context, 'binder');
+    await page.route('**/api/collections/*/cards/bulk', (r) =>
+      r.fulfill({ status: 500, json: {} }),
+    );
+    const dialog = await openEdit(page);
+    await textScale(page, scale);
+    for (const size of SIZES[info.project.name]) {
+      const where = `${size.width}x${size.height}`;
+      await resize(page, size);
+      await choose(page, dialog, 'Remove tag');
+      await choose(page, dialog, 'Set condition');
+      const apply = dialog.locator('.bulk-apply');
+      const top = (await dialog.boundingBox())!.y;
+      const button = (await apply.boundingBox())!.y;
+      await apply.click();
+      const message = dialog.getByRole('alert');
+      await expect(message, where).toHaveText(REFUSED);
+      await settle(page);
+      await expect(apply, where).toBeInViewport({ ratio: 1 });
+      await expect(message, where).toBeInViewport({ ratio: 1 });
+      const said = (await message.boundingBox())!;
+      const field = (await dialog.locator('.bulk-field').boundingBox())!;
+      expect(Math.round(said.y - field.y - field.height), `${where}: field to message`).toBe(8);
+      // On a desktop the window grows downward: its top stays, the buttons move down.
+      if (size.width === 1280 && scale === 1) {
+        expect(Math.abs((await dialog.boundingBox())!.y - top), where).toBeLessThanOrEqual(1);
+        expect((await apply.boundingBox())!.y, where).toBeGreaterThan(button);
+      }
+    }
+  });
+
+test('no connection says to check it', async ({ page, context }) => {
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/cards/bulk', (r) => r.abort('internetdisconnected'));
+  const dialog = await openEdit(page);
+  await choose(page, dialog, 'Set condition');
+  await dialog.locator('.bulk-apply').click();
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Not saved. Check your connection and try again.',
+  );
+});
+
+test('the focus moves along when the tabs and the dropdown change places', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'one project resizes both ways');
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const dialog = await openEdit(page);
+  const tab = dialog.getByRole('tab', { name: 'Add tag' });
+  const act = dialog.getByRole('combobox', { name: 'Edit action: Add tag' });
+  await tab.focus();
+  await expect(act).toHaveCount(0);
+  await textScale(page, 2);
+  await resize(page, { width: 320, height: 568 });
+  await expect(act).toBeFocused();
+  await expect(dialog.getByRole('tab')).toHaveCount(0);
+  await textScale(page, 1);
+  await resize(page, { width: 1280, height: 800 });
+  await expect(tab).toBeFocused();
+  await expect(act).toHaveCount(0);
+});

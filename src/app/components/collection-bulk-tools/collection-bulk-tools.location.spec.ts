@@ -233,7 +233,11 @@ describe('CollectionBulkToolsComponent Set location', () => {
     await open(['r1']);
     expect(tabNames()).toEqual(['Add tag', 'Remove tag', 'Set condition', 'Set location']);
     const first = document.querySelector('#bulk-tag') as HTMLButtonElement;
-    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }));
+    // A real key: on the focused tab, and bubbling to the tab list (appTabKeys).
+    first.focus();
+    first.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true, bubbles: true }),
+    );
     await settle();
     expect(document.activeElement?.id).toBe('bulk-location');
   });

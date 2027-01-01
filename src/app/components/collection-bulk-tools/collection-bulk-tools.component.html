@@ -11,7 +11,9 @@
     (click)="$event.stopPropagation()"
   >
     <header class="bulk-header">
-      <h2 id="bulk-title">Edit {{ cardCount | number }} {{ cardCount === 1 ? 'card' : 'cards' }}</h2>
+      <h2 id="bulk-title">
+        Edit {{ cardCount | number }} {{ cardCount === 1 ? 'card' : 'cards' }}
+      </h2>
       <button
         type="button"
         class="modal-close-btn"

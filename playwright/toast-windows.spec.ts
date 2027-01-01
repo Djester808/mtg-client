@@ -316,8 +316,13 @@ const WINDOWS = {
     await page.locator('.collection-select').press('Enter');
     await page.locator('.tile-select').first().press('Space');
     await page.locator('.select-edit-btn').press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'Edit 1 selected card' });
-    await dialog.getByRole('tab', { name: 'Set location' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit 1 card' });
+    // At large text the tabs are one dropdown (MtgEngine#1207).
+    const act = dialog.getByRole('combobox', { name: /^Edit action/ });
+    if (await act.isVisible()) {
+      await act.click();
+      await page.getByRole('option', { name: 'Set location' }).click();
+    } else await dialog.getByRole('tab', { name: 'Set location' }).click();
     await settle(page);
     return dialog;
   },

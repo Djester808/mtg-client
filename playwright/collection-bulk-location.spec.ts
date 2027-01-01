@@ -90,10 +90,18 @@ for (const size of SIZES) {
       if (scale > 1) await textScale(page, scale);
       await selectBoth(page);
       await page.locator('.select-edit-btn').press('Enter');
-      const dialog = page.getByRole('dialog', { name: 'Edit 2 selected cards' });
-      const tab = dialog.getByRole('tab', { name: 'Set location' });
-      await tab.click();
-      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      const dialog = page.getByRole('dialog', { name: 'Edit 2 cards' });
+      // Where the tabs would need more than two rows they are one dropdown (MtgEngine#1207).
+      const act = dialog.getByRole('combobox', { name: /^Edit action/ });
+      if (await act.isVisible()) {
+        await act.click();
+        await page.getByRole('option', { name: 'Set location' }).click();
+        await expect(act).toHaveAccessibleName('Edit action: Set location');
+      } else {
+        const tab = dialog.getByRole('tab', { name: 'Set location' });
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
+      }
       const apply = dialog.locator('button[type=submit]');
       // No location chosen yet: the action waits for one, so nothing is cleared by surprise.
       await expect(apply).toHaveText('Set location for 2 cards');
@@ -187,6 +195,12 @@ test('the four Edit tabs keep their rows and one-line labels in DejaVu Sans', as
 /** The four edit tabs (Remove is a button, MtgEngine#593) keep whole rows and one-line labels. */
 async function expectTabRows(page: Page) {
   const tabs = page.getByRole('tablist', { name: 'Edit action' }).getByRole('tab');
+  // Where they would need more than two rows they are one dropdown (MtgEngine#1207).
+  const act = page.getByRole('combobox', { name: /^Edit action/ });
+  if (await act.isVisible()) {
+    await expect(tabs).toHaveCount(0);
+    return;
+  }
   await expect(tabs).toHaveCount(4);
   const boxes = await tabs.evaluateAll((all) =>
     all.map((n) => {
@@ -202,7 +216,7 @@ async function expectTabRows(page: Page) {
   const rows = [...new Set(boxes.map((b) => b.top))].map(
     (top) => boxes.filter((b) => b.top === top).length,
   );
-  // Four in a row, two by two, or one per row: never 3 + 1, which leaves a tab alone.
-  expect([[4], [2, 2], [1, 1, 1, 1]], `tab rows ${rows.join('+')}`).toContainEqual(rows);
+  // Four in a row or two by two: never 3 + 1, and never more than two rows.
+  expect([[4], [2, 2]], `tab rows ${rows.join('+')}`).toContainEqual(rows);
   for (const b of boxes) expect(b.lines, 'a tab label stays on one line').toBe(1);
 }

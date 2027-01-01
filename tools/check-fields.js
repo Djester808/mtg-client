@@ -20,7 +20,8 @@ const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$
 const BASELINE = 'tools/baselines/fields.json';
 
 /** Block and line comments of a stylesheet; `url(//cdn)` and `http://` stay. */
-const stripScss = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(?<!\S)\/\/[^\n]*/g, '');
+const stripScss = (text) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(?<!\S)\/\/[^\n]*/g, '');
 /** Only HTML comments: `accept="image/*"` in a template opens no comment. */
 const stripHtml = (text) => text.replace(/<!--[\s\S]*?-->/g, ' ');
 
@@ -130,7 +131,10 @@ function fits(compound, node, host, scoped) {
 function matches(selector, node, host, scoped) {
   // Sibling combinators are not followed, so such a rule does not count.
   if (/[+~](?![^[]*\])/.test(selector)) return false;
-  const parts = selector.replace(/\s*>\s*/g, ' >').trim().split(/\s+/);
+  const parts = selector
+    .replace(/\s*>\s*/g, ' >')
+    .trim()
+    .split(/\s+/);
   const match = (i, at) => {
     const child = parts[i].startsWith('>');
     if (!fits(parts[i].replace(/^>/, ''), at, host, scoped)) return false;
@@ -163,7 +167,9 @@ function key(node) {
     '[ngmodel]',
     'type',
   ].find((attr) => node.attrs.get(attr));
-  return label ? node.tag + ' ' + label + '=' + node.attrs.get(label).replace(/\s+/g, ' ') : node.tag;
+  return label
+    ? node.tag + ' ' + label + '=' + node.attrs.get(label).replace(/\s+/g, ' ')
+    : node.tag;
 }
 
 /** Every place a template writes each tag: the classes there are on that component's host. */

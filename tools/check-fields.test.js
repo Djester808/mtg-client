@@ -221,8 +221,7 @@ function repository(t, html) {
   return { write, run };
 }
 
-const WINDOW =
-  'src/app/components/collection-bulk-tools/collection-bulk-tools.component.scss';
+const WINDOW = 'src/app/components/collection-bulk-tools/collection-bulk-tools.component.scss';
 const HOME = 'src/styles/_form-controls.scss';
 const sheet = (file, scss) => ({ file, scss });
 const takes = '.bulk-body { @include owner-full-width; }';
