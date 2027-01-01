@@ -512,7 +512,8 @@ test('renaming a collection moves nothing in its tile', async ({ page, context }
   expect(await parts()).toEqual(before);
   const at = await rect(field);
   expect(at.left).toBe(name.left);
-  expect(at.right).toBeLessThanOrEqual(before.menu.left);
+  // The field ends just short of the menu button (MtgEngine#889).
+  expect(before.menu.left - at.right).toBe(4);
   expect(at.top).toBeGreaterThanOrEqual(before.tile.top);
   expect(at.top).toBeLessThan(name.bottom);
   // The field stops short of the description under it.
