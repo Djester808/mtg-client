@@ -13,6 +13,7 @@ import { openDeckDrawer, pickMore } from './support/deck-page';
 import {
   COMMANDER_ROUTE,
   ctlHeight,
+  dialogScreen,
   expect,
   fonts,
   noCutText,
@@ -1330,18 +1331,64 @@ test('the View panel dropdowns follow the field rules', async ({ page, context }
   expect(seen).toBe(2);
 });
 
-test('on a phone a long filter value takes the row before it wraps', async ({ page, context }) => {
-  test.skip(page.viewportSize()!.width >= 640, 'the desktop panel keeps its 240 px cap');
+/** The widest dropdown button drawn in `scope`. */
+const widestSelect = (scope: Locator) =>
+  scope
+    .locator('.asm-btn')
+    .evaluateAll((els) =>
+      Math.max(
+        0,
+        ...els.filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().width),
+      ),
+    );
+
+// CLAUDE.md "The button fits the chosen text up to 240 px, then wraps": at every text size.
+test('a long filter value stops at 240 px and wraps, at every text size', async ({
+  page,
+  context,
+}) => {
   await openRichBinder(page, context);
   const dialog = await openDialog(page, 'Filters');
   const button = dialog.getByRole('combobox', { name: /^Location/ });
   await button.click();
   await page.getByRole('option', { name: LOCATIONS[1].name }).click();
-  await settle(page);
-  const box = await rect(button);
-  expect(box.right - box.left).toBeGreaterThan(240);
-  // The whole row but its padding; it stood on four lines at 240 px.
-  expect(await textLines(button.locator('.asm-label'))).toBe(3);
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await settle(page);
+    const box = await rect(button);
+    expect(box.right - box.left, `${scale}`).toBeCloseTo(240, 0);
+    expect(await textLines(button.locator('.asm-label')), `${scale}`).toBeGreaterThan(1);
+    expect(await widestSelect(dialog), `${scale}`).toBeLessThanOrEqual(240.5);
+  }
+});
+
+for (const name of ['View', 'New Deck', 'Import cards'] as const) {
+  test(`no dropdown button in ${name} passes 240 px at 200% text`, async ({ page, context }) => {
+    await fonts(page, 'dejavu');
+    await openScreen(page, context, dialogScreen(name));
+    const dialog = await openDialog(page, name);
+    await textScale(page, 2);
+    await settle(page);
+    const widest = await widestSelect(dialog);
+    expect(widest).toBeGreaterThan(0);
+    expect(widest).toBeLessThanOrEqual(240.5);
+  });
+}
+
+test('no dropdown button in the bulk editor passes 240 px', async ({ page, context }) => {
+  await openRichBinder(page, context);
+  const dialog = await openBulk(page);
+  await textScale(page, 2);
+  for (const [tab, name, option] of [
+    ['Set condition', /^Condition/, 'Moderately played'],
+    ['Set location', /^Location/, LOCATIONS[1].name],
+  ] as const) {
+    await dialog.getByRole('tab', { name: tab }).click();
+    await dialog.getByRole('combobox', { name }).or(dialog.getByRole('button', { name })).click();
+    await page.getByRole('option', { name: option }).click();
+    await settle(page);
+    expect(await widestSelect(dialog), tab).toBeLessThanOrEqual(240.5);
+  }
 });
 
 /**

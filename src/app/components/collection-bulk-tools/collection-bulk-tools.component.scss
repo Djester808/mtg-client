@@ -146,10 +146,7 @@ label,
   gap: 8px;
 }
 
-// The shared dropdown is as wide as what it says, up to the row: at 200% text "Near mint" is
-// wider than the menu's usual 240 px.
 app-select-menu {
-  --asm-button-max: 100%;
   @include form-select;
   align-self: flex-start;
   max-width: 100%;

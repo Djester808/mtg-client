@@ -2188,7 +2188,6 @@ app-card-search-panel {
     // Fill the space allocated to Sort when the toolbar wraps on a narrow sheet.
     .tools .sort button.asm-btn[aria-expanded] {
       width: 100%;
-      max-width: 100%;
     }
     .commander-result .choice .add-result-btn {
       flex: 1;
