@@ -131,18 +131,6 @@ export function tileLayout<T extends InsightPoint>(points: T[], aspect = 1) {
   return boxes;
 }
 
-type Size = Pick<DOMRect, 'width' | 'height'>;
-
-/** The symbol shares the count line so it can never displace a word of the name. */
-export function tileCaption(area: Size, title: Size, count: Size, withIcon: number, short?: Size) {
-  if (count.width > area.width || count.height > area.height) return 'empty';
-  const fitsIcon = withIcon <= area.width;
-  const fits = (words: Size) =>
-    words.width <= area.width && words.height + count.height <= area.height;
-  if (!fits(title)) return short && fits(short) ? 'short' : fitsIcon ? 'icon' : 'count';
-  return fitsIcon ? 'full' : 'label';
-}
-
 function otherSets(n?: number) {
   return n ? n + (n === 1 ? ' other set' : ' other sets') : 'Other sets';
 }
@@ -182,16 +170,32 @@ export function setBreakdown(
 
 /** No more tiles than this are drawn where there is a rest to join: the others are in it. */
 const MOST_TILES = 9;
+/** The lower tile of the stacked map, against the leader: 93px of 300, a name and its amount. */
+const STACKED = 0.45;
 
-/** Try the original ranking first, then fold into an existing or new tail while retaining three leaders. */
+/**
+ * Try the original ranking first, then fold into an existing or new tail: a map of sets keeps three
+ * leaders, and a map with a rest folds nothing of three groups or fewer.
+ */
 export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, aspect: number) {
   if (bars) return [];
   if (rest) {
     // A rest of one would only rename it, so at least two are folded.
     const tries = points.length > MOST_TILES ? [] : [points];
-    for (let keep = Math.min(points.length - 2, MOST_TILES - 1); keep >= 1; keep--)
+    const folds = points.length > 3;
+    for (let keep = folds ? Math.min(points.length - 2, MOST_TILES - 1) : 0; keep >= 1; keep--)
       tries.push([...points.slice(0, keep), rest(points.slice(keep))]);
-    return tries.map((tiles) => tileLayout(tiles, aspect));
+    const maps = tries.map((tiles) => tileLayout(tiles, aspect));
+    // Last, for a name that no side by side map has room for: a tall aspect stacks the leader over
+    // the other group, or over the rest of them, each across the whole width.
+    if (points.length === 2 || folds) {
+      const [leader, ...others] = points;
+      const lower = others.length > 1 ? rest(others) : others[0];
+      const size = (p: TilePoint) => p.area ?? p.value;
+      const area = Math.max(size(lower), STACKED * size(leader));
+      maps.push(tileLayout([leader, { ...lower, area }], 0.1));
+    }
+    return maps;
   }
   const layouts = [tileLayout(points, aspect)];
   const named = points.filter((p) => !p.tail);

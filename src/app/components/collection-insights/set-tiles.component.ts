@@ -17,12 +17,8 @@ import {
 } from '@angular/core';
 import { InsightTableComponent } from './insight-table.component';
 import { View } from '../../services/chart-views';
-import {
-  insightRows,
-  tileCaption,
-  setLayouts,
-  TileModel,
-} from '../../services/collection-insights.service';
+import { insightRows, setLayouts, TileModel } from '../../services/collection-insights.service';
+import { tileCaption } from '../../services/tile-caption';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { StatsChartComponent } from '../stats-chart/stats-chart.component';
 
@@ -32,6 +28,10 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
   private readonly caption = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly zone = inject(NgZone);
   readonly named = signal(true);
+  /** Drawn under its short name, because the long one did not fit. */
+  readonly abbreviated = signal(false);
+  /** Named, with no room for its amount as well. */
+  readonly bare = signal(false);
   private observer!: ResizeObserver;
 
   ngAfterViewInit() {
@@ -48,10 +48,18 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
         count.getBoundingClientRect(),
         icon ? icon.getBoundingClientRect().right - area.left : 0,
         short?.getBoundingClientRect(),
+        !!caption.closest('.money'),
       );
       caption.dataset['fit'] = fit;
-      const named = fit === 'full' || fit === 'label' || fit === 'short';
-      if (named !== this.named()) this.zone.run(() => this.named.set(named));
+      const bare = fit === 'name' || fit === 'short-name';
+      const named = bare || fit === 'full' || fit === 'label' || fit === 'short';
+      const abbreviated = fit === 'short' || fit === 'short-name';
+      if (named !== this.named() || abbreviated !== this.abbreviated() || bare !== this.bare())
+        this.zone.run(() => {
+          this.named.set(named);
+          this.abbreviated.set(abbreviated);
+          this.bare.set(bare);
+        });
     });
     for (const el of [caption, title, short, count, icon]) if (el) this.observer.observe(el);
   }
@@ -92,14 +100,29 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
   readonly selected = computed(() => {
     const captions = this.captions();
     let offset = 0;
-    const unnamed = this.layouts().map((layout) => {
+    const scores = this.layouts().map((layout) => {
       const start = offset;
       offset += layout.length;
-      return captions.slice(start, offset).filter((c) => !c.named()).length;
+      const shown = captions.slice(start, offset);
+      const unnamed = shown.filter((c) => !c.named()).length;
+      // A tile without its name counts for more than every tile without its amount.
+      return unnamed * (captions.length + 1) + shown.filter((c) => c.bare()).length;
     });
-    const whole = unnamed.indexOf(0);
-    // With a rest there is no giving way to bars: take the map that hides the fewest words.
-    return whole < 0 && this.model().rest ? unnamed.indexOf(Math.min(...unnamed)) : whole;
+    // A money map may do without an amount, which its tooltip has, never without a name. With no
+    // map that names every tile, both kinds give way to bars.
+    if (!this.model().rest) return scores.indexOf(0);
+    const best = Math.min(...scores);
+    return best <= captions.length ? scores.indexOf(best) : -1;
+  });
+  /** The maps where one name is short, so that its neighbours are written the same way. */
+  readonly shortNames = computed(() => {
+    const captions = this.captions();
+    let offset = 0;
+    return this.layouts().map((layout) => {
+      const start = offset;
+      offset += layout.length;
+      return captions.slice(start, offset).some((c) => c.abbreviated());
+    });
   });
   readonly bars = computed(() => this.view() !== 'tiles' || this.selected() < 0);
   readonly active = openMark<string>();

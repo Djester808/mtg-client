@@ -21,9 +21,9 @@ app-insight-table {
     height: 300px;
   }
   position: relative;
-  // Money captions are one short line: the map needs less height, until the text grows.
+  // Money captions are one short line: the map needs less height than the sets' one.
   &.money {
-    height: min(300px, calc(var(--tree-money, 176px) * var(--text-scale, 1)));
+    height: min(300px, calc(var(--tree-money, 240px) * var(--text-scale, 1)));
   }
   [role='tooltip'] {
     inset: clamp(25%, var(--y), 75%) auto auto clamp(0px, var(--x) - 11ch, 100% - 22ch);
@@ -74,13 +74,19 @@ strong {
   min-width: min-content;
   font-weight: 600;
 }
+// A money map's names keep to one line: the short form, or another map, comes before a second.
+.money strong {
+  white-space: nowrap;
+}
 // Measured out of the flow, and drawn instead of the long name only where that does not fit.
 strong.short {
   position: absolute;
   top: 0;
   visibility: hidden;
 }
-.caption[data-fit='short'] {
+// One short name makes its neighbours short too, though theirs would fit in full.
+.caption:is([data-fit='short'], [data-fit='short-name']),
+.short-names .caption.has-short:is([data-fit='full'], [data-fit='label'], [data-fit='name']) {
   strong {
     position: absolute;
     visibility: hidden;
@@ -90,6 +96,10 @@ strong.short {
     // Not "visible": a map kept behind for measuring must stay hidden with its words.
     visibility: inherit;
   }
+}
+.caption:is([data-fit='name'], [data-fit='short-name']) small {
+  position: absolute;
+  visibility: hidden;
 }
 small {
   display: block;

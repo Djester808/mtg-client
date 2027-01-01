@@ -10,6 +10,7 @@ import {
   fonts,
   noCutText,
   noOverlappingText,
+  wideFace,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
 import fixture from './fixtures/deck-detail.json';
@@ -89,6 +90,7 @@ for (const [face, deck, prepare] of [
     test.setTimeout(240000);
     await fonts(page, face);
     await start(page, context, prepare);
+    const roomy = deck === 'whole counts' && !(await wideFace(page));
     await sweep(page, {
       widths:
         info.project.name === 'se-375'
@@ -103,7 +105,6 @@ for (const [face, deck, prepare] of [
         expect(beside || ring.bottom <= table.top, where).toBe(true);
         // The panel and a full sheet have the room; a wider font or a short phone sheet may not.
         // Half counts are wider, and may send the table under the ring.
-        const roomy = face === 'system' && deck === 'whole counts';
         if (roomy && scale === 1 && (width === 1280 || width === 375))
           expect(beside, where).toBe(true);
         expect(await broken(page), where).toEqual([]);

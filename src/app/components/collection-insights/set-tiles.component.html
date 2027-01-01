@@ -13,7 +13,11 @@
 <div [class.measuring]="bars()" [attr.inert]="bars() ? '' : null">
   <div class="tree" [class.money]="!!model().rest" #tree>
     @for (layout of layouts(); track index; let index = $index) {
-      <div class="layout" [attr.inert]="index === selected() ? null : ''">
+      <div
+        class="layout"
+        [class.short-names]="shortNames()[index]"
+        [attr.inert]="index === selected() ? null : ''"
+      >
         @for (tile of layout; track tile.key) {
           <div
             class="set-tile"
@@ -31,7 +35,7 @@
             (pointerenter)="active.set(tile.key)"
             (pointerleave)="active.set(null)"
           >
-            <div class="caption" appTileCaption aria-hidden="true">
+            <div class="caption" [class.has-short]="!!tile.short" appTileCaption aria-hidden="true">
               <strong>{{ tile.label }}</strong>
               @if (tile.short) {
                 <strong class="short">{{ tile.short }}</strong>
