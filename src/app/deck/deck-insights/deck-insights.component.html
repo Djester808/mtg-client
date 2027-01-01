@@ -95,7 +95,7 @@
                   aria-hidden="true"
                   [style.background-color]="row.color"
                 ></i
-                >{{ row.label }}</span
+                ><bdi class="color-name">{{ row.label }}</bdi></span
               >
             </th>
             @for (amount of [row.needed, row.made]; track $index) {

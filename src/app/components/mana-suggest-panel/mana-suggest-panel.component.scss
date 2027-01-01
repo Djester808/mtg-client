@@ -1,3 +1,4 @@
+@use '../insight-cards/insight-frame' as frame;
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/controls' as *;
@@ -37,18 +38,48 @@
   }
 }
 
-// The wide deck drawer (MtgEngine#1159): the sections stand side by side, so no bar or line
-// runs the whole width.
-:host-context(.side-panel.is-wide) .mana-body {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(100%, calc(320px * var(--text-scale, 1))), 1fr)
-  );
-  align-content: start;
-  align-items: start;
-  column-gap: 12px;
-  padding-inline: 12px;
+// The wide deck drawer (MtgEngine#1159): the sections are cards, as on Stats, so no bar or
+// line runs the whole width. AI insight takes a row of its own: its advice is the long part.
+.mana-ai-wait {
+  display: none;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+:host-context(.side-panel.is-wide) {
+  background: transparent;
+  .mana-body {
+    --insight-pad: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .mana-body .mana-section {
+    @include frame.frame;
+    flex: 1 1 min(100%, calc(240px * var(--text-scale, 1)));
+    min-width: 0;
+  }
+  // Alone on its card, the average reads as one: its name as the heading, then the number.
+  .mana-meta-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .mana-meta-label {
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+  .mana-meta-val {
+    font-size: calc(28px * var(--text-scale, 1));
+  }
+  .mana-body .mana-ai {
+    flex-basis: 100%;
+  }
+  .mana-ai-wait {
+    display: block;
+  }
 }
 
 // One heading style with the Stats view: sentence case, on the control type scale.

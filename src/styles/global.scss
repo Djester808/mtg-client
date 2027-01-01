@@ -4904,6 +4904,14 @@ app-deck-detail {
   .side-panel.is-wide {
     width: min(1180px, 100% - 232px);
 
+    // The tabs stand at the left at their own width, not spread over the drawer.
+    .panel-tabs {
+      gap: 32px;
+      > button {
+        flex: 0 0 auto;
+      }
+    }
+
     .side-panel-body.insights-body {
       display: grid;
       grid-template-columns: minmax(0, min(40%, 364px * var(--text-scale, 1))) minmax(0, 1fr);

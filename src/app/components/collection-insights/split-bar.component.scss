@@ -28,14 +28,17 @@
   }
 }
 .key {
-  display: flex;
+  // The wide deck drawer asks for two aligned columns (MtgEngine#1159).
+  display: var(--key-display, flex);
+  grid-template-columns: repeat(2, auto);
+  justify-content: start;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: var(--key-gap, 8px 24px);
   margin-top: 8px;
   font-size: calc(13px * var(--text-scale, 1));
   span {
     display: flex;
-    min-height: var(--ctl-h);
+    min-height: var(--balance-row, var(--ctl-h));
     padding-inline: calc(var(--space-2) + 2px);
     align-items: center;
     gap: 8px;

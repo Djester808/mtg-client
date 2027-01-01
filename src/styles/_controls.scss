@@ -323,8 +323,9 @@
       --open-surface: linear-gradient(var(--open-tint), var(--open-tint)) var(--bg-void);
     }
 
-    // The bare eye says its state with its icon and "Value hidden" (MtgEngine#1022).
-    &:not(.tile-select, .chip-dfc-badge, .fx-toggle, .value-toggle, .col-options),
+    // The bare eye says its state with its icon and "Value hidden" (MtgEngine#1022), and
+    // Wide / Narrow with its word: Insights stays the one accent button (MtgEngine#1159).
+    &:not(.tile-select, .chip-dfc-badge, .fx-toggle, .value-toggle, .col-options, .panel-width),
     &.col-options > i,
     &.tile-select > i,
     &.chip-dfc-badge > .chip-dfc-glyph,

@@ -50,6 +50,15 @@
     @include compact-trigger;
   }
 }
+// "Tiles" is short enough to stand beside a long title in the wide deck drawer (MtgEngine#1159).
+@container available (7em <= width < 10em) {
+  :host-context(.side-panel.is-wide) .trigger[aria-label$=' Tiles'] {
+    padding-inline: var(--ctl-pad-x-tight);
+    > span {
+      display: block;
+    }
+  }
+}
 // Classes, not roles: the leaving copy drops its roles and must keep its look.
 .menu {
   position: fixed;

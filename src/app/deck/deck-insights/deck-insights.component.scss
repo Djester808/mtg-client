@@ -50,7 +50,9 @@
     padding: 8px 12px;
     --insight-pad: 12px;
     --insight-gap: 8px;
-    --ring-size: 76px;
+    --ring-size: 88px;
+    --key-display: grid;
+    --key-gap: 4px 8px;
     --top-art: 56px;
     --rank-gap: 4px;
     --tree-money: 140px;
@@ -58,6 +60,42 @@
     @media (pointer: fine) {
       --mark-h: 24px;
       --balance-row: 28px;
+    }
+  }
+}
+// The ring stands beside its key wherever the three columns' own words fit there.
+:host(.wide) {
+  .balance.donut {
+    gap: 12px 8px;
+    table {
+      flex: 1 1 0;
+    }
+  }
+  th,
+  td {
+    padding-inline: 2px;
+  }
+  // In a card this narrow the mana symbol names the color; the name stays for a screen reader.
+  @container insight-card (width < 22em) {
+    .color-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  // One token has the card to itself: its picture large, its words beside it.
+  .stats-extra-row:only-child {
+    align-items: flex-start;
+    padding: 0;
+    border-color: transparent;
+    app-tile-art {
+      flex: none;
+      width: 140px;
+      height: auto;
+      aspect-ratio: 63 / 88;
     }
   }
 }
