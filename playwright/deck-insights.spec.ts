@@ -272,17 +272,19 @@ test('a chosen color keeps room between its outline and its name', async ({ page
     range.selectNodeContents(e);
     const ink = range.getBoundingClientRect();
     const box = e.getBoundingClientRect();
-    const title = document.createRange();
-    title.selectNodeContents(e.closest('table')!.querySelector('thead th')!);
+    // The ring card has no visible name heading, so the cell's own content edge is the column.
+    const cell = e.closest('th')!;
+    const column =
+      cell.getBoundingClientRect().left + parseFloat(getComputedStyle(cell).paddingLeft);
     return {
       left: ink.left - box.left,
       right: box.right - ink.right,
-      edge: ink.left - title.getBoundingClientRect().left,
+      edge: ink.left - column,
     };
   });
   expect(room.left).toBeGreaterThanOrEqual(6);
   expect(room.right).toBeGreaterThanOrEqual(6);
-  // The room is outside the column: the names still start under their heading.
+  // The room is outside the column: the names still start at its edge.
   expect(room.edge).toBeCloseTo(0, 0);
 });
 for (const face of ['system', 'dejavu'] as const) {

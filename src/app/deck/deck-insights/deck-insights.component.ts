@@ -21,6 +21,8 @@ import {
   OpenCard,
 } from '../../components/insight-cards/insight-cards.component';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { PieChartComponent } from '../../components/stats-chart/pie-chart.component';
+import { SplitBarComponent } from '../../components/collection-insights/split-bar.component';
 import { finishTotal } from '../../models/card-finishes';
 import { CollectionCardDto } from '../../models/card.models';
 import { View } from '../../services/chart-views';
@@ -30,7 +32,7 @@ import { PreferencesApiService } from '../../services/preferences-api.service';
 import { DeckViewState } from '../deck-detail/deck-view-state';
 import { DeckLegalityService } from '../deck-legality.service';
 import { DeckStatsService } from '../deck-stats.service';
-import { balanceRows, deckCards, deckChoice } from './deck-insights';
+import { balanceCard, deckCards, deckChoice } from './deck-insights';
 
 @Component({
   selector: 'app-deck-insights',
@@ -42,6 +44,8 @@ import { balanceRows, deckCards, deckChoice } from './deck-insights';
     TileArtComponent,
     ChartGroupDirective,
     ChartMarkDirective,
+    PieChartComponent,
+    SplitBarComponent,
   ],
   templateUrl: './deck-insights.component.html',
   styleUrls: ['./deck-insights.component.scss'],
@@ -66,7 +70,12 @@ export class DeckInsightsComponent {
   readonly cards = computed(() =>
     deckCards(this.stats(), this.showPrices(), this.balance(), this.tokens()),
   );
-  readonly colors = computed(() => ({ title: 'Color balance', points: balanceRows(this.stats()) }));
+  // A color once chosen keeps its row, so undoing it never takes the row from under the focus.
+  private readonly chosenColors = new Set<string>();
+  readonly colors = computed(() => {
+    for (const code of this.selection().filters.colors) this.chosenColors.add(code);
+    return balanceCard(this.stats(), this.chosenColors);
+  });
   private readonly pictures = new Map<string, ReturnType<DeckApiService['getCardByName']>>();
   readonly tokenRows = computed(() =>
     this.stats().tokensNeeded.map((t) => {
