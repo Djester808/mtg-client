@@ -88,6 +88,16 @@ describe('Searchable settings', () => {
     page.preferences.update({ startup: '/', navigation: 'top' });
     fixture.destroy();
   });
+
+  it('publishes the text slider limit for layouts that pin controls up to that scale', () => {
+    const fixture = TestBed.createComponent(SettingsComponent);
+    fixture.detectChanges();
+    const slider: HTMLInputElement = fixture.nativeElement.querySelector('#text-size');
+    expect(slider.max).toBe('160');
+    expect(fixture.nativeElement.textContent).toContain('Scale text from 85% to 160%.');
+    expect(document.documentElement.style.getPropertyValue('--max-text-scale')).toBe('1.6');
+  });
+
   it('searches across categories and supports phone category navigation', () => {
     const fixture = TestBed.createComponent(SettingsComponent);
     fixture.detectChanges();

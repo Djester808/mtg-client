@@ -75,7 +75,9 @@ describe('What is said under a field', () => {
     field.focus();
     pointerDown();
     field.blur();
-    expect(faults.text('code', typed, 'Held.')).withContext('a field blurred').toBe('');
+    expect(faults.text('code', typed, 'Held.'))
+      .withContext('a field blurred')
+      .toBe('');
     window.dispatchEvent(new FocusEvent('blur'));
     expect(faults.text('code', typed, 'Held.')).toBe('Held.');
     field.remove();
