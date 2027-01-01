@@ -66,14 +66,15 @@ async function offered(page: Page, info: TestInfo, words: string, name: string, 
   }
 }
 
-// The refresh answers for the account a second tab signed in, so the read keeps its 401.
+// The session renews and the read is refused all the same, so it keeps its 401. (A renewal for
+// another account starts the page again instead: two-accounts.spec.ts.)
 for (const [name, path] of [
   ['the decks list', '/deck'],
   ['a deck page', '/deck/d0000000-0000-4000-8000-000000000001'],
 ]) {
   test(name + ' says to sign in, not to check the connection', async ({ page, context }, info) => {
     await page.route('**/api/auth/refresh', (r) =>
-      r.fulfill({ json: { token: fixtureToken(OTHER), username: OTHER } }),
+      r.fulfill({ json: { token: fixtureToken(FIXTURE_USER), username: FIXTURE_USER } }),
     );
     await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
     await page.route('**/api/collections/owned-oracle-ids', (r) => r.fulfill({ json: [] }));
