@@ -122,92 +122,34 @@
           (ngModelChange)="select('__new__')"
       /></label>
       <!-- A finish with no copy to move has no field. -->
-      <div class="picker-quantities" *ngIf="quantities as counts">
-        <label class="picker-field picker-count" *ngIf="counts.quantity > 0">
-          <span class="picker-count-name">{{ ('nonfoil' | finish).label }}</span>
+      <div class="picker-quantities" *ngIf="quantities">
+        <label class="picker-field picker-count" *ngFor="let c of countRows; trackBy: trackByKey">
+          <span class="picker-count-name">{{ (c.finish | finish).label }}</span>
           <span class="picker-count-line"
             ><input
               type="number"
               min="0"
-              [max]="counts.quantity"
+              [max]="c.most"
               step="1"
               [attr.aria-label]="
-                ('nonfoil' | finish).label + ', ' + (counts.quantity | number) + ' available'
+                (c.finish | finish).label + ', ' + (c.most | number) + ' available'
               "
-              data-count="normal"
-              [attr.aria-invalid]="countErrors.normal ? true : null"
-              [attr.aria-describedby]="countErrors.normal ? titleId + '-normal' : null"
-              [(ngModel)]="normal"
-              (ngModelChange)="countErrors = {}"
+              [attr.data-count]="c.key"
+              [attr.aria-invalid]="countErrors[c.key] ? true : null"
+              [attr.aria-describedby]="countErrors[c.key] ? titleId + '-' + c.key : null"
+              [ngModel]="amount(c.key)"
+              (ngModelChange)="setAmount(c.key, $event)"
             /><span class="picker-count-total" aria-hidden="true"
-              >of {{ counts.quantity | number }}</span
+              >of {{ c.most | number }}</span
             ></span
           >
           <span
             class="picker-count-error"
             role="alert"
-            [id]="titleId + '-normal'"
-            *ngIf="countErrors.normal"
+            [id]="titleId + '-' + c.key"
+            *ngIf="countErrors[c.key]"
             ><i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-            {{ countErrors.normal }}</span
-          >
-        </label>
-        <label class="picker-field picker-count" *ngIf="counts.quantityFoil > 0">
-          <span class="picker-count-name">{{ ('foil' | finish).label }}</span>
-          <span class="picker-count-line"
-            ><input
-              type="number"
-              min="0"
-              [max]="counts.quantityFoil"
-              step="1"
-              [attr.aria-label]="
-                ('foil' | finish).label + ', ' + (counts.quantityFoil | number) + ' available'
-              "
-              data-count="foil"
-              [attr.aria-invalid]="countErrors.foil ? true : null"
-              [attr.aria-describedby]="countErrors.foil ? titleId + '-foil' : null"
-              [(ngModel)]="foil"
-              (ngModelChange)="countErrors = {}"
-            /><span class="picker-count-total" aria-hidden="true"
-              >of {{ counts.quantityFoil | number }}</span
-            ></span
-          >
-          <span
-            class="picker-count-error"
-            role="alert"
-            [id]="titleId + '-foil'"
-            *ngIf="countErrors.foil"
-            ><i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-            {{ countErrors.foil }}</span
-          >
-        </label>
-        <label class="picker-field picker-count" *ngIf="(counts.quantityEtched ?? 0) > 0">
-          <span class="picker-count-name">{{ ('etched' | finish).label }}</span>
-          <span class="picker-count-line"
-            ><input
-              type="number"
-              min="0"
-              [max]="counts.quantityEtched ?? 0"
-              step="1"
-              [attr.aria-label]="
-                ('etched' | finish).label + ', ' + (counts.quantityEtched | number) + ' available'
-              "
-              data-count="etched"
-              [attr.aria-invalid]="countErrors.etched ? true : null"
-              [attr.aria-describedby]="countErrors.etched ? titleId + '-etched' : null"
-              [(ngModel)]="etched"
-              (ngModelChange)="countErrors = {}"
-            /><span class="picker-count-total" aria-hidden="true"
-              >of {{ counts.quantityEtched | number }}</span
-            ></span
-          >
-          <span
-            class="picker-count-error"
-            role="alert"
-            [id]="titleId + '-etched'"
-            *ngIf="countErrors.etched"
-            ><i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-            {{ countErrors.etched }}</span
+            {{ countErrors[c.key] }}</span
           >
         </label>
       </div>

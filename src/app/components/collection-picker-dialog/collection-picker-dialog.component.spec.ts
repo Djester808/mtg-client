@@ -138,6 +138,27 @@ describe('CollectionPickerDialogComponent', () => {
       (line) => line.textContent!.trim(),
     );
 
+  it('asks for each held finish in order, with its own name, id and message', async () => {
+    const el: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('quantities', {
+      quantity: 3,
+      quantityFoil: 2,
+      quantityEtched: 1,
+    });
+    component.select('b');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const inputs = await moveWith(['9', '9', '9']);
+    const names = inputs.map((i) => i.getAttribute('aria-label'));
+    expect(names).toEqual(['Regular, 3 available', 'Foil, 2 available', 'Etched, 1 available']);
+    expect(inputs.map((i) => i.getAttribute('aria-describedby'))).toEqual(
+      ['normal', 'foil', 'etched'].map((key) => component.titleId + '-' + key),
+    );
+    expect(refusals()).toEqual(['Enter 0 to 3.', 'Enter 0 to 2.', 'Enter 0 to 1.']);
+    expect(document.activeElement).toBe(inputs[0]);
+    expect(el.querySelectorAll('.picker-count').length).toBe(3);
+  });
+
   it('says just the one number where only one will do', async () => {
     await openCounts(1, 0);
     await moveWith(['5']);
