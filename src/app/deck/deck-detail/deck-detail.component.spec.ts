@@ -5514,7 +5514,7 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(
       el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
-    ).toBe('Publish to Forum');
+    ).toBe('Publish to forum');
     const description = dialog.querySelector('textarea')!;
     expect(description.labels[0]?.textContent?.trim()).toBe('Description (optional)');
     expect(document.activeElement).toBe(description);
@@ -5742,7 +5742,7 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(
       document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
-    ).toBe('Reset Layout?');
+    ).toBe('Reset layout?');
     expect(dialog.contains(document.activeElement)).toBeTrue();
     press(document.activeElement!, 'Escape');
     fixture.detectChanges();

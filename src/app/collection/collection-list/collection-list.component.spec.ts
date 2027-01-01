@@ -708,7 +708,7 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(
       el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
-    ).toBe('New Collection');
+    ).toBe('New collection');
     const name = dialog.querySelector<HTMLInputElement>('input[formControlName="name"]')!;
     const desc = dialog.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(name.labels![0].textContent!.trim()).toBe('Name');

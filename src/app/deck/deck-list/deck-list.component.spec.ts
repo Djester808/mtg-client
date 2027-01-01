@@ -562,7 +562,7 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     const dialog = el.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     const title = el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!;
-    expect(title.textContent!.trim()).toBe('New Deck');
+    expect(title.textContent!.trim()).toBe('New deck');
     const name = dialog.querySelector<HTMLInputElement>('#create-deck-name')!;
     expect(el.querySelector(`label[for="create-deck-name"]`)).not.toBeNull();
     expect(document.activeElement).toBe(name);

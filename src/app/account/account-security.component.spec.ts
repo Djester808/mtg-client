@@ -183,7 +183,8 @@ describe('Account management screens', () => {
       host.querySelector<HTMLElement>(`#${id}`)!.closest('form')!.requestSubmit();
       fixture.detectChanges();
     };
-    const said = (id: string) => host.querySelector(`#${id}-note [role="alert"]`)!.textContent!.trim();
+    const said = (id: string) =>
+      host.querySelector(`#${id}-note [role="alert"]`)!.textContent!.trim();
 
     await press('recovery-email');
     expect(api.forgot).not.toHaveBeenCalled();

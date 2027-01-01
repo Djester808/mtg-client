@@ -14,13 +14,19 @@ describe('TermsDialogComponent', () => {
   beforeEach(() => spyOn(history, 'back'));
 
   it('is a modal window named by its title, over the page', () => {
-    const fixture = open();
-    const dialog = document.querySelector('[role="dialog"]')!;
+    const page = document.createElement('section');
+    document.body.append(page);
+    const fixture = TestBed.createComponent(TermsDialogComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    page.append(host);
+    fixture.detectChanges();
+    const dialog = host.querySelector('[role="dialog"]')!;
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     const title = dialog.getAttribute('aria-labelledby')!;
     expect(document.getElementById(title)!.textContent).toBe('Terms of use');
-    expect(dialog.closest('body > app-terms-dialog')).not.toBeNull();
+    expect(host.parentElement).withContext('out of the page, over it').toBe(document.body);
     fixture.destroy();
+    page.remove();
   });
 
   it('asks to close on Escape, on Close and on a press outside, not on a press inside', () => {

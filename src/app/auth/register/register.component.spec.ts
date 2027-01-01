@@ -86,7 +86,9 @@ describe('Registration policy', () => {
     expect(c.problem('email', taken)).toBeNull();
     expect(c.unplaced(taken)).toBeNull();
     expect(c.problem('email', 'That e-mail is in use.')).toBe('That e-mail is in use.');
-    expect(c.problem('password', 'The password is too common.')).toBe('The password is too common.');
+    expect(c.problem('password', 'The password is too common.')).toBe(
+      'The password is too common.',
+    );
     expect(c.unplaced('Too many attempts.')).toBe('Too many attempts.');
     expect(c.unplaced(null)).toBeNull();
   });
