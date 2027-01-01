@@ -4,7 +4,7 @@
 // must equal its entries. FIELD_OUT=<dir> writes what was found.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
 import baseline from '../tools/baselines/fields.json';
 import collections from './fixtures/collections.json';
 import deck from './fixtures/deck-detail.json';
@@ -1199,3 +1199,82 @@ test('the import window follows the field rules', async ({ page, context }, info
   await settle(page);
   expect((await measure(page, dialog, info)).found).toEqual([]);
 });
+
+// MtgEngine#889, last slice: the Filters and View panels. The Filters panel hides a dropdown
+// with one value, so a binder with several of each is answered here, as the server names them.
+const CHOICES = {
+  types: ['Creature', 'Instant'],
+  colors: ['W', 'U'],
+  cmc: ['1', '2'],
+  rarities: ['common', 'rare'],
+  finish: ['nonfoil', 'foil'],
+  condition: ['NM', 'LP'],
+  language: ['en', 'ja'],
+  set: [
+    { code: 'm11', name: 'Magic 2011' },
+    { code: 'ltr', name: 'The Lord of the Rings: Tales of Middle-earth Commander' },
+  ],
+  location: LOCATIONS,
+  hasNoLocation: true,
+  duplicatesOnly: true,
+  uniform: [],
+};
+
+async function openRichBinder(page: Page, context: BrowserContext) {
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: LOCATIONS }));
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/filter-choices', (r) => {
+    const prefix = String(r.request().postDataJSON().tagPrefix ?? '').toLowerCase();
+    const tags = TAG_NAMES.filter((t) => t.toLowerCase().startsWith(prefix));
+    return r.fulfill({ json: { ...CHOICES, tags } });
+  });
+}
+
+test('the Filters panel dropdowns follow the field rules', async ({ page, context }, info) => {
+  await openRichBinder(page, context);
+  const dialog = await openDialog(page, 'Filters');
+  const { found, seen } = await measure(page, dialog, info);
+  expect(found).toEqual([]);
+  // Set, Location, Language and Tag; sorting is the View panel's on a collection.
+  expect(seen).toBe(4);
+});
+
+test('the View panel dropdowns follow the field rules', async ({ page, context }, info) => {
+  await openRichBinder(page, context);
+  const view = await openDialog(page, 'View');
+  const { found, seen } = await measure(page, view, info);
+  expect(found).toEqual([]);
+  expect(seen).toBe(2);
+});
+
+/** Group by and Sort by say their choice on one line, with the direction button beside it. */
+async function viewSelectsFit(page: Page, view: Locator) {
+  for (const label of ['Group by', 'Sort by']) {
+    const button = view.getByRole('combobox', { name: new RegExp('^' + label) });
+    expect(await textLines(button.locator('.asm-label')), label).toBe(1);
+  }
+  const sort = await rect(view.getByRole('combobox', { name: /^Sort by/ }));
+  const direction = await rect(view.locator('.direction'));
+  expect(direction.left - sort.right).toBe(8);
+}
+
+for (const screen of ['binder', 'deck'] as const) {
+  test(`the ${screen}'s View panel keeps each choice on one line at 200% text`, async ({
+    page,
+    context,
+  }) => {
+    if (screen === 'binder') await openRichBinder(page, context);
+    else {
+      await fonts(page, 'dejavu');
+      await routeFixtures(page);
+      await openRoute(page, context, SCREENS.find((s) => s.id === 'deck-detail')!);
+    }
+    await textScale(page, 2);
+    await page.getByRole('button', { name: /^View:/ }).first().click();
+    const view = page.getByRole('dialog', { name: 'View', exact: true });
+    await expect(view).toBeVisible();
+    await settle(page);
+    await viewSelectsFit(page, view);
+  });
+}
