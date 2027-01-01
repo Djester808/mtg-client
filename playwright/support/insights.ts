@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, openScreen, settleLayout } from './kit';
 import binder from '../fixtures/collection-detail.json';
 export const scope = 'app-collection-insights';
@@ -181,6 +181,48 @@ export const brokenTableWords = (page: Page, root: string) =>
         }
       return found;
     }),
+  );
+
+/** Words under the located elements that stand over more than one line. */
+export const brokenWords = (roots: Locator) =>
+  roots.evaluateAll((all) => {
+    const found: string[] = [];
+    for (const root of all) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode())
+        for (const word of node.textContent!.matchAll(/[^\s]+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (range.getClientRects().length > 1) found.push(word[0]);
+        }
+    }
+    return found;
+  });
+
+/**
+ * Count-and-share cells set wrong. A share leaves its count only where the two do not fit side
+ * by side, and side by side the two must not read as one number.
+ */
+export const partedShares = (cells: Locator) =>
+  cells.evaluateAll((all) =>
+    all
+      .filter((td) => {
+        const [count, share] = [td.querySelector('b'), td.querySelector('b + span')];
+        if (!count || !share?.textContent) return false;
+        // The words' own boxes: a block share is as wide as its cell.
+        const words = (e: Element) => {
+          const range = document.createRange();
+          range.selectNodeContents(e);
+          return range.getBoundingClientRect();
+        };
+        const a = words(count);
+        const b = words(share);
+        const gap = parseFloat(getComputedStyle(td).fontSize);
+        const under = b.top >= a.bottom - 1;
+        return under ? a.width + b.width + gap <= td.clientWidth : b.left - a.right < gap / 4;
+      })
+      .map((td) => td.textContent!.trim()),
   );
 
 /** Puts every card of `root` that offers a table into it. */

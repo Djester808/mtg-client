@@ -99,17 +99,24 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
   // Hidden layouts retain their dimensions so widening can restore the first complete map.
   readonly selected = computed(() => {
     const captions = this.captions();
+    const layouts = this.layouts();
+    // With a rest and two groups or more, the last drawing is the stacked one.
+    const stackedIndex =
+      this.model().rest && this.model().points.length > 1 ? layouts.length - 1 : -1;
     let offset = 0;
-    const scores = this.layouts().map((layout) => {
+    const scores = layouts.map((layout, index) => {
       const start = offset;
       offset += layout.length;
       const shown = captions.slice(start, offset);
       const unnamed = shown.filter((c) => !c.named()).length;
+      const bare = shown.filter((c) => c.bare()).length;
+      // The heights of stacked rows are set, not money: each row has to say its amount.
+      if (index === stackedIndex && bare) return captions.length + 1;
       // A tile without its name counts for more than every tile without its amount.
-      return unnamed * (captions.length + 1) + shown.filter((c) => c.bare()).length;
+      return unnamed * (captions.length + 1) + bare;
     });
-    // A money map may do without an amount, which its tooltip has, never without a name. With no
-    // map that names every tile, both kinds give way to bars.
+    // A side by side map may do without an amount, which its tooltip has, never without a name.
+    // With no map that will do, both kinds give way to bars.
     if (!this.model().rest) return scores.indexOf(0);
     const best = Math.min(...scores);
     return best <= captions.length ? scores.indexOf(best) : -1;

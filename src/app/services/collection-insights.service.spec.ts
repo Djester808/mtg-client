@@ -173,8 +173,8 @@ describe('Insights set areas', () => {
       ['G2', 100],
       ['Rest', 100],
     ]);
-    // Four rows are thinner than two: at 0.6 of the leader's each holds a name and its amount.
-    for (const row of rows.slice(1)) expect(row.h / rows[0].h).toBeCloseTo(0.6, 9);
+    // Four rows are thinner than two: at 0.75 of the leader's each holds a name and its amount.
+    for (const row of rows.slice(1)) expect(row.h / rows[0].h).toBeCloseTo(0.75, 9);
   });
 
   it('keeps a large rest no taller than the leader, so that it does not squeeze the rows', () => {

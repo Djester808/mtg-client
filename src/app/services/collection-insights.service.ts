@@ -198,8 +198,8 @@ export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, 
         others.length > NAMED
           ? [...others.slice(0, NAMED - 1), rest(others.slice(NAMED - 1))]
           : others;
-      // Four rows are thinner: at 0.6 of the leader's each still holds its amount at 100% text.
-      const floor = (lower.length === NAMED ? 0.6 : STACKED) * size(leader);
+      // Four rows are thinner: at 0.75 of the leader's each still holds its amount.
+      const floor = (lower.length === NAMED ? 0.75 : STACKED) * size(leader);
       // No row stands taller than the leader's: a large rest would squeeze the named rows.
       const rows = lower.map((p) => ({
         ...p,
