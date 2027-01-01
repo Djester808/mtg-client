@@ -23,6 +23,8 @@ $cp-pad-x: 18px;
   @include dialog-panel;
   width: min(680px, 92vw);
   overflow: hidden auto;
+  // The columns follow this width, not the screen's.
+  container-type: inline-size;
 }
 
 .cp-header {
@@ -91,22 +93,67 @@ $cp-pad-x: 18px;
 }
 
 .cp-grid {
-  // Two columns on a phone, more where there is room, one where large text needs the width.
+  // Two columns in a phone's window and four from the phone breakpoint up; large text needs the
+  // width, so a column never narrows under 120px of it and there are then fewer.
+  --cp-columns: 2;
+  --cp-gap: 10px;
+  gap: var(--cp-gap);
   grid-template-columns: repeat(
     auto-fill,
-    minmax(min(100%, calc(120px * var(--text-scale, 1))), 1fr)
+    minmax(
+      min(
+        100%,
+        max(
+          calc(120px * var(--text-scale, 1)),
+          calc((100% - (var(--cp-columns) - 1) * var(--cp-gap)) / var(--cp-columns))
+        )
+      ),
+      1fr
+    )
   );
+
+  @container (width >= #{$bp-phone}) {
+    --cp-columns: 4;
+  }
 }
 
-// On a short phone with large text one column is wide, so its art would be taller than the
-// results. The art gives way; the name keeps the tile's width. A failed picture keeps the
-// full width, so its words fit inside its box.
-@include upto($bp-phone) {
-  .cp-thumb app-tile-art:not(.no-cover),
+// Where the screen is short for the art, the art gives way and the name keeps the tile's width.
+// Loading, loaded and failed share this one box, so a choice never changes size as its picture
+// arrives; the floor keeps a failed picture's words inside it.
+@mixin cp-art-within($height) {
+  .cp-thumb app-tile-art,
   .cp-thumb .cp-no-art {
-    max-width: calc(18dvh * 626 / 457);
+    max-width: max(calc(#{$height} * 626 / 457), calc(85px * var(--text-scale, 1)));
     align-self: center;
   }
+}
+
+@include upto($bp-phone) {
+  @include cp-art-within(22dvh);
+}
+
+// A phone on its side: the search scrolls away with the results, under the title, and the
+// buttons stay at the foot, so a whole choice fits between them.
+@include short-landscape {
+  // A focused choice scrolls clear of the title and the buttons.
+  .cp-modal {
+    scroll-padding-block: 60px calc(var(--ctl-h) + 32px);
+  }
+
+  .cp-body {
+    flex: none;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .cp-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: layers.local(1);
+    background: var(--bg-deep);
+  }
+
+  @include cp-art-within(29dvh);
 }
 
 .cp-thumb {
