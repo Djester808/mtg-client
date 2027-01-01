@@ -164,7 +164,7 @@ export class InsightCardsComponent implements DoCheck {
   );
   private readonly setTiles = viewChild(SetTilesComponent);
   readonly tileReason = computed(() => {
-    // Only a map of sets gives way to bars: a map with a rest folds until it fits.
+    // Sets have their own limit; any other map lacks room when no drawing of it names every tile.
     if (this.cards().some((c) => c.tiles?.bars)) return 'Too many sets';
     const tiles = this.setTiles();
     return tiles?.layouts().length && tiles.selected() < 0 ? 'Too little room' : '';

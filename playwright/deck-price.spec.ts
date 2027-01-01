@@ -11,6 +11,7 @@ import {
   noCutText,
   noOverlappingText,
   textScale,
+  wideFace,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
 import fixture from './fixtures/deck-detail.json';
@@ -96,6 +97,17 @@ async function choose(page: Page, view: string, orNot = false) {
   return true;
 }
 
+/** No map can name every tile: Bars is drawn, and the menu says why Tiles is not offered. */
+async function barsInstead(page: Page, where: string) {
+  const menu = page.locator(card + ' app-view-menu button');
+  await expect(menu, where).toContainText('Bars');
+  await menu.click();
+  const item = page.getByRole('menuitemradio', { name: /^Tiles/ });
+  await expect(item, where).toHaveAttribute('aria-disabled', 'true');
+  await expect(item, where).toContainText('Too little room');
+  await page.keyboard.press('Escape');
+}
+
 /** The words a person sees, without the ones kept only to be measured. */
 const drawn = (names: Element[]) =>
   names
@@ -153,10 +165,15 @@ for (const face of ['system', 'dejavu'] as const)
           await openInsights(page);
           await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
           for (const view of ['Tiles', 'Bars', 'Table']) {
-            // "Subtype number 0" is wider than the whole card at 320px and 200% text.
-            const tooLong = view === 'Tiles' && name === 'many' && /^320 .* 200%/.test(where);
-            if (!(await choose(page, view, tooLong))) continue;
             const at = where + ' ' + view;
+            // In a wide face "Subtype number 0" is wider than the whole card at 320px, 200% text.
+            const narrow = view === 'Tiles' && name === 'many' && /^320 .* 200%/.test(where);
+            if (narrow && (await wideFace(page))) {
+              await barsInstead(page, at);
+              await capture(page, `price-${name}-${face}-narrow-${where.replace(/\W+/g, '-')}`);
+              continue;
+            }
+            await choose(page, view);
             if (view === 'Tiles') await wholeWords(page, at);
             else await noCutText(page, card, { where: at });
             await noOverlappingText(page, card, { where: at });
@@ -166,6 +183,8 @@ for (const face of ['system', 'dejavu'] as const)
             ).toBe(0);
             await capture(page, `price-${name}-${face}-${view}-${where.replace(/\W+/g, '-')}`);
           }
+          // Left chosen, so that a size with no room for a map shows what stands in for it.
+          await choose(page, 'Tiles', true);
         },
       });
     });
@@ -326,15 +345,14 @@ for (const [group, buttons] of [
     // Every copy of every card: an empty board would agree with nothing.
     expect(all).toBe(mixed.reduce((sum, row) => sum + row.quantity, 0));
     for (const [view, selector] of [
-      ['Table', card + ' tbody [role=button]'],
       ['Tiles', tiles + '[role=button]'],
+      ['Table', card + ' tbody [role=button]'],
     ] as const) {
-      await choose(page, view);
-      const marks = page.locator(selector);
+      // Where no map can name every tile the card shows Bars, and the marks are there.
+      const chosen = await choose(page, view, view === 'Tiles');
+      const marks = page.locator(chosen ? selector : card + ' app-stats-chart [role=button]');
       if (view === 'Table') await expect(marks).toHaveCount(buttons);
-      // By creature split a narrow map puts the lands, its one button, into "Rest".
-      else if (group !== 'creature-split')
-        expect((await marks.count()) > 0, view).toBe(buttons > 0);
+      else expect((await marks.count()) > 0, view).toBe(buttons > 0);
       for (const mark of await marks.all()) {
         const name = (await mark.getAttribute('aria-label'))!;
         const copies = Number(/, (\d+) cop/.exec(name)![1]);
@@ -348,6 +366,25 @@ for (const [group, buttons] of [
     }
   });
 }
+
+for (const face of ['system', 'dejavu'] as const)
+  test('a small lands share can still be pressed in ' + face, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    await fonts(page, face);
+    const split: Row[] = [
+      ['Card 0', 3, 'Creature', 40],
+      ['Card 1', 2, 'Instant', 54],
+      ['Land card', 0, 'Land', 6],
+    ];
+    await start(page, context, cards(split), 'creature-split');
+    await capture(page, 'price-lands-' + face);
+    const marks = page.locator(tiles + '[role=button], ' + card + ' app-stats-chart [role=button]');
+    await expect(marks).toHaveCount(1);
+    await expect(marks).toHaveAccessibleName(/^Lands, \$6\.00/);
+    await marks.click();
+    await expect(marks).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.filter-token')).toHaveCount(1);
+  });
 
 /** The shape of a real Commander deck: one type holds most of the money. */
 const shaped: Row[] = [
@@ -491,7 +528,16 @@ for (const [deck, rows] of Object.entries(lopsided))
         await openInsights(page);
         await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
         await capture(page, `price-lopsided-${deck.replace(' ', '-')}-${face}-${scale}`);
-        await expect.poll(() => page.locator(tiles).count(), `${scale * 100}%`).toBeGreaterThan(1);
-        await wholeWords(page, `${face} ${scale * 100}%`);
+        const where = `${face} ${scale * 100}%`;
+        // Three groups never fold: a map that cannot name them all gives way to Bars, as all do at
+        // 200% text on a phone. Elsewhere it depends on the face and the width.
+        const three = deck === 'three groups';
+        const phoneLarge = scale === 2 && info.project.name === 'se-375';
+        if (three && (phoneLarge || !(await page.locator(tiles).count())))
+          await barsInstead(page, where);
+        else {
+          await expect.poll(() => page.locator(tiles).count(), where).toBeGreaterThan(1);
+          await wholeWords(page, where);
+        }
       }
     });

@@ -173,18 +173,22 @@ const MOST_TILES = 9;
 /** The lower tile of the stacked map, against the leader: 93px of 300, a name and its amount. */
 const STACKED = 0.45;
 
-/** Try the original ranking first, then fold into an existing or new tail while retaining three leaders. */
+/**
+ * Try the original ranking first, then fold into an existing or new tail: a map of sets keeps three
+ * leaders, and a map with a rest folds nothing of three groups or fewer.
+ */
 export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, aspect: number) {
   if (bars) return [];
   if (rest) {
     // A rest of one would only rename it, so at least two are folded.
     const tries = points.length > MOST_TILES ? [] : [points];
-    for (let keep = Math.min(points.length - 2, MOST_TILES - 1); keep >= 1; keep--)
+    const folds = points.length > 3;
+    for (let keep = folds ? Math.min(points.length - 2, MOST_TILES - 1) : 0; keep >= 1; keep--)
       tries.push([...points.slice(0, keep), rest(points.slice(keep))]);
     const maps = tries.map((tiles) => tileLayout(tiles, aspect));
     // Last, for a name that no side by side map has room for: a tall aspect stacks the leader over
     // the other group, or over the rest of them, each across the whole width.
-    if (points.length > 1) {
+    if (points.length === 2 || folds) {
       const [leader, ...others] = points;
       const lower = others.length > 1 ? rest(others) : others[0];
       const size = (p: TilePoint) => p.area ?? p.value;

@@ -10,6 +10,7 @@ import {
   fonts,
   noCutText,
   noOverlappingText,
+  wideFace,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
 import fixture from './fixtures/deck-detail.json';
@@ -62,14 +63,6 @@ function halves(deck: typeof fixture) {
   colors(deck, '{R/G}'.repeat(25) + '{G}');
   deck.cards[0].quantity = 1;
 }
-
-/** Linux draws the system stack as DejaVu Sans, so a face's name does not say how wide it is. */
-const wideFace = (page: Page) =>
-  page.evaluate(() => {
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const width = (font: string) => ((ctx.font = '40px ' + font), ctx.measureText('mmWil').width);
-    return width(getComputedStyle(document.body).fontFamily) >= width("'DejaVu Sans'");
-  });
 
 /** Every amount broken by chance. A narrow card sets the share under its count on purpose. */
 const broken = (page: Page) =>

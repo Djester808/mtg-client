@@ -113,8 +113,20 @@ describe('Insights set areas', () => {
     });
   }
 
+  it('never folds three money groups into a rest', () => {
+    const points = [54, 40, 6].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 46), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    expect(layouts.map((l) => l.map((t) => t.label))).toEqual([['G0', 'G1', 'G2']]);
+  });
+
   it('offers a last money map with the leader across the whole width', () => {
-    const points = [40, 13, 12].map((value, i) => ({
+    const points = [40, 13, 12, 11].map((value, i) => ({
       ...p('G' + i, value),
       key: 'G' + i,
       tail: false,
