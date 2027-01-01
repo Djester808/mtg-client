@@ -853,6 +853,14 @@ $board-full-names: 1100px;
         }
         app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
           @include deck-toolbar-line;
+          // Room for one chip or Clear all beside View, also in a wide face (MtgEngine#1202).
+          // Only where search keeps 240 px beside it: Filters and View take up to 40ch, the
+          // gaps 16 px and the room itself 20ch.
+          @container cgf (min-width: calc(256px + 60ch)) {
+            .cgf-row {
+              --deck-chip-room: 20ch;
+            }
+          }
         }
       }
       // With enlarged text keep the search modes and the short View label on one line.
