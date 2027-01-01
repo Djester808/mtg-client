@@ -294,7 +294,7 @@ describe('Collection filters in the binder', () => {
     expect(query('.filter-tokens')).toBeNull();
   });
 
-  it('hands focus to Clear all when the next chip is too wide for the row', () => {
+  it('hands focus to Filters when the next chip is too wide for the row', () => {
     filters.toggleType('Land');
     filters.tag = 'W'.repeat(40);
     input('variant', 'deck');
@@ -302,7 +302,7 @@ describe('Collection filters in the binder', () => {
     chips.style.cssText = 'display:flex;position:static;width:300px';
     click('[aria-label="Remove Type: Land"]');
     expect(query('.filter-tokens .filter-token:not(.is-spare)')).toBeNull();
-    expect(document.activeElement).toBe(query('.filter-tokens .clear'));
+    expect(document.activeElement).toBe(query('.filters-trigger'));
   });
 
   it('places Clear all one gap after the last filter and returns focus to Filters', () => {

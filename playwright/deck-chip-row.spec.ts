@@ -439,23 +439,27 @@ for (const face of ['system', 'dejavu'] as const)
       await page.keyboard.press('Escape');
       await expect(page.locator(trigger)).toBeFocused();
 
-      // Focus goes to the next chip in the row, or to Clear all where the next one does not fit,
-      // and to Filters when only the search is left.
+      // Focus goes to the next chip in the row, and to Filters where the row holds no next chip.
       await row.first().focus();
+      const chip = page.locator('.filter-tokens .filter-token:visible');
       let left = 5;
-      let onClear = false;
-      while (left > 0 && !onClear) {
+      let onFilters = false;
+      while (!onFilters) {
         await page.keyboard.press('Enter');
         left--;
         await expect(page.locator('.filters-trigger .badge-count')).toHaveText(String(left + 1));
-        if (!left) break;
-        await expect(row.first()).toBeFocused();
-        onClear = (await row.first().textContent())!.trim() === 'Clear all';
+        onFilters = (await chip.count()) === 0;
+        await expect(onFilters ? page.locator(trigger) : chip.first()).toBeFocused();
       }
-      // In the wide face Enchantment and mana value do not both leave a chip: Clear all is next.
-      if (face === 'dejavu') expect([left, onClear]).toEqual([2, true]);
-      if (onClear) await page.keyboard.press('Enter');
-      await expect(page.locator(trigger)).toBeFocused();
+      // In the wide face Enchantment has no room once it is first, with two chips still on.
+      if (face === 'dejavu') expect(left).toBe(2);
+      if (left) {
+        // From Filters the panel clears the rest.
+        await page.keyboard.press('Enter');
+        await page.locator(panel).getByRole('button', { name: 'Clear all filters' }).click();
+        await page.locator(panel + ' .done').click();
+        await expect(page.locator(stack)).toHaveCount(8);
+      }
       await expect(row).toHaveCount(0);
 
       // A search the cards match, so choosing the mana value leaves a stack to wait for.
@@ -479,6 +483,31 @@ for (const face of ['system', 'dejavu'] as const)
         await expect(row).toHaveCount(0);
         await expect(search).toHaveValue('a');
       }
+    },
+  );
+
+for (const face of ['system', 'dejavu'] as const)
+  test(
+    'removing the second of two chips leaves the focus on Filters in ' + face,
+    async ({ page }, info) => {
+      test.skip(!['desktop-1280', 'forced-colors'].includes(info.project.name));
+      await fonts(page, face);
+      // Wide enough for both chips and Clear all.
+      await open(page, 1920, 900);
+      await mana(page);
+      await page.locator(trigger).click();
+      await page
+        .locator('.binder-panel [data-chips="types"]')
+        .getByRole('button', { name: 'Creature', exact: true })
+        .click();
+      await page.locator(panel + ' .done').click();
+      await settleLayout(page);
+      const chip = page.locator('.filter-tokens .filter-token:visible');
+      await expect(chip).toHaveCount(2);
+      await chip.nth(1).focus();
+      await page.keyboard.press('Enter');
+      await expect(chip).toHaveCount(1);
+      await expect(page.locator(trigger)).toBeFocused();
     },
   );
 
@@ -509,6 +538,7 @@ for (const [face, width, wanted] of [
     await settleLayout(page);
     // The system face is the platform's, so its room decides: Clear all where it fits.
     const { clear, room } = await rowRoom(page);
+    if (face === 'dejavu' && width === 1280) expect(clear).toBeGreaterThan(room);
     await expect(page.locator(chips)).toHaveText(
       wanted ? [...wanted] : clear <= room ? ['Clear all'] : [],
     );
