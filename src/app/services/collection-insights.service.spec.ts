@@ -69,8 +69,21 @@ describe('Insights set areas', () => {
     expect(tileCaption(area, { width: 60, height: 18 }, count, 0, count)).toBe('full');
   });
 
+  it('gives up a money tile amount before its name, and a set tile neither', () => {
+    const area = { width: 60, height: 40 };
+    const title = { width: 50, height: 18 };
+    const tall = { width: 40, height: 30 };
+    const wide = { width: 70, height: 18 };
+    expect(tileCaption(area, title, tall, 0, undefined, true)).toBe('name');
+    expect(tileCaption(area, title, wide, 0, undefined, true)).toBe('name');
+    expect(tileCaption(area, wide, tall, 0, title, true)).toBe('short-name');
+    expect(tileCaption(area, wide, wide, 0, undefined, true)).toBe('empty');
+    expect(tileCaption(area, title, tall, 0)).toBe('icon');
+  });
+
   for (const [size, lengths] of [
     [1, [1]],
+    [2, [2, 2]],
     // The last of each is the stacked map: the leader over the rest.
     [9, [9, 8, 7, 6, 5, 4, 3, 2, 2]],
     [30, [9, 8, 7, 6, 5, 4, 3, 2, 2]],
@@ -91,7 +104,8 @@ describe('Insights set areas', () => {
       const model = { bars: false, total: 1, tailCount: 0, points, rest };
       const layouts = setLayouts(model, 1);
       expect(layouts.map((l) => l.length)).toEqual([...lengths]);
-      for (const layout of layouts.slice(points.length > 9 ? 0 : 1)) {
+      // Two groups have nothing to fold: their maps hold the two themselves.
+      for (const layout of size > 2 ? layouts.slice(points.length > 9 ? 0 : 1) : []) {
         const last = layout[layout.length - 1];
         expect(last.label).toBe('Rest');
         expect(last.value).toBe(size - layout.length + 1);
@@ -110,6 +124,21 @@ describe('Insights set areas', () => {
     const layouts = setLayouts({ bars: false, total: 1, tailCount: 0, points, rest }, 1);
     const [leader, others] = layouts[layouts.length - 1];
     expect([leader.label, leader.w, others.label, others.w]).toEqual(['G0', 100, 'Rest', 100]);
+  });
+
+  it('stacks two money groups with the lower one high enough for its words', () => {
+    const points = [95, 5].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 5), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const [leader, lower] = layouts[layouts.length - 1];
+    expect([leader.label, leader.w, lower.label, lower.w]).toEqual(['G0', 100, 'G1', 100]);
+    // Of a 300px map, 93px: a name with its amount takes 83px at 200% text.
+    expect(lower.h / leader.h).toBeCloseTo(0.45, 9);
   });
 
   it('gives a tile its floor area in place of its value', () => {

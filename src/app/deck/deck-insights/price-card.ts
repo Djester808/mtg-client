@@ -37,7 +37,10 @@ const words: Record<CardGroupMode, string> = {
 
 /** A small group still gets this much of the map, so it can be seen and pressed. */
 const LEAST = 0.08;
-/** And one group takes no more than this, or the names beside it have no room. */
+/**
+ * No group counts for more than this share of the money when the map is sized, so that the others
+ * keep some of it. A leader's tile can still be much more than this share of the map.
+ */
 const MOST = 0.5;
 const REST_NAMES = 5;
 

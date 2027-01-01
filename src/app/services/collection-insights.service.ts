@@ -133,14 +133,29 @@ export function tileLayout<T extends InsightPoint>(points: T[], aspect = 1) {
 
 type Size = Pick<DOMRect, 'width' | 'height'>;
 
-/** The symbol shares the count line so it can never displace a word of the name. */
-export function tileCaption(area: Size, title: Size, count: Size, withIcon: number, short?: Size) {
-  if (count.width > area.width || count.height > area.height) return 'empty';
+/**
+ * The symbol shares the count line so it can never displace a word of the name. With `nameFirst`
+ * (a money tile) a tile with room for one line gives it to the name, not to the amount.
+ */
+export function tileCaption(
+  area: Size,
+  title: Size,
+  count: Size,
+  withIcon: number,
+  short?: Size,
+  nameFirst = false,
+) {
+  const counted = count.width <= area.width && count.height <= area.height;
+  if (!counted && !nameFirst) return 'empty';
   const fitsIcon = withIcon <= area.width;
-  const fits = (words: Size) =>
-    words.width <= area.width && words.height + count.height <= area.height;
-  if (!fits(title)) return short && fits(short) ? 'short' : fitsIcon ? 'icon' : 'count';
-  return fitsIcon ? 'full' : 'label';
+  const fits = (words: Size, below: number) =>
+    words.width <= area.width && words.height + below <= area.height;
+  if (counted && fits(title, count.height)) return fitsIcon ? 'full' : 'label';
+  if (counted && short && fits(short, count.height)) return 'short';
+  if (nameFirst && fits(title, 0)) return 'name';
+  if (nameFirst && short && fits(short, 0)) return 'short-name';
+  if (!counted) return 'empty';
+  return fitsIcon ? 'icon' : 'count';
 }
 
 function otherSets(n?: number) {
@@ -182,6 +197,8 @@ export function setBreakdown(
 
 /** No more tiles than this are drawn where there is a rest to join: the others are in it. */
 const MOST_TILES = 9;
+/** The lower tile of the stacked map, against the leader: 93px of 300, a name and its amount. */
+const STACKED = 0.45;
 
 /** Try the original ranking first, then fold into an existing or new tail while retaining three leaders. */
 export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, aspect: number) {
@@ -192,9 +209,15 @@ export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, 
     for (let keep = Math.min(points.length - 2, MOST_TILES - 1); keep >= 1; keep--)
       tries.push([...points.slice(0, keep), rest(points.slice(keep))]);
     const maps = tries.map((tiles) => tileLayout(tiles, aspect));
-    // Last, for a leader's name that no side by side map has room for: a tall aspect stacks the
-    // leader and the rest, each across the whole width.
-    if (points.length > 2) maps.push(tileLayout([points[0], rest(points.slice(1))], 0.1));
+    // Last, for a name that no side by side map has room for: a tall aspect stacks the leader over
+    // the other group, or over the rest of them, each across the whole width.
+    if (points.length > 1) {
+      const [leader, ...others] = points;
+      const lower = others.length > 1 ? rest(others) : others[0];
+      const size = (p: TilePoint) => p.area ?? p.value;
+      const area = Math.max(size(lower), STACKED * size(leader));
+      maps.push(tileLayout([leader, { ...lower, area }], 0.1));
+    }
     return maps;
   }
   const layouts = [tileLayout(points, aspect)];

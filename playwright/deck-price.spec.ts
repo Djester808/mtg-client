@@ -82,26 +82,37 @@ async function start(page: Page, context: BrowserContext, prepare = cards(mock),
   await settleLayout(page);
 }
 
-async function choose(page: Page, view: string) {
+async function choose(page: Page, view: string, orNot = false) {
   await page.locator(card + ' app-view-menu button').click();
-  await page.getByRole('menuitemradio', { name: new RegExp('^' + view) }).click();
+  const item = page.getByRole('menuitemradio', { name: new RegExp('^' + view) });
+  // Where no map can name every tile, Tiles is not offered.
+  if (orNot && (await item.getAttribute('aria-disabled')) === 'true') {
+    await page.keyboard.press('Escape');
+    return false;
+  }
+  await item.click();
   await page.mouse.move(0, 0);
   await settleLayout(page);
+  return true;
 }
 
-/** Every tile either shows its words whole or shows none, and says them to a screen reader. */
 /** The words a person sees, without the ones kept only to be measured. */
 const drawn = (names: Element[]) =>
   names
     .filter((n) => getComputedStyle(n).visibility === 'visible')
     .map((n) => n.textContent!.trim());
 
+/** Every tile either shows its words whole or shows none, and says them to a screen reader. */
 async function wholeWords(page: Page, where: string) {
   const bad = await page.locator(tiles).evaluateAll((all) =>
     all.flatMap((tile) => {
       const caption = tile.querySelector<HTMLElement>('.caption')!;
       if (!tile.getAttribute('aria-label')?.includes('$')) return ['no name: ' + tile.textContent];
       const box = caption.getBoundingClientRect();
+      const named = Array.from(caption.querySelectorAll('strong')).some(
+        (name) => getComputedStyle(name).visibility === 'visible',
+      );
+      if (!named) return ['nameless: ' + tile.getAttribute('aria-label')];
       // No name takes a second line: a hyphen or a space would otherwise break it.
       for (const name of Array.from(caption.querySelectorAll('strong'))) {
         if (getComputedStyle(name).visibility !== 'visible') continue;
@@ -142,7 +153,9 @@ for (const face of ['system', 'dejavu'] as const)
           await openInsights(page);
           await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
           for (const view of ['Tiles', 'Bars', 'Table']) {
-            await choose(page, view);
+            // "Subtype number 0" is wider than the whole card at 320px and 200% text.
+            const tooLong = view === 'Tiles' && name === 'many' && /^320 .* 200%/.test(where);
+            if (!(await choose(page, view, tooLong))) continue;
             const at = where + ' ' + view;
             if (view === 'Tiles') await wholeWords(page, at);
             else await noCutText(page, card, { where: at });
@@ -319,7 +332,9 @@ for (const [group, buttons] of [
       await choose(page, view);
       const marks = page.locator(selector);
       if (view === 'Table') await expect(marks).toHaveCount(buttons);
-      else expect((await marks.count()) > 0, view).toBe(buttons > 0);
+      // By creature split a narrow map puts the lands, its one button, into "Rest".
+      else if (group !== 'creature-split')
+        expect((await marks.count()) > 0, view).toBe(buttons > 0);
       for (const mark of await marks.all()) {
         const name = (await mark.getAttribute('aria-label'))!;
         const copies = Number(/, (\d+) cop/.exec(name)![1]);
@@ -451,3 +466,32 @@ test('no name in a narrow price card takes a second line', async ({ page, contex
     await wholeWords(page, face);
   }
 });
+
+/** Decks where one group holds almost all the money. */
+const lopsided = {
+  'two groups': [
+    ['Card 0', 3, 'Creature', 95],
+    ['Land card', 0, 'Land', 5],
+  ],
+  'three groups': [
+    ['Card 0', 3, 'Creature', 970],
+    ['Land card', 0, 'Land', 20],
+    ['Card 2', 2, 'Artifact', 10],
+  ],
+} satisfies Record<string, Row[]>;
+
+for (const [deck, rows] of Object.entries(lopsided))
+  for (const face of ['system', 'dejavu'] as const)
+    test(`every tile says a name: ${deck}, ${face}`, async ({ page, context }, info) => {
+      test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+      await fonts(page, face);
+      await start(page, context, cards(rows), 'type');
+      for (const scale of [1, 2] as const) {
+        await textScale(page, scale);
+        await openInsights(page);
+        await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+        await capture(page, `price-lopsided-${deck.replace(' ', '-')}-${face}-${scale}`);
+        await expect.poll(() => page.locator(tiles).count(), `${scale * 100}%`).toBeGreaterThan(1);
+        await wholeWords(page, `${face} ${scale * 100}%`);
+      }
+    });

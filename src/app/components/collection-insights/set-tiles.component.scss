@@ -85,8 +85,8 @@ strong.short {
   visibility: hidden;
 }
 // One short name makes its neighbours short too, though theirs would fit in full.
-.caption[data-fit='short'],
-.short-names .caption.has-short:is([data-fit='full'], [data-fit='label']) {
+.caption:is([data-fit='short'], [data-fit='short-name']),
+.short-names .caption.has-short:is([data-fit='full'], [data-fit='label'], [data-fit='name']) {
   strong {
     position: absolute;
     visibility: hidden;
@@ -96,6 +96,10 @@ strong.short {
     // Not "visible": a map kept behind for measuring must stay hidden with its words.
     visibility: inherit;
   }
+}
+.caption:is([data-fit='name'], [data-fit='short-name']) small {
+  position: absolute;
+  visibility: hidden;
 }
 small {
   display: block;
