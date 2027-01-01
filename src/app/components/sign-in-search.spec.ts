@@ -178,6 +178,14 @@ describe('A search that needs sign-in', () => {
     );
   }
 
+  it('forgets whose session ran out at a sign-out by hand', () => {
+    signInAs('other');
+    sessionStorage.setItem('auth_ended', 'reader');
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    expect(sessionStorage.getItem('auth_ended')).toBeNull();
+  });
+
   it('sends a guest to sign in with the address the guard stopped', fakeAsync(() => {
     const router = TestBed.inject(Router);
     void router.navigateByUrl('/deck?sort=name');

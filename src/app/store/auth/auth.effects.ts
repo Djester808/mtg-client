@@ -84,6 +84,7 @@ export class AuthEffects {
         tap(({ expired, account }) => {
           this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
           if (expired) this.signInReturn.sessionEnded(account);
+          else this.signInReturn.forgetEnded();
           clearAuth();
           forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).
