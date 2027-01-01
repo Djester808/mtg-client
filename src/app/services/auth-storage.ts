@@ -50,6 +50,7 @@ export function remembers(account: string | null): boolean {
 }
 /** Removes the sign-in; given an account, another account's sign-in stays. */
 export function clearAuth(account: string | null = null): void {
+  if (account === null) forgetCookieAccount();
   for (const storage of [localStorage, sessionStorage]) {
     const owner = ownerOf(() => storage.getItem('auth_token'));
     if (account !== null && owner !== null && owner !== account) continue;

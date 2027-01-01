@@ -37,6 +37,7 @@ describe('auth storage with two tabs', () => {
     saveAuth(jwt('bob'), 'Bob');
     clearAuth();
     expect(storedAuth('auth_token')).toBeNull();
+    expect(cookieAccount()).toBeNull();
   });
 
   it('keeps an account past the tab when another tab chose that for it', () => {

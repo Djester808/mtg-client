@@ -75,6 +75,8 @@ describe('A search that needs sign-in', () => {
 
   beforeEach(() => {
     clearAuth();
+    // A test that ends a session leaves its note, and the random order decides who reads it.
+    sessionStorage.removeItem('auth_ended');
     guardedPage = new Promise((done) => (showGuardedPage = () => done(PageComponent)));
     TestBed.configureTestingModule({
       providers: [
