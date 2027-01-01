@@ -221,7 +221,12 @@ const SCREENS: Record<string, Screen> = {
       );
       await page.reload();
       await page.locator('.intro-skip').press('Enter');
+      // The reload loads the binder again: Select pressed before its cards are drawn is lost.
+      await expect(page.locator('.brand-intro')).toHaveCount(0);
+      await expect(page.locator('.card-wrap').first()).toBeVisible();
+      await page.waitForLoadState('networkidle');
       await page.locator('.collection-select').press('Enter');
+      await expect(page.locator('.collection-select')).toHaveAttribute('aria-pressed', 'true');
       await page.locator('.tile-select').first().press('Space');
       await page.locator('.select-edit-btn').press('Enter');
       // Under 18em the tabs are the dropdown at either text size, so it stays while measured.

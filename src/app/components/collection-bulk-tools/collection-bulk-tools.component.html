@@ -163,8 +163,8 @@
           </ng-template>
         </footer>
         <!-- Not a mode: removing has nothing to edit, so it is its own button and asks first. -->
-        <!-- "-actions": a toast counts Remove as part of the action row, stacked or not. -->
-        <div class="bulk-strip bulk-remove-actions" *ngIf="!stale()">
+        <!-- A toast never lies on the button that removes cards: it takes the fields first. -->
+        <div class="bulk-strip" data-toast-keep *ngIf="!stale()">
           <button
             type="button"
             class="bulk-remove"

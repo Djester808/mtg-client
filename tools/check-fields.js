@@ -343,7 +343,6 @@ function fullWidthErrors(sheets) {
   return others;
 }
 
-/** Every stylesheet under src, and each component file that writes its styles inline. */
 /**
  * The same window's tag list is as wide as its field (`fitField`), past the list's own rule, so
  * it is named here the same way. `templates` are { file, html }.
@@ -367,6 +366,7 @@ function fitFieldErrors(templates) {
   return others;
 }
 
+/** Every stylesheet under src, and each component file that writes its styles inline. */
 function styleSheets(root) {
   const src = path.join(root, 'src');
   return fs

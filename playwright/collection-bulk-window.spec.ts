@@ -175,31 +175,42 @@ const countCards = (dialog: Locator, count: number) =>
 
 const TABS = ['Add tag', 'Remove tag', 'Set condition', 'Set location'];
 
-// At the normal text size. At 200% the shared dropdown is taller than the shared text field and
-// the labels wrap by their length, so the top still moves there (MtgEngine#1207).
+// At 200% text only where the foot has width for its words. On an upright phone the longer button
+// words need a line of their own, so the top still moves there (MtgEngine#1207).
+const HOLDS_AT_200 = ['1280x800', '667x375'];
+
 for (const face of ['dejavu', 'system'] as const)
-  test(`the window's top holds between tabs, in ${face}`, async ({ page, context }, info) => {
-    await fonts(page, face);
-    await openScreen(page, context, 'binder');
-    await openEdit(page);
-    // By class: the count below renames the window.
-    const panel = page.locator('.bulk-panel');
-    for (const count of [2, 120]) {
-      await countCards(panel, count);
-      for (const size of SIZES[info.project.name]) {
-        await resize(page, size);
-        const tops: number[] = [];
-        for (const name of TABS) {
-          await choose(page, panel, name);
-          tops.push((await panel.boundingBox())!.y);
+  for (const scale of [1, 2] as const)
+    test(`the window's top holds between tabs at ${scale * 100}% text, in ${face}`, async ({
+      page,
+      context,
+    }, info) => {
+      const sizes = SIZES[info.project.name].filter(
+        (s) => scale === 1 || HOLDS_AT_200.includes(`${s.width}x${s.height}`),
+      );
+      test.skip(!sizes.length, 'no size here holds at this text size');
+      await fonts(page, face);
+      await openScreen(page, context, 'binder');
+      await openEdit(page);
+      // By class: the count below renames the window.
+      const panel = page.locator('.bulk-panel');
+      await textScale(page, scale);
+      for (const count of [2, 120]) {
+        await countCards(panel, count);
+        for (const size of sizes) {
+          await resize(page, size);
+          const tops: number[] = [];
+          for (const name of TABS) {
+            await choose(page, panel, name);
+            tops.push((await panel.boundingBox())!.y);
+          }
+          expect(
+            Math.max(...tops) - Math.min(...tops),
+            `${size.width}x${size.height}, ${count} cards: tops ${tops.map(Math.round)}`,
+          ).toBeLessThanOrEqual(1);
         }
-        expect(
-          Math.max(...tops) - Math.min(...tops),
-          `${size.width}x${size.height}, ${count} cards: tops ${tops.map(Math.round)}`,
-        ).toBeLessThanOrEqual(1);
       }
-    }
-  });
+    });
 
 // A phone on its side at large text: the field stands whole above the buttons that stay.
 test('the field is whole above the foot at large text on a short window', async ({

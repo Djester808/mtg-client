@@ -101,8 +101,9 @@ const CASES: Case[] = [
     component: CollectionBulkToolsComponent,
     html: `<div class="bulk-overlay"><section class="bulk-panel"><header class="bulk-header">
       <h2>Edit</h2></header><form class="bulk-form"><div class="bulk-body">${TALL}</div>
-      <footer class="bulk-actions"><button class="bulk-cancel">Cancel</button></footer></form>
-      </section></div>`,
+      <div class="bulk-actions"><footer class="bulk-pair"><button class="bulk-cancel">Cancel</button>
+      <button class="bulk-apply">Add tag</button></footer><div class="bulk-strip">
+      <button class="bulk-remove">Remove 1 card</button></div></div></form></section></div>`,
     inside: '.bulk-cancel',
     gap: 16,
     edges: ['right', 'bottom', 'left'],

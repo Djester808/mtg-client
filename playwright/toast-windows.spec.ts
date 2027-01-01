@@ -360,13 +360,13 @@ const open = async (
 
 // Where the window is all buttons and fields and no place is as tall as the toast: what it may
 // lie on there. At 200% text the four tabs are one "Edit action" dropdown (MtgEngine#1207), which
-// stands here in their place. Measured with this text: at 320 x 568 the toast is 192 px with no
-// strip above the window and 8 px below it; at 375 x 667, 156 px with 45 above and 102 below;
-// at 667 x 375, 78 px with none above, 8 below and 54 between the dropdown and the field.
+// stands here in their place. Measured with this text: at 320 x 568 the toast is 192 px with
+// 66 px free above the window and 66 below it; at 375 x 667, 156 px with 132 on each side;
+// at 667 x 375, 78 px with 20 on each side. Remove keeps the toast off itself (data-toast-keep).
 const NO_ROOM: Record<string, RegExp> = {
-  'Edit selected 320x2': /^(Edit action|Location|Cancel)/,
+  'Edit selected 320x2': /^(Edit action|Location)/,
   'Edit selected 375x2': /^(Edit action|Location)/,
-  'Edit selected 667x2': /^(Edit action|Location)/,
+  'Edit selected 667x2': /^Edit action/,
 };
 
 for (const name of Object.keys(WINDOWS) as (keyof typeof WINDOWS)[]) {
