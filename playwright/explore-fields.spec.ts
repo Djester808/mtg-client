@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import {
   test,
   expect,
@@ -125,6 +125,12 @@ test.beforeEach(async ({}, info) =>
     'Two pointer types and forced colors',
   ),
 );
+/** Where the Filters sheet stands in for the row of fields (MtgEngine#1195). */
+const compact = (page: Page) => {
+  const { width, height } = page.viewportSize()!;
+  return width < 640 || (height <= 540 && width > height);
+};
+const openFilters = (scope: Page | Locator) => scope.locator('.filters-trigger').first().click();
 for (const bad of [false, true]) {
   test(
     'shared links retain Explore and directory requests ' +
@@ -149,7 +155,7 @@ for (const bad of [false, true]) {
             ? 'q=unknown&identity=unknown&mode=unknown&sort=unknown&dir=unknown&page=unknown&pageSize=unknown'
             : 'q=Atraxa&identity=WUBG&mode=exact&sort=rank&dir=asc&page=2&pageSize=20'),
       ]);
-      await expect(page.locator('.directory-controls input').first()).toHaveValue(
+      await expect(page.locator('app-commander-directory app-search-input input')).toHaveValue(
         bad ? 'unknown' : 'Atraxa',
       );
       const native = await page.locator('app-explore select').count();
@@ -168,16 +174,31 @@ for (const bad of [false, true]) {
       expect(native).toBe(0);
       await expect(page.locator('app-explore select')).toHaveCount(0);
       if (!bad) {
-        await expect(page.locator('.explore-filters .asm-label')).toHaveText([
-          'Artifacts',
-          'Mana value',
-          'Ascending',
-          'Cards',
-          'Rarity',
-          'Blue',
-          'Rare',
-          'Artifact',
-        ]);
+        if (compact(page)) {
+          // A phone shows Sort on the page and holds the rest in the Filters sheet.
+          await expect(page.locator('.sheet-sort .asm-label')).toHaveText('Sort Mana value');
+          await openFilters(page);
+          await expect(page.locator('.sheet-fields .asm-label')).toHaveText([
+            'Artifacts',
+            'Blue',
+            'Rare',
+            'Artifact',
+            'Ascending',
+            'Cards',
+            'Rarity',
+          ]);
+        } else {
+          await expect(page.locator('.explore-filters .asm-label')).toHaveText([
+            'Artifacts',
+            'Mana value',
+            'Ascending',
+            'Cards',
+            'Rarity',
+            'Blue',
+            'Rare',
+            'Artifact',
+          ]);
+        }
         await expect(page.getByLabel('Filter cards', { exact: true })).toHaveValue('Ring');
         await expect(page.getByLabel('WITH cards', { exact: true })).toHaveValue('Ring');
         await expect(page.getByLabel('WITHOUT cards', { exact: true })).toHaveValue('Lotus');
@@ -191,6 +212,11 @@ test('the names hint stands directly under WITH and WITHOUT and describes both',
 }) => {
   await requests(page);
   await openRoute(page, context, { id: 'explore', path, ready: '.explore-search' });
+  if (compact(page)) {
+    await openFilters(page);
+    // The sheet still slides in; boxes taken on the way disagree by a fraction.
+    await settleLayout(page);
+  }
   const hint = page.locator('#card-filter-hint');
   const fields = ['WITH cards', 'WITHOUT cards'].map((name) =>
     page.getByLabel(name, { exact: true }),
@@ -203,7 +229,7 @@ test('the names hint stands directly under WITH and WITHOUT and describes both',
   expect((await hint.boundingBox())!.x).toBe(boxes[0]!.x);
   for (const field of fields)
     await expect(field).toHaveAttribute('aria-describedby', 'card-filter-hint');
-  await capture(page, 'explore-card-pair', page.locator('.explore-filters'));
+  await capture(page, 'explore-card-pair', page.locator('.card-pair'));
 });
 test('a menu with nothing beside it fits its own choice, not the longest one', async ({
   page,
@@ -308,13 +334,22 @@ test('field rows, short and long choices fit with both fonts', async ({ page, co
               240 * Number(getComputedStyle(document.body).getPropertyValue('--text-scale') || 1),
           );
           expect.soft(widest, description + ' widest button').toBeLessThanOrEqual(cap + 0.5);
-          for (const scope of detail
-            ? ['.variant-label', '.explore-filters']
-            : ['.explore-search', '.directory-controls', '.explore-filters']) {
+          const narrow = compact(page);
+          for (const scope of [
+            detail ? '.variant-label' : '.explore-search',
+            ...(narrow
+              ? ['.sheet-tools']
+              : detail
+                ? ['.explore-filters']
+                : ['.directory-controls', '.explore-filters']),
+          ]) {
             expect
               .soft(await findTextLayout(page, scope), description + scope)
               .toEqual({ cut: [], overlap: [] });
           }
+          // The directory's two-choice menu is on the page, or in its sheet on a phone.
+          const sheet = !detail && narrow;
+          if (sheet) await openFilters(page.locator('app-commander-directory'));
           const trigger = page
             .locator(detail ? '.variant-label .asm-btn' : '.directory-controls .asm-btn')
             .first();
@@ -330,6 +365,10 @@ test('field rows, short and long choices fit with both fonts', async ({ page, co
           }
           await page.keyboard.press('Escape');
           await expect(trigger).toBeFocused();
+          if (sheet) {
+            await page.keyboard.press('Escape');
+            await expect(page.locator('app-commander-directory .filters-trigger')).toBeFocused();
+          }
         },
       });
     }
@@ -354,7 +393,7 @@ test('a variant request keeps the menu and the selected value in place', async (
   await button.click();
   await page.getByRole('option', { name: 'Budget', exact: true }).click();
   try {
-    await expect(page.locator('app-explore [role=status]')).toContainText('Loading');
+    await expect(page.locator('app-explore [role=status]:visible')).toContainText('Loading');
     await expect(button).toBeFocused({ timeout: 1000 });
     await expect(button).toHaveText('Budget', { timeout: 1000 });
     // The button fits its own choice, so only its width follows the new words.
@@ -362,7 +401,8 @@ test('a variant request keeps the menu and the selected value in place', async (
   } finally {
     release();
   }
-  await expect(page.locator('app-explore [role=status]')).toHaveCount(0);
+  // The closed Filters sheet keeps a count of its own, unseen.
+  await expect(page.locator('app-explore [role=status]:visible')).toHaveCount(0);
   await expect(button).toBeFocused();
   await expect(button).toHaveText('Budget');
   expect(await button.boundingBox()).toMatchObject(place(before!));
