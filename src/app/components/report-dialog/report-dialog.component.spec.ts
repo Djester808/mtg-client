@@ -44,6 +44,35 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     expect(names[0]).toMatch(/^report-reason-\d+$/);
   });
 
+  it('keeps what was typed for the same account, through signing in again', async () => {
+    const token = (sub: string) => 'x.' + btoa(JSON.stringify({ sub })) + '.x';
+    const open = async () => {
+      const next = TestBed.createComponent(ReportDialogComponent);
+      next.componentRef.setInput('kind', 'Comment');
+      next.componentRef.setInput('targetId', 'c-1');
+      next.detectChanges();
+      await next.whenStable();
+      const { reason, note } = next.componentInstance;
+      next.destroy();
+      return { reason, note };
+    };
+    localStorage.setItem('auth_token', token('reader'));
+    await pick('Spam');
+    const note = el.querySelector('textarea')!;
+    note.value = 'buys likes';
+    note.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(await open()).toEqual({ reason: 'Spam', note: 'buys likes' });
+    localStorage.setItem('auth_token', token('other'));
+    expect(await open()).toEqual({ reason: null, note: '' });
+
+    localStorage.setItem('auth_token', token('reader'));
+    send().click();
+    http.expectOne('/api/safety/reports').flush(null);
+    expect(await open()).toEqual({ reason: null, note: '' });
+    localStorage.removeItem('auth_token');
+  });
+
   it('keeps Send disabled until a reason is picked', async () => {
     expect(send().disabled).toBeTrue();
     expect(el.querySelector('h2')?.textContent).toContain('Report comment');

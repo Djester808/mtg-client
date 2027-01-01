@@ -7,6 +7,7 @@ import {
   HostListener,
   Input,
   OnDestroy,
+  OnInit,
   Output,
   ViewChild,
   inject,
@@ -25,6 +26,20 @@ import {
 } from '../../models/safety.models';
 import { describeRefusal } from '../../utils/http-error.utils';
 import { SignInOffer } from '../../services/sign-in-offer.service';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
+
+interface ReportDraft {
+  reason: ReportReason | null;
+  note: string;
+}
+
+const isDraft = (value: unknown): value is ReportDraft => {
+  const draft = value as Partial<ReportDraft> | null;
+  return (
+    typeof draft?.note === 'string' &&
+    (draft.reason === null || REPORT_REASONS.some((r) => r.value === draft.reason))
+  );
+};
 
 let nextId = 0;
 
@@ -48,7 +63,7 @@ const KIND_NOUN: Record<ContentKind, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   hostDirectives: [ToBodyDirective],
 })
-export class ReportDialogComponent implements OnDestroy {
+export class ReportDialogComponent implements OnInit, OnDestroy {
   @Input({ required: true }) kind: ContentKind = 'Post';
   /** The post id, comment id, or (for a profile) the username. */
   @Input({ required: true }) targetId = '';
@@ -120,6 +135,22 @@ export class ReportDialogComponent implements OnDestroy {
     return KIND_NOUN[this.kind];
   }
 
+  /** What this account typed and has not sent, as a comment's draft is kept (MtgEngine#1189). */
+  private readonly drafts = inject(OwnerDraftsService);
+
+  private get draftId(): string {
+    return this.kind + '.' + this.targetId;
+  }
+
+  ngOnInit(): void {
+    const draft = this.drafts.read('report', this.draftId, isDraft);
+    if (draft) ({ reason: this.reason, note: this.note } = draft);
+  }
+
+  keep(): void {
+    this.drafts.write('report', this.draftId, { reason: this.reason, note: this.note });
+  }
+
   ngOnDestroy(): void {
     this.unwatch();
   }
@@ -148,6 +179,7 @@ export class ReportDialogComponent implements OnDestroy {
         next: () => {
           this.sending = false;
           this.cdr.markForCheck();
+          this.drafts.remove('report', this.draftId);
           this.sent.emit();
         },
         error: (err: HttpErrorResponse) => {
