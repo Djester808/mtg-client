@@ -99,6 +99,12 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
         run: node tools/check-fields.js --base "$DIFF_BASE"
 
+      # Raw media queries, ::ng-deep, setViewportSize, 44 : 36, untracked *ngFor and getters
+      # that compute at every check (MtgEngine#1210). The baseline only shrinks.
+      - name: Written rules a script can see
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
+        run: node tools/check-rules.js --base "$DIFF_BASE"
+
       - name: No new text below 12px
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
         run: node tools/check-small-text.js --base "$DIFF_BASE"
