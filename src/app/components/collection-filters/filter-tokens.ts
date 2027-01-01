@@ -9,6 +9,8 @@ export interface FilterToken {
   name: string;
   symbol?: string;
   set?: string;
+  /** The search field shows this one itself and has its own ×. */
+  inField?: boolean;
   remove: () => void;
 }
 
@@ -21,7 +23,8 @@ export const SEARCH_OPTIONS = [
 /** Keep the badge, accessible names and individual removals on the same snapshot. */
 export function filterTokens(f: CardFilters, languages: CardLanguage[] | null): FilterToken[] {
   const tokens: FilterToken[] = [];
-  if (f.query.trim()) tokens.push({ name: 'Search: ' + f.query, remove: () => (f.query = '') });
+  if (f.query.trim())
+    tokens.push({ name: 'Search: ' + f.query, inField: true, remove: () => (f.query = '') });
   for (const t of f.types) tokens.push({ name: 'Type: ' + t, remove: () => f.toggleType(t) });
   // "Exactly black" and "Exactly green" would describe two contradictory filters.
   const removeColor = (code: string) => {

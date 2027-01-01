@@ -34,6 +34,9 @@
       </a>
       <button
         class="create-btn"
+        [class.is-secondary]="
+          !list.decks().length && (loading$ | async) === false && !listLoadFailed()
+        "
         aria-label="New Deck"
         appNeedsConnection
         (click)="openCreateForm()"
@@ -183,7 +186,7 @@
             [attr.aria-busy]="deleting().has(deck.id) || null"
           >
             <!-- Cover art -->
-            <app-tile-art class="deck-cover" [lazy]="true" [src]="coverUri(deck)">
+            <app-tile-art cover class="deck-cover" [lazy]="true" [src]="coverUri(deck)">
               @if (coverUri(deck)) {
                 <i class="no-cover-icon bi bi-image"></i>
               } @else {
@@ -304,7 +307,9 @@
                           deck.brokenRuleCount ? 'bi-exclamation-triangle' : 'bi-check-circle'
                         "
                       ></i>
-                      {{ deck.brokenRuleCount ? (deck.brokenRuleCount | number) + ' to fix' : 'Legal' }}</span
+                      {{
+                        deck.brokenRuleCount ? (deck.brokenRuleCount | number) + ' to fix' : 'Legal'
+                      }}</span
                     >
                   }
                   @if (deck.priceUsd != null && deck.unpricedCount) {

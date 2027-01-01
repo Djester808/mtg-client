@@ -11,11 +11,14 @@
     &:focus-visible {
       outline-offset: 1px;
     }
+    // One corner at a time: a lone segment is both ends and keeps all four.
     &:first-of-type {
-      border-radius: 4px 0 0 4px;
+      border-top-left-radius: 4px;
+      border-bottom-left-radius: 4px;
     }
     &:last-of-type {
-      border-radius: 0 4px 4px 0;
+      border-top-right-radius: 4px;
+      border-bottom-right-radius: 4px;
     }
   }
   [role='tooltip'] {

@@ -3,7 +3,7 @@ export * from './enums';
 export * from './collection.models';
 
 import { ManaColor, CardType } from './enums';
-import { CardPricesDto } from './collection.models';
+import { CardFinish, CardPricesDto } from './collection.models';
 
 export interface RulingDto {
   source: string;
@@ -50,6 +50,9 @@ export interface SynergyScore {
 export const BRAWL_LEGALITY_KEY = 'standardbrawl';
 
 export interface CardDto {
+  /** The printing shown in this result. Older responses may only name its set and number. */
+  scryfallId?: string | null;
+  finishes?: CardFinish[];
   /** Primary eligibility. Older answers and non-deck reads may omit the verdict. */
   commanderFormats?: string[] | null;
   collectorNumber?: string | null;

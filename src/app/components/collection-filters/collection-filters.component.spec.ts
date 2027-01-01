@@ -257,6 +257,54 @@ describe('Collection filters in the binder', () => {
     });
   }
 
+  it('leaves the search out of the deck row, where the field already shows it', () => {
+    filters.query = 'Bolt';
+    input('variant', 'deck');
+    expect(query('.filter-tokens')).toBeNull();
+    expect(query('.filters-trigger .badge-count').textContent!.trim()).toBe('1');
+    filters.cmc = '3';
+    input('copies', 201);
+    const names = all('.filter-tokens button').map(
+      (b) => b.getAttribute('aria-label') ?? b.textContent!.trim(),
+    );
+    // The count is of the chips the row could hold, not of the search.
+    expect(names).toEqual(['1 more filter', 'Remove Mana value: 3', 'Clear all']);
+    expect(query('.filters-trigger .badge-count').textContent!.trim()).toBe('2');
+  });
+
+  it('opens the deck overflow at Done and restores Filters when the last chip goes', () => {
+    filters.query = 'Bolt';
+    filters.toggleType('Land');
+    filters.cmc = '3';
+    input('variant', 'deck');
+    const more = query('[aria-label="2 more filters"]');
+    expect(more).not.toBeNull();
+    more.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(query('.done'));
+    click('.done');
+    const chips = query('.filter-tokens');
+    chips.style.cssText = 'display:flex;position:static;width:900px';
+    click('[aria-label="Remove Type: Land"]');
+    expect(document.activeElement).toBe(query('[aria-label="Remove Mana value: 3"]'));
+    click('[aria-label="Remove Mana value: 3"]');
+    expect(filters.cmc).toBeNull();
+    expect(filters.query).toBe('Bolt');
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+    expect(query('.filter-tokens')).toBeNull();
+  });
+
+  it('hands focus to Filters when the next chip is too wide for the row', () => {
+    filters.toggleType('Land');
+    filters.tag = 'W'.repeat(40);
+    input('variant', 'deck');
+    const chips = query('.filter-tokens');
+    chips.style.cssText = 'display:flex;position:static;width:300px';
+    click('[aria-label="Remove Type: Land"]');
+    expect(query('.filter-tokens .filter-token:not(.is-spare)')).toBeNull();
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+  });
+
   it('places Clear all one gap after the last filter and returns focus to Filters', () => {
     filters.query = 'Bolt';
     input('copies', 201);

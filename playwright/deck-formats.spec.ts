@@ -205,7 +205,7 @@ for (const [format, count, says, over] of [
   test(`Stats shows ${count} cards in ${format ?? 'no format'}`, async ({ page, context }) => {
     await openDeck(page, context, { format, count });
     await openInsights(page);
-    const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
+    const total = page.locator('app-deck-insights .stat-val');
     await expect(total).toHaveText(says);
     // The mark is a colour and a glyph, so it does not rest on colour alone.
     await expect(total.locator('.bi-exclamation-triangle')).toHaveCount(over ? 1 : 0);
@@ -276,7 +276,7 @@ for (const fails of [false, true]) {
     await chooseFormat(page, 'Modern');
     await page.locator('.side-panel-close').click();
     await openInsights(page);
-    const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
+    const total = page.locator('app-deck-insights .stat-val');
     if (fails) {
       // The deck is Commander again, so Commander's limit is the right one.
       await expect(page.locator('.deck-status-btn')).toHaveText(/Commander/);

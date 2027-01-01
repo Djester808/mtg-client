@@ -1,3 +1,4 @@
+import { SignInReturn } from '../../../services/sign-in-return.service';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -106,6 +107,12 @@ export class SeatSheetComponent implements OnChanges {
   }
 
   pickingArt = false;
+  constructor() {
+    if (inject(SignInReturn).keep(this, () => this.pickingArt)) {
+      this.section = 'seat';
+      this.pickingArt = true;
+    }
+  }
 
   // ---- Sign-in ---------------------------------------------------------------------------
 

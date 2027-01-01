@@ -389,6 +389,7 @@
       @if (commanderFilter) {
         <app-deck-build-row
           class="commander-result"
+          [printing]="selectedPrinting(card.oracleId)"
           [card]="card"
           [warnings]="noWarnings"
           [search]="true"
@@ -547,7 +548,10 @@
               [emptyLabel]="printingsEmptyLabel(card.oracleId)"
               *ngIf="!singlePrintingLabel(card.oracleId)"
               class="result-set-menu"
-              [options]="printingOptions(card.oracleId)"
+              [options]="printings.has(card.oracleId) ? printingOptions(card.oracleId) : []"
+              [chosen]="
+                printings.has(card.oracleId) ? undefined : printingOptions(card.oracleId)[0]
+              "
               [value]="searchSelectedScryfallId.get(card.oracleId) ?? null"
               placeholder="SET"
               [hasError]="addErrors.has(card.oracleId)"
@@ -661,7 +665,9 @@
   [(flipped)]="previewFlipped"
   [showOverlay]="!!workspace"
   [countRow]="
-    isDeckContext ? deckRow(previewCard!.oracleId) : (ownedEntry(previewCard!.oracleId) ?? null)
+    isDeckContext
+      ? deckRow(previewCard!.oracleId)
+      : (ownedEntry(previewCard!.oracleId, previewScryfallId) ?? null)
   "
   [countWhere]="isDeckContext ? 'in deck' : ''"
   (closed)="closePreview()"
@@ -763,7 +769,8 @@
       [emptyLabel]="printingsEmptyLabel(card.oracleId)"
       *ngIf="!singlePrintingLabel(card.oracleId)"
       class="result-set-menu"
-      [options]="printingOptions(card.oracleId)"
+      [options]="printings.has(card.oracleId) ? printingOptions(card.oracleId) : []"
+      [chosen]="printings.has(card.oracleId) ? undefined : printingOptions(card.oracleId)[0]"
       [value]="searchSelectedScryfallId.get(card.oracleId) ?? null"
       placeholder="SET"
       [hasError]="addErrors.has(card.oracleId)"

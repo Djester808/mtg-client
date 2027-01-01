@@ -102,7 +102,9 @@ function describe(counts: CollectionImportCounts) {
   const finishes = CARD_FINISHES.filter(({ value }) => counts[value]).map(
     ({ value, short }) => formatCount(counts[value]) + '\u00a0' + short,
   );
-  return formatCount(copies) + (copies === 1 ? ' copy' : ' copies') + ' (' + finishes.join(', ') + ')';
+  return (
+    formatCount(copies) + (copies === 1 ? ' copy' : ' copies') + ' (' + finishes.join(', ') + ')'
+  );
 }
 
 /** Match commit semantics. Repeated file lines add together before replacing a finish. */

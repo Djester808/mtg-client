@@ -27,6 +27,7 @@ import {
   finishInfo,
   finishQuantity,
   ownedFinishes,
+  shortCount,
 } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
@@ -219,7 +220,7 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   private show(finish: FinishInfo): void {
     this.shown = finish;
     this.shownCount = this.count(finish.value);
-    this.displayCount = formatCount(this.shownCount);
+    this.displayCount = shortCount(this.shownCount);
     const now = this.printings.find((p) => p.value === this.printing);
     this.finishItems = [
       ...this.listed.map((f) => ({

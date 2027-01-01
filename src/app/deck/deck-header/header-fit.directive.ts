@@ -8,7 +8,7 @@ import {
   inject,
 } from '@angular/core';
 
-/** Only whole tags fit in the header. Measure the actual labels, including
+/** Only whole tags or filters fit in a row. Measure the actual labels, including
  * the suffix for each possible cut. Hidden parts keep their intrinsic width outside
  * the flow, so one observer also handles font changes without resizing its inputs. */
 @Directive({ selector: '[appHeaderFit]', standalone: true })
@@ -34,18 +34,33 @@ export class HeaderFitDirective implements AfterContentInit, OnDestroy {
     this.parts.forEach((part) => this.observer.observe(part.nativeElement));
   }
 
-  private fit(): void {
+  fit(): void {
     const parts = this.parts.map((p) => p.nativeElement);
     const room = this.host.getBoundingClientRect().width;
-    // Alternating remaining-count and tag, ending in the add affordance.
+    // Alternate remaining-count and item, ending with Add tag or Clear all.
     const gap = parseFloat(getComputedStyle(this.host).columnGap);
+    const optional = this.host.hasAttribute('fitOptionalEnd');
+    const last = parts.length - 1;
+    const widths = parts.map((part) => part.getBoundingClientRect().width);
     let used = 0;
     let cut = 0;
-    for (let i = 0; i < parts.length; i++) {
-      const width = parts[i].getBoundingClientRect().width;
-      if (i % 2) used += width + gap;
-      else if (used + width <= room) cut = i;
+    let clear = optional && widths[last] <= room;
+    for (let i = 0; i <= last; i += 2) {
+      // A header always ends with a label. A filter row can use its last gap
+      // for Clear all only after fitting the most chips and any remaining count.
+      const end = optional && i === last ? used - gap : used + widths[i];
+      if (end <= room) {
+        cut = i;
+        if (i) clear = optional && end + gap + widths[last] <= room;
+      }
+      if (i < last) used += widths[i + 1] + gap;
     }
-    parts.forEach((part, i) => part.classList.toggle('is-spare', i % 2 ? i > cut : i !== cut));
+    parts.forEach((part, i) => {
+      // The header counts its hidden tags even alone. A filter row never shows a
+      // count without a chip before it: the number on Filters says that already.
+      const count = i === cut && (!optional || cut > 0);
+      const show = optional && i === last ? clear : i % 2 ? i < cut : count;
+      part.classList.toggle('is-spare', !show);
+    });
   }
 }

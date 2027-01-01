@@ -10,6 +10,7 @@ import {
   finishSplit,
   finishTotal,
   ownedFinishes,
+  shortCount,
   withFinishQuantity,
 } from './card-finishes';
 
@@ -20,6 +21,18 @@ const row = (quantity: number, quantityFoil: number, quantityEtched?: number): F
 });
 
 describe('card finishes', () => {
+  it('shortens only thousands on a tile, dropping fractions of a hundred', () => {
+    expect([999, 1000, 1099, 1100, 1234, 9999, 10000].map(shortCount)).toEqual([
+      '999',
+      '1K',
+      '1K',
+      '1.1K',
+      '1.2K',
+      '9.9K',
+      '10K',
+    ]);
+  });
+
   it('lists regular, foil and etched in that order, each with one label and glyph', () => {
     expect(CARD_FINISHES.map((f) => [f.value, f.label, f.short, f.glyph])).toEqual([
       ['nonfoil', 'Regular', 'regular', null],

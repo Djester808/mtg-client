@@ -19,7 +19,14 @@ export interface DeckFixRequest {
 @Component({
   selector: 'app-deck-status-panel',
   standalone: true,
-  imports: [DecimalPipe, TileArtComponent, NgFor, NgIf, NeedsConnectionDirective, LoadErrorComponent],
+  imports: [
+    DecimalPipe,
+    TileArtComponent,
+    NgFor,
+    NgIf,
+    NeedsConnectionDirective,
+    LoadErrorComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './deck-status-panel.component.html',
   styleUrls: ['./deck-status-panel.component.scss'],

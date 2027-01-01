@@ -178,10 +178,9 @@
           *ngFor="let deck of p.recentlyActive"
           [routerLink]="deck.forumPostId ? ['/forum', deck.forumPostId] : ['/deck', deck.deckId]"
         >
-          <span
-            class="up-active-cover"
-            [style.background-image]="deck.coverUri ? 'url(' + deck.coverUri + ')' : 'none'"
-          ></span>
+          <span class="up-active-cover">
+            <app-tile-art cover framed *ngIf="deck.coverUri" [src]="deck.coverUri" />
+          </span>
           <span class="up-active-body">
             <span class="up-active-name">{{ deck.name }}</span>
             <span class="up-active-meta">
@@ -240,10 +239,8 @@
           *ngFor="let deck of p.publishedDecks"
           [routerLink]="['/forum', deck.id]"
         >
-          <div
-            class="up-deck-cover"
-            [style.background-image]="deck.deckCoverUri ? 'url(' + deck.deckCoverUri + ')' : 'none'"
-          >
+          <div class="up-deck-cover">
+            <app-tile-art cover framed *ngIf="deck.deckCoverUri" [src]="deck.deckCoverUri" />
             <div class="up-deck-cover-overlay"></div>
             <div class="up-deck-pips">
               <i

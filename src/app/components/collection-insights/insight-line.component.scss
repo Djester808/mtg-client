@@ -87,6 +87,16 @@ polyline {
   padding: 1px 4px;
   translate: 0 calc(-100% - 8px);
 }
+// The axis label stands between a point and its hint, so the shared rule for a chosen mark
+// does not reach this one.
+.chart-selected:not(:focus-visible) + .axis + [role='tooltip'] {
+  display: var(--chosen-tip, block);
+}
+@media (hover: hover) {
+  .chart-selected:hover + .axis + [role='tooltip'] {
+    display: block;
+  }
+}
 @media (forced-colors: active) {
   line,
   polyline,

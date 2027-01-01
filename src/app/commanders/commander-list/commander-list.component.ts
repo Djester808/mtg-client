@@ -1,3 +1,4 @@
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   ChangeDetectionStrategy,
@@ -71,7 +72,16 @@ export class CommanderListComponent implements OnInit, OnDestroy {
   constructor(
     private api: CommandersApiService,
     readonly cdr: ChangeDetectorRef,
-  ) {}
+    login?: SignInReturn,
+  ) {
+    const saved = login?.keep(this, () => ({
+      searchQuery: this.searchQuery,
+      selectedColors: this.selectedColors,
+      dateIndex: this.dateIndex,
+      filtersOpen: this.filtersOpen,
+    }));
+    if (saved) Object.assign(this, saved);
+  }
 
   ngOnInit(): void {
     this.loadCommanders();
@@ -102,7 +112,7 @@ export class CommanderListComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       },
       error: (err) => {
-        this.error = loadFailure(err).message;
+        this.error = loadFailure(err, q ? 'query' : false).message;
         this.loading = false;
         this.cdr.markForCheck();
       },

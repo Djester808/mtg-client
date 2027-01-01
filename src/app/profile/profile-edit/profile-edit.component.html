@@ -135,7 +135,9 @@
             [style.background-image]="c.imageUriArtCrop ? 'url(' + c.imageUriArtCrop + ')' : 'none'"
           ></span>
           <span class="pe-cmd-name">{{ c.name }}</span>
-          <span class="pe-cmd-count">{{ c.deckCount | number }} deck{{ c.deckCount === 1 ? '' : 's' }}</span>
+          <span class="pe-cmd-count"
+            >{{ c.deckCount | number }} deck{{ c.deckCount === 1 ? '' : 's' }}</span
+          >
         </button>
       </div>
     </section>
@@ -152,8 +154,8 @@
           }}</span>
           <span class="pe-private-label">Collection value</span>
           <span class="pe-private-note">
-            {{ loaded.privateStats.copiesValued | number }} of {{ loaded.profile.stats.cardsOwned | number }} copies
-            priced
+            {{ loaded.privateStats.copiesValued | number }} of
+            {{ loaded.profile.stats.cardsOwned | number }} copies priced
           </span>
         </div>
         <div class="pe-private-stat">

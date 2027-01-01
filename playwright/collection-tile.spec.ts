@@ -129,7 +129,7 @@ async function expectAllStates(page: Page, tile: Locator, min: number, at: strin
       ? BAR
       : ['Foil, 9,999 copies of Acorn Stash. Change copies, finish or printing'];
     expect(g.controls.map((c) => c.name)).toEqual(flipFits ? ['Flip card', ...names] : names);
-    expect(g.counts, `${at}, ${state}: the bar's count`).toEqual(['9,999']);
+    expect(g.counts, `${at}, ${state}: the bar's count`).toEqual(['9.9K']);
     expect(g.bar!.bottom - g.bar!.top, `${at}, ${state}: the bar's height`).toBeCloseTo(min, 0);
   }
   await tile.locator('.card-open').blur();

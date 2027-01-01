@@ -116,13 +116,12 @@ const STATES = [
   {
     id: 'deck-stats',
     label: 'Deck — Stats panel',
-    // Waits on the drawn charts and their chart-type switch by name: `app-stats-chart` and
-    // `app-chart-type-toggle` are what register these surfaces with tools/check-ui-states.js.
+    // Wait for the compact Insights grid.
     run: async (d) => {
       await openTool(d, 'stats');
       await d.wait(
         until.elementLocated(
-          By.css('.side-panel app-stats-chart, .side-panel app-chart-type-toggle'),
+          By.css('app-deck-insights app-stats-chart'),
         ),
         10000,
       );

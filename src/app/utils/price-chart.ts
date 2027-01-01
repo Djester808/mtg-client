@@ -112,9 +112,7 @@ export function formatEur(value: number): string {
 }
 
 function formatMoney(sign: string, value: number): string {
-  return value >= 100
-    ? `${sign}${formatCount(Math.round(value))}`
-    : `${sign}${value.toFixed(2)}`;
+  return value >= 100 ? `${sign}${formatCount(Math.round(value))}` : `${sign}${value.toFixed(2)}`;
 }
 
 /**

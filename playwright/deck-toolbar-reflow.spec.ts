@@ -536,7 +536,7 @@ test('deck page: Insights opens with one click at 200% text in DejaVu Sans', asy
   // A covering button would take this click; a short timeout turns that into a failure
   // here instead of a 60 s actionability wait.
   await page.locator('.deck-insights-btn').click({ timeout: 2_000 });
-  await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
+  await expect(page.locator('.side-panel app-deck-insights').first()).toBeVisible();
   await settle(page);
   await expect(page.locator('.deck-insights-btn')).toHaveAttribute('aria-expanded', 'true');
 });

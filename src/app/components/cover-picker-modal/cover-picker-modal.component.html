@@ -81,7 +81,7 @@
       <!-- One cover of the results, so a radio group (MtgEngine#648). A radio checks as focus
            moves, so a pick only checks; Set cover, or Enter on a card, writes it. -->
       <div
-        class="cp-grid grid gap-2.5"
+        class="cp-grid grid"
         role="radiogroup"
         aria-label="Cards found"
         appTabKeys
@@ -97,22 +97,24 @@
           [attr.tabindex]="i === tabStop ? 0 : -1"
           (click)="choose(i)"
           (keydown.enter)="commit(i, $event)"
-          [title]="card.name"
-          [attr.aria-label]="card.name"
         >
+          <!-- The art in its own shape, then the name as the button's words. The picture is
+               hidden from screen readers, so the name is read once. -->
           <app-tile-art
             framed
-            class="grows"
+            class="grows captioned"
             *ngIf="cardImageUri(card) as src"
             [name]="card.name"
             [src]="src"
           />
-          <div
-            class="w-full aspect-[5/7] flex items-center justify-center bg-raised rounded-[6px] text-[length:calc(28px*var(--text-scale,1))] text-parchment-faint opacity-30"
+          <span
+            class="cp-no-art w-full aspect-[626/457] flex items-center justify-center text-[length:calc(28px*var(--text-scale,1))] text-parchment-faint"
+            aria-hidden="true"
             *ngIf="!cardImageUri(card)"
           >
-            <i class="bi bi-image" aria-hidden="true"></i>
-          </div>
+            <i class="bi bi-image"></i>
+          </span>
+          <span class="cp-name">{{ card.name }}</span>
           <div
             class="cp-check absolute top-1 right-1 bg-[#a78bfa] text-white text-[length:calc(10px*var(--text-scale,1))] font-bold w-[18px] h-[18px] rounded-full flex items-center justify-center"
             *ngIf="checked === i"

@@ -24,10 +24,13 @@
       <span class="row-count"><app-count-tab [row]="card" [compact]="true" /></span>
 
       <span class="row-qty" *ngIf="!foilMode">{{ qty(card) | number }}x</span>
-      <span class="row-qty" *ngIf="foilMode && card.quantity > 0">{{ card.quantity | number }}x</span>
+      <span class="row-qty" *ngIf="foilMode && card.quantity > 0"
+        >{{ card.quantity | number }}x</span
+      >
       <span class="row-qty row-qty--foil" *ngIf="foilMode && card.quantityFoil > 0"
         ><span aria-hidden="true">{{ ('foil' | finish).glyph }}</span
-        >{{ card.quantityFoil | number }}<span class="sr-only"> {{ ('foil' | finish).short }}</span></span
+        >{{ card.quantityFoil | number
+        }}<span class="sr-only"> {{ ('foil' | finish).short }}</span></span
       >
 
       <span class="row-qty row-qty--foil" *ngIf="foilMode && (card.quantityEtched ?? 0) > 0"

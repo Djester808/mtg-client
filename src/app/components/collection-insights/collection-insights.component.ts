@@ -1,18 +1,21 @@
-import { motionReduced } from '../../shared/reorder-motion.directive';
-import { sectionKey, sections, Section, View } from '../../services/chart-views';
+import { sectionKey, sections, View } from '../../services/chart-views';
 import { PreferencesApiService } from '../../services/preferences-api.service';
-import { ViewMenuComponent } from './view-menu.component';
-import { InsightTableComponent } from './insight-table.component';
-import { InsightLineComponent } from './insight-line.component';
 import { RetryHoldDirective } from '../load-error/retry-hold';
 import {
-  ChartGroupDirective,
+  InsightCardsComponent,
+  InsightMark,
+  Lookup,
+  OpenCard,
+} from '../insight-cards/insight-cards.component';
+import { insightPosition } from '../insight-cards/insight-position';
+import {
   ChartActions,
   chartLabels,
   clearCharts,
   selectedColor,
+  markActions,
 } from './chart-actions';
-import { afterNextRender, Injector, DoCheck, viewChild, input, output } from '@angular/core';
+import { viewChild, input, output } from '@angular/core';
 import { CollectionSetMenuService } from '../../collection/collection-detail/collection-set-menu.service';
 import { CommonModule } from '@angular/common';
 import {
@@ -31,20 +34,11 @@ import {
 import {
   CollectionInsight,
   presentInsights,
-  insightRows,
-  setBreakdown,
-  splitSegments,
   InsightChart,
 } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { CollectionValueChartComponent } from '../collection-value-chart/collection-value-chart.component';
-import { StatsChartComponent } from '../stats-chart/stats-chart.component';
-import { PieChartComponent } from '../stats-chart/pie-chart.component';
-import { SetTilesComponent } from './set-tiles.component';
-import { SplitBarComponent } from './split-bar.component';
-import { TopCardsComponent } from './top-cards.component';
-import { MoversListComponent } from './movers-list.component';
 
 const showAllKey = 'collection.insights.showAll';
 const primary = new Set(['Colors', 'Mana curve', 'Most valuable']);
@@ -57,11 +51,7 @@ function remembered() {
   }
 }
 
-function tiles(
-  charts: InsightChart[],
-  copies: number | undefined,
-  setName: (code: string) => string,
-) {
+function tiles(charts: InsightChart[]) {
   const finish = charts.find((c) => c.title === 'Finish');
   const combine = finish && charts.some((c) => c.title === 'Rarity');
   return charts
@@ -74,15 +64,14 @@ function tiles(
           : ['Most valuable', 'Cards added'].includes(c.title)
             ? 'Highlights'
             : 'Breakdown';
+      const key = sectionKey(c.title);
+      const [, ...views] = sections[key];
       return {
-        key: sectionKey(c.title),
+        key,
+        views,
         heading,
         title: pair ? 'Rarity and finish' : c.title,
-        sections: (pair ? [c, finish] : [c]).map((section) => ({
-          ...section,
-          segments: computed(() => splitSegments(section, copies)),
-          rows: computed(() => insightRows(section, copies, setName)),
-        })),
+        sections: pair ? [c, finish] : [c],
       };
     });
 }
@@ -90,92 +79,32 @@ function tiles(
 @Component({
   selector: 'app-collection-insights',
   standalone: true,
-  imports: [
-    ChartGroupDirective,
-    CommonModule,
-    ViewMenuComponent,
-    InsightTableComponent,
-    InsightLineComponent,
-    CollectionValueChartComponent,
-    StatsChartComponent,
-    PieChartComponent,
-    SetTilesComponent,
-    SplitBarComponent,
-    TopCardsComponent,
-    MoversListComponent,
-    RetryHoldDirective,
-  ],
+  imports: [CommonModule, CollectionValueChartComponent, InsightCardsComponent, RetryHoldDirective],
   templateUrl: './collection-insights.component.html',
   styleUrls: ['./collection-insights.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestroy {
+export class CollectionInsightsComponent implements OnChanges, OnDestroy {
   private readonly prefs = inject(PreferencesApiService);
   readonly saved = computed(() => this.prefs.insightViews ?? {});
-  view(key: Section) {
-    return (this.saved()[key] as View | undefined) ?? sections[key][1];
-  }
-  private readonly setTiles = viewChild(SetTilesComponent);
-  readonly sets = computed(() => {
-    const card = this.cards().find((c) => c.key === 'sets');
-    return (
-      card &&
-      setBreakdown(card.sections[0], this.copies, (code) => this.catalog?.name(code) ?? code)
-    );
-  });
-  readonly tileReason = computed(() => {
-    if (this.sets()?.bars) return 'Too many sets';
-    const tiles = this.setTiles();
-    return tiles?.layouts().length && tiles.selected() < 0 ? 'Too little room' : '';
-  });
-  current(key: Section) {
-    const choice = this.view(key);
-    return choice === 'tiles' && this.tileReason() ? 'bars' : choice;
-  }
-  private previous?: Record<string, string>;
-  ngDoCheck() {
-    const before = this.previous;
-    const saved = this.saved();
-    this.previous = saved;
-    if (!before || before === saved) return;
-    const focus = document.activeElement;
-    const article = focus?.closest('article');
-    if (!article || !this.host.contains(article)) return;
-    const key = article.getAttribute('data-section') as Section;
-    if (!key || (before[key] ?? sections[key][1]) === this.view(key)) return;
-    const trigger = article.querySelector<HTMLElement>('app-view-menu button')!;
-    const label = focus!.getAttribute('aria-label');
-    this.holdPosition(trigger, trigger.getBoundingClientRect().top, focus!, () => {
-      const marks = article.querySelectorAll<HTMLElement>('[tabindex]:not([inert] *)');
-      return Array.from(marks).find((m) => label && m.ariaLabel === label) ?? trigger;
-    });
-  }
-  changeView(key: Section, view: View, article: HTMLElement) {
-    const changed = this.current(key) !== view;
+
+  private readonly grid = viewChild.required(InsightCardsComponent);
+  changeView(key: string, view: View, article: HTMLElement) {
+    this.grid().transition(key, view, article);
     this.prefs.save({ insightViews: { [key]: view } });
-    this.previous = this.saved();
-    if (!changed) return;
-    afterNextRender(
-      () => {
-        article.querySelectorAll(':scope > :not(header, .lookup)').forEach((content) => {
-          for (const a of content.getAnimations()) if (a.id === 'view-fade') a.cancel();
-          if (!motionReduced(document))
-            content.animate([{ opacity: 0 }, { opacity: 1 }], {
-              id: 'view-fade',
-              duration: 150,
-              easing: 'ease-out',
-            });
-        });
-      },
-      { injector: this.injector },
-    );
-    const button = document.activeElement;
-    if (button) this.holdPosition(button, button.getBoundingClientRect().top, button);
+  }
+  readonly setName = (code: string) => this.catalog?.name(code) ?? code;
+  readonly marks = computed(() => markActions(this.actions()));
+  pick({ section, point }: InsightMark) {
+    this.marks()!.choose(section, point);
+  }
+  open({ point, button, title }: OpenCard) {
+    this.actions()!.lookup(point, button, title);
   }
   readonly actions = input<ChartActions>();
   readonly count = input<number>();
   readonly rows = input<number>();
-  readonly lookup = input<{ title: string; message: string; retry?: () => void }>();
+  readonly lookup = input<Lookup>();
   /** True, or the reason: a server's wait holds Try again. */
   readonly failed = input<boolean | string>(false);
   readonly failureReason = computed(() => {
@@ -217,14 +146,18 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
   }
   focusChart(center = true) {
     const mark =
-      this.host.querySelector<HTMLElement>('.chart-selected[tabindex]:not([inert] *)') ??
-      this.host.querySelector<HTMLElement>('.chart-action[tabindex]:not([inert] *)');
+      this.host.querySelector<HTMLElement>(
+        '.chart-selected[tabindex]:not([inert] *):not(.pc-wrap *)',
+      ) ??
+      this.host.querySelector<HTMLElement>(
+        '.chart-action[tabindex]:not([inert] *):not(.pc-wrap *)',
+      );
     mark?.focus({ preventScroll: true });
     if (center) mark?.scrollIntoView({ block: 'center' });
   }
   readonly showCards = output<void>();
   private readonly catalog = inject(CollectionSetMenuService, { optional: true });
-  private readonly injector = inject(Injector);
+  private readonly holdPosition = insightPosition();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly color = computed(() => {
     const a = this.actions();
@@ -257,40 +190,13 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
     a.changed();
   }
 
-  // The strip and filter tokens can both change height. Correct only the movement
-  // left after native scroll anchoring, while focus still belongs to this view.
-  private holdPosition(
-    anchor: Element,
-    top: number,
-    focus: Element,
-    replacement?: () => HTMLElement,
-  ) {
-    afterNextRender(
-      () => {
-        if (!anchor.isConnected) return;
-        if (!focus.matches(':focus')) {
-          if (!replacement || document.activeElement !== document.body) return;
-          replacement().focus({ preventScroll: true });
-        }
-        // With the header in a side rail the shell grows and the app scrolls instead.
-        const scroller = this.shortLandscape() ? '.app-content' : '.detail-shell';
-        this.host.closest(scroller)?.scrollBy({
-          top: anchor.getBoundingClientRect().top - top,
-          behavior: 'instant',
-        });
-      },
-      { injector: this.injector },
-    );
-  }
   @Input() summary: CollectionInsight[] | null = null;
   @Input() copies?: number;
   @Input() collectionId: string | null = null;
-  @ViewChild('moneyHeading') private heading?: ElementRef<HTMLElement>;
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly preferences = inject(UiPreferencesService);
   readonly hidden = computed(() => this.preferences.state().hideCollectionValue);
   readonly phone = inject(BreakpointsService).isPhone;
-  private readonly shortLandscape = inject(BreakpointsService).isShortLandscape;
   readonly expanded = signal(remembered());
   private readonly charts = signal<InsightChart[]>([]);
   // Only the presence of a preference changes which charts are paired.
@@ -301,7 +207,7 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
     const charts = this.charts().filter(
       (c) => !c.answered || this.savedSections().includes(sectionKey(c.title)),
     );
-    return tiles(charts, this.copies, (code) => this.catalog?.name(code) ?? code);
+    return tiles(charts);
   });
   readonly hasMoney = computed(() => this.cards().some((c) => c.sections[0].money));
   private readonly all = computed(() =>
@@ -339,7 +245,7 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
     if (!this.collectionId && !this.visible().some((c) => c.sections[0].money))
       this.expanded.set(true);
     this.cdr.detectChanges();
-    this.heading?.nativeElement.focus();
+    this.host.querySelector<HTMLElement>('h3[tabindex="-1"]')?.focus();
   }
 
   toggle() {

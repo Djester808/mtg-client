@@ -14,10 +14,7 @@ import {
   test,
 } from './support/kit';
 
-// The deck Stats drawer's vertical bars read every label whole (MtgEngine#686). `.sc-vbar-label`
-// sat under a 28-33 px column and ended in an ellipsis, so at 100% text on desktop "Enchantments"
-// drew as "E…" and the `title` tooltip, which a finger cannot open, was the only way to read it.
-// A chart with word labels now draws them turned a quarter, reading up from under each bar.
+// Only the mana curve offers columns now. Types use icons and subtypes use bars.
 
 /** Real cards the 100-card deck lacks, so every Card Types bar draws, and two long creature types. */
 const EXTRA = [
@@ -27,25 +24,10 @@ const EXTRA = [
   { name: 'Mirror Entity', cardTypes: ['Creature'], subtypes: ['Shapeshifter'] },
 ];
 
-const CARD_TYPES = [
-  'Creatures',
-  'Lands',
-  'Instants',
-  'Sorceries',
-  'Enchantments',
-  'Artifacts',
-  'Planeswalkers',
-  'Other',
-];
-
-/** The chart drawn under a section's header, found by the header's chart-type switch. */
-const CHART = (section: string) =>
-  `.chart-section-header:has([aria-label="${section} chart type"]) + app-stats-chart`;
-const CARD_TYPES_CHART = CHART('Card types');
-const CREATURE_TYPES_CHART = CHART('Creature types');
-/** The Mana Curve has no chart-type switch: the chart under the one section title without one. */
-const MANA_CURVE = '.stats-section > .curve-header:not(.chart-section-header) + *';
-
+const CARD_TYPES_CHART = 'app-deck-insights [data-section=types] app-stats-chart';
+const CREATURE_TYPES_CHART =
+  'app-deck-insights [data-section=subtypes] app-stats-chart:first-of-type';
+const MANA_CURVE = 'app-deck-insights [data-section=manaCurve] app-stats-chart';
 async function openStats(page: Page, context: BrowserContext) {
   await routeFixtures(page);
   const deck = deck100();
@@ -77,13 +59,8 @@ async function openStats(page: Page, context: BrowserContext) {
     signedIn: true,
   });
   await openInsights(page);
-  for (const section of ['Card Types', 'Creature Types'])
-    await page
-      .getByRole('radiogroup', { name: `${section} chart type` })
-      .getByRole('radio', { name: 'Vertical bars' })
-      .click();
-  await expect(page.locator(`${CARD_TYPES_CHART} .sc-vbar-label`)).toHaveText(CARD_TYPES);
-  await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-vbar-label`)).toHaveCount(10);
+  await expect(page.locator(`${CARD_TYPES_CHART} .type-tile`)).toHaveCount(8);
+  await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-bar-row`)).toHaveCount(5);
 }
 
 test('deck stats: every vertical-bar label is read whole at 320, 375, 667 x 375 and 1280, text 100% and 200%', async ({
@@ -112,15 +89,11 @@ test('deck stats: every vertical-bar label is read whole at 320, 375, 667 x 375 
         await noCutText(page, chart, { where: `${where} ${chart}` });
         await noOverlappingText(page, chart, { where: `${where} ${chart}` });
       }
-      // Ten turned labels at 200% text are 316 px, wider than a 320 px phone's sheet (288 px):
-      // there, and only there, they are drawn as horizontal bars (MtgEngine#731). The desktop
-      // panel grows with the text (MtgEngine#1158), so at 1280 px they fit. Every other chart
-      // keeps the vertical bars the reader chose.
-      const rows = scale === 2 && width === 320;
-      await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-bar-row`)).toHaveCount(rows ? 10 : 0);
-      await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-vbar-col`)).toHaveCount(rows ? 0 : 10);
-      await expect(page.locator(`${CARD_TYPES_CHART} .sc-vbar-label`)).toHaveText(CARD_TYPES);
-      await expect(page.locator(`${MANA_CURVE} .sc-vbar-label`)).toHaveCount(8);
+      await expect(page.locator(CARD_TYPES_CHART + ' .type-tile')).toHaveCount(8);
+      await expect(page.locator(CREATURE_TYPES_CHART + ' .sc-bar-row')).toHaveCount(5);
+      await expect(
+        page.locator(MANA_CURVE + ' .sc-vbar-label, ' + MANA_CURVE + ' .sc-label'),
+      ).toHaveCount(8);
       await noHorizontalScroll(page, where);
     },
   });
@@ -132,12 +105,10 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
 }) => {
   await openStats(page, context);
   await sweep(page, {
-    // 375, not 320: at 200% text the ten creature types are horizontal bars there (above).
     widths: [375, 1280],
     scales: [1, 2],
-    each: async ({ width, scale, where }) => {
-      const charts = [CARD_TYPES_CHART, MANA_CURVE];
-      if (width === 375 || scale === 1) charts.push(CREATURE_TYPES_CHART);
+    each: async ({ where }) => {
+      const charts = [MANA_CURVE];
       for (const chart of charts) {
         const cols = await page.locator(`${chart} .sc-vbar-col`).evaluateAll((els) =>
           els.map((col) => {
@@ -145,7 +116,8 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
             const label = col.querySelector('.sc-vbar-label')!.getBoundingClientRect();
             return {
               base: Math.round(track.bottom),
-              track: Math.round(track.height),
+              track: track.height,
+              count: Number(col.querySelector('.sc-vbar-val')!.textContent),
               gap: Math.round(label.top - track.bottom),
               inside: label.left >= track.left - 0.5 && label.right <= track.right + 0.5,
               centred: Math.abs(label.left + label.right - track.left - track.right) <= 1,
@@ -153,11 +125,12 @@ test('deck stats: the vertical bars of one chart share one baseline and every la
           }),
         );
         expect(new Set(cols.map((c) => c.base)).size, `${where} ${chart} baselines`).toBe(1);
-        // A bar is never squeezed flat by its label: the track keeps the chart's height.
-        expect(Math.min(...cols.map((c) => c.track)), `${where} ${chart} track`).toBeGreaterThan(
-          40,
-        );
+        // Shared columns size the track itself in proportion to the count, including zero.
+        const tallest = Math.max(...cols.map((c) => c.track));
+        const peak = Math.max(...cols.map((c) => c.count));
+        expect(tallest).toBeGreaterThan(40);
         for (const c of cols) {
+          expect(Math.abs(c.track - (tallest * c.count) / peak)).toBeLessThan(0.1);
           expect(c.gap, `${where} ${chart} label under its bar`).toBeGreaterThanOrEqual(0);
           expect(c.gap, `${where} ${chart} label under its bar`).toBeLessThanOrEqual(4);
           expect(c.inside, `${where} ${chart} label within its column`).toBe(true);
@@ -175,19 +148,13 @@ test('deck stats: every chart title, label and count is at least 12 px times the
   context,
 }) => {
   await openStats(page, context);
-  // Card Types as a pie, so its legend is measured beside the two kinds of bar.
-  await page
-    .getByRole('radiogroup', { name: 'Card Types chart type' })
-    .getByRole('radio', { name: 'Pie chart' })
-    .click();
-  await expect(page.locator(`${CARD_TYPES_CHART} .pc-label`)).toHaveText(CARD_TYPES);
   await sweep(page, {
     widths: [375, 1280],
     scales: [1, 2],
     each: async ({ scale = 1, where }) => {
       await noCutText(page, CARD_TYPES_CHART, { where });
       const small = await page
-        .locator(`.stats-section .curve-header, .stats-section app-stats-chart, ${MANA_CURVE}`)
+        .locator(`app-deck-insights h3, app-deck-insights app-stats-chart, ${MANA_CURVE}`)
         .evaluateAll((roots, floor) => {
           const under: string[] = [];
           for (const root of roots)
@@ -241,20 +208,17 @@ test('deck stats: in forced colours every Mana Curve bar with a count is drawn i
   expect(bars).toEqual(counted.map(() => 'drawn'));
 });
 
-test('deck stats: in forced colours every bar is drawn in the text colour and every track has an edge', async ({
+test('deck stats: in forced colours every bar is drawn in the text colour and its count stays legible', async ({
   page,
   context,
 }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await openStats(page, context);
-  // Card Types back to horizontal bars, so both bar kinds are on screen.
-  await page
-    .getByRole('radiogroup', { name: 'Card Types chart type' })
-    .getByRole('radio', { name: 'Horizontal bars' })
-    .click();
-  await expect(page.locator(`${CARD_TYPES_CHART} .sc-fill`)).toHaveCount(CARD_TYPES.length);
+  await page.getByRole('button', { name: 'Types view, Icons' }).click();
+  await page.getByRole('menuitemradio', { name: 'Bars' }).click();
+  await expect(page.locator(CARD_TYPES_CHART + ' .sc-fill')).toHaveCount(8);
   const drawn = await page
-    .locator(`${CARD_TYPES_CHART} .sc-bar-row, ${CREATURE_TYPES_CHART} .sc-vbar-col`)
+    .locator(`${CARD_TYPES_CHART} .sc-bar-row, ${CREATURE_TYPES_CHART} .sc-bar-row`)
     .evaluateAll((els) => {
       // The system colours as this page resolves them.
       const probe = document.body.appendChild(document.createElement('span'));
@@ -263,13 +227,16 @@ test('deck stats: in forced colours every bar is drawn in the text colour and ev
       probe.remove();
       return els.map((el) => {
         const fill = getComputedStyle(el.querySelector('.sc-fill, .sc-vbar-fill')!);
-        const track = getComputedStyle(el.querySelector('.sc-track, .sc-vbar-track')!);
+        const count = el.querySelector('.sc-val')!;
+        const bar = el.querySelector('.sc-fill')!.getBoundingClientRect();
         return {
           fill: fill.backgroundColor === text && text !== canvas,
-          edge: track.outlineStyle === 'solid' && track.outlineWidth === '1px',
+          count:
+            getComputedStyle(count).color === text &&
+            count.getBoundingClientRect().left >= bar.right,
         };
       });
     });
-  expect(drawn).toHaveLength(CARD_TYPES.length + 10);
-  expect(drawn.filter((d) => !d.fill || !d.edge)).toEqual([]);
+  expect(drawn).toHaveLength(8 + 5);
+  expect(drawn.filter((d) => !d.fill || !d.count)).toEqual([]);
 });

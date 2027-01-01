@@ -101,7 +101,8 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
   const count = problems.length;
   const state =
     count > 0 || !verdict.isLegal ? 'fix' : verdict.isComplete === false ? 'unchecked' : 'legal';
-  const label = state === 'fix' ? `${formatCount(count)} to fix` : state === 'legal' ? 'Legal' : 'Not checked';
+  const label =
+    state === 'fix' ? `${formatCount(count)} to fix` : state === 'legal' ? 'Legal' : 'Not checked';
   return { state, count, label, problems, checks: checks(deck), uncheckedNote: note };
 }
 

@@ -68,6 +68,7 @@ import { CardFinish } from '../../models/collection.models';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
+import { isDefaultPrinting, shownPrintingId } from '../card-modal/card-modal-price.pipe';
 import { CardModalComponent } from '../card-modal/card-modal.component';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
@@ -121,7 +122,7 @@ export interface SearchFailure {
  */
 export function searchFailure(err: unknown): SearchFailure {
   const response = err instanceof HttpErrorResponse ? err : null;
-  const advice = loadFailure(err).message;
+  const advice = loadFailure(err, 'query').message;
   // A gateway's own 502 or 504 did reach a server, so it keeps the search heading.
   return response && neverReachedApi(response) && ![502, 504].includes(response.status)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
@@ -627,6 +628,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   previewPrintings: PrintingDto[] = [];
   previewScryfallId: string | null = null;
   previewFlipped = false;
+  /** The window was opened on a named printing, which the list may leave out. */
+  private previewPinned = false;
 
   // ---- Internal -----------------------------------------------------
 
@@ -678,10 +681,16 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         this.retryingPrintings.delete(oracleId);
         if (this.previewCard?.oracleId === oracleId) {
           this.previewPrintings = printings;
-          if (!this.previewScryfallId && printings.length)
-            this.previewScryfallId = printings[0].scryfallId;
+          // Build may have opened a saved deck copy outside the returned list.
+          if (!this.previewPinned)
+            this.previewScryfallId = shownPrintingId(
+              printings,
+              this.previewCard,
+              this.previewScryfallId,
+            );
         }
-        this.applyDefaultPrinting(oracleId);
+        const row = this.results.find((c) => c.oracleId === oracleId);
+        if (row) this.applyDefaultPrinting(row, printings);
         this.cdr.markForCheck();
       });
   }
@@ -857,8 +866,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.loading = false;
           this.flippedIds.clear();
           this.searchSelectedScryfallId.clear();
+          this.rowPrintings.clear();
           this.addErrors.clear();
-          res.forEach((c) => this.loadPrintings(c.oracleId));
+          res.forEach((c) => this.loadResult(c));
           this.showAnswer();
         }
         this.cdr.markForCheck();
@@ -869,7 +879,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       .pipe(takeUntil(this.destroy$))
       .subscribe((res) => {
         this.loadResultOwnership(this.results.map((c) => c.oracleId));
-        res.forEach((c) => this.loadPrintings(c.oracleId));
+        res.forEach((c) => this.loadResult(c));
         this.cdr.markForCheck();
       });
   }
@@ -897,7 +907,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   selectedPrinting(oracleId: string, pinned?: string | null): PrintingDto | null {
     const id = pinned ?? this.searchSelectedScryfallId.get(oracleId);
     if (!id) return null;
-    return this.printings.cached(oracleId)?.find((p) => p.scryfallId === id) ?? null;
+    return this.availablePrintings(oracleId).find((p) => p.scryfallId === id) ?? null;
   }
 
   cardImage(card: CardDto): string | null {
@@ -972,14 +982,35 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return buildTypeLine(card);
   }
 
-  /**
-   * Default a row to its first cached printing — the server orders them newest set first —
-   * so Add works immediately; the dropdown stays there to change it.
-   */
-  private applyDefaultPrinting(oracleId: string): void {
-    const printings = this.printings.cached(oracleId);
-    if (printings?.length && !this.searchSelectedScryfallId.has(oracleId))
-      this.searchSelectedScryfallId.set(oracleId, printings[0].scryfallId);
+  /** Until the list arrives the result itself supplies the option, picture and finishes. */
+  private readonly rowPrintings = new Map<string, PrintingDto[]>();
+
+  private loadResult(card: CardDto): void {
+    const { oracleId, scryfallId, setCode } = card;
+    if (scryfallId && setCode && !this.printings.has(oracleId)) {
+      this.rowPrintings.set(oracleId, [
+        {
+          ...card,
+          scryfallId,
+          setCode,
+          setName: setCode.toUpperCase(),
+          collectorNumber: card.collectorNumber ?? null,
+        },
+      ]);
+    }
+    this.applyDefaultPrinting(card, []);
+    this.loadPrintings(oracleId);
+  }
+
+  private availablePrintings(oracleId: string): PrintingDto[] {
+    const list = this.printings.cached(oracleId);
+    return list?.length ? list : (this.rowPrintings.get(oracleId) ?? []);
+  }
+
+  /** Keep the reader's pick or the row's printing. Only a list missing it needs a stand-in. */
+  private applyDefaultPrinting(card: CardDto, printings: PrintingDto[]): void {
+    const id = shownPrintingId(printings, card, this.searchSelectedScryfallId.get(card.oracleId));
+    if (id) this.searchSelectedScryfallId.set(card.oracleId, id);
   }
 
   onSelectFocus(oracleId: string): void {
@@ -996,7 +1027,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   >();
 
   printingOptions(oracleId: string): SelectMenuOption[] {
-    const printings = this.printings.cached(oracleId) ?? [];
+    const printings = this.availablePrintings(oracleId);
     const hit = this.printingOptionsCache.get(oracleId);
     if (hit && hit.src === printings) return hit.opts;
     const opts = buildPrintingOptions(printings);
@@ -1077,10 +1108,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     );
   }
 
-  /** The finishes the printing on view comes in; null (all three) until its printings load. */
+  /** The finishes the printing on view comes in; null offers all three when unknown. */
   counterFinishes(oracleId: string, printing?: string | null): readonly CardFinish[] | null {
     const id = printing ?? this.addPrintingId(oracleId);
-    return this.printings.cached(oracleId)?.find((p) => p.scryfallId === id)?.finishes ?? null;
+    return this.selectedPrinting(oracleId, id)?.finishes ?? null;
   }
 
   changeFinish(card: CardDto, change: FinishChange): void {
@@ -1239,7 +1270,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this.prediction.warnings(card);
   }
 
-  /** The id of the printing an add takes: the result's picked printing, or its only one. */
+  /** The row default or reader's choice, with the single known printing for an unselected card. */
   private addPrintingId(oracleId: string): string | undefined {
     const picked = this.searchSelectedScryfallId.get(oracleId);
     if (picked) return picked;
@@ -1247,8 +1278,19 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return printings?.length === 1 ? printings[0].scryfallId : undefined;
   }
 
-  addCard(card: CardDto, e?: Event, finish: CardFinish = 'nonfoil'): void {
-    const scryfallId = this.addPrintingId(card.oracleId);
+  /**
+   * The API lists available finishes in regular, foil, etched order. The card's own finishes
+   * speak for its own printing only; another one gets a regular copy until its list tells.
+   */
+  defaultFinish(card: CardDto, id?: string | null): CardFinish {
+    const listed = this.counterFinishes(card.oracleId, id)?.[0];
+    if (listed) return listed;
+    const used = id === undefined ? (this.addPrintingId(card.oracleId) ?? card.scryfallId) : id;
+    return (used && used === card.scryfallId ? card.finishes?.[0] : undefined) ?? 'nonfoil';
+  }
+
+  addCard(card: CardDto, e?: Event, finish: CardFinish = this.defaultFinish(card)): void {
+    const scryfallId = this.addPrintingId(card.oracleId) ?? card.scryfallId;
     if (!scryfallId) {
       this.addErrors.add(card.oracleId);
       this.cdr.markForCheck();
@@ -1277,7 +1319,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       ?.querySelector('.result-art, .tile-art, app-tile-art')
       ?.getBoundingClientRect();
     if (!from) return undefined;
-    const imageUrl = card.imageUriArtCrop || card.imageUriSmall || card.imageUriNormal || null;
+    const chosen = this.selectedPrinting(card.oracleId);
+    const imageUrl =
+      chosen && chosen.scryfallId !== card.scryfallId && !isDefaultPrinting(chosen, card)
+        ? (chosen.imageUriSmall ?? chosen.imageUriNormal)
+        : card.imageUriArtCrop || card.imageUriSmall || card.imageUriNormal || null;
     return { from, imageUrl };
   }
 
@@ -1288,26 +1334,30 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** The same lone printing, as the option, so the text can carry its set symbol too. */
   singlePrintingOption(oracleId: string): SelectMenuOption | null {
+    if (!this.printings.has(oracleId)) return null;
     const opts = this.printingOptions(oracleId);
     return opts.length === 1 ? opts[0] : null;
   }
 
   onDragStart(card: CardDto, event: DragEvent): void {
-    let scryfallId = this.searchSelectedScryfallId.get(card.oracleId);
-    if (!scryfallId) {
-      const printings = this.printings.cached(card.oracleId);
-      if (printings && printings.length > 0) scryfallId = printings[0].scryfallId;
-    }
+    const scryfallId = this.addPrintingId(card.oracleId) ?? card.scryfallId;
     if (!scryfallId) {
       event.preventDefault();
       return;
     }
     this.addErrors.delete(card.oracleId);
     if (event.dataTransfer) {
+      const finish = this.defaultFinish(card);
       event.dataTransfer.effectAllowed = 'copy';
       event.dataTransfer.setData(
         'application/x-search-card',
-        JSON.stringify({ oracleId: card.oracleId, scryfallId, language: this.addLanguage }),
+        JSON.stringify({
+          oracleId: card.oracleId,
+          scryfallId,
+          language: this.addLanguage,
+          foil: finish === 'foil',
+          etched: finish === 'etched',
+        }),
       );
       if (DeckCommanders.eligible(card, this.deckFormat)) {
         event.dataTransfer.setData('application/x-commander-card', '1');
@@ -1333,12 +1383,21 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @ViewChild(CardModalComponent) private previewModal?: CardModalComponent;
 
+  /** `printing` is null for a deck row that saved none: its own card's picture is on the row. */
   openPreview(card: CardDto, printing?: string | null): void {
     this.previewCard = card;
     this.previewFlipped = false;
     const cached = this.printings.cached(card.oracleId);
     this.previewPrintings = cached ?? [];
-    this.previewScryfallId = printing ?? cached?.[0]?.scryfallId ?? null;
+    const named = printing === null ? card.scryfallId : printing;
+    this.previewPinned = !!named;
+    this.previewScryfallId =
+      named ||
+      shownPrintingId(
+        this.previewPrintings,
+        card,
+        printing === null ? undefined : this.searchSelectedScryfallId.get(card.oracleId),
+      );
     if (!cached) this.loadPrintings(card.oracleId);
     this.cdr.markForCheck();
   }
@@ -1348,14 +1407,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.cdr.markForCheck();
   }
 
-  addPreviewCard(finish: CardFinish = 'nonfoil'): void {
+  addPreviewCard(finish?: CardFinish): void {
     if (!this.previewCard) return;
     const scryfallId =
       this.previewScryfallId ??
-      this.searchSelectedScryfallId.get(this.previewCard.oracleId) ??
-      this.printings.cached(this.previewCard.oracleId)?.[0]?.scryfallId ??
-      null;
+      this.addPrintingId(this.previewCard.oracleId) ??
+      this.previewCard.scryfallId;
     if (!scryfallId) return;
+    finish ??= this.defaultFinish(this.previewCard, scryfallId);
     const from = this.previewModal?.artRect();
     this.cardAdd.emit({
       oracleId: this.previewCard.oracleId,
@@ -1399,6 +1458,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.loading = false;
     this.flippedIds.clear();
     this.searchSelectedScryfallId.clear();
+    this.rowPrintings.clear();
     this.addErrors.clear();
     this.previewCard = null;
     this.tileInfoId = null;

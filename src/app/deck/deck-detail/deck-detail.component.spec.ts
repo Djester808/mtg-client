@@ -1,3 +1,4 @@
+import { DeckStatsService } from '../deck-stats.service';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import {
@@ -42,7 +43,6 @@ import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
 import { signedInAs } from '../../services/kept-filters.spec';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
-import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
@@ -138,7 +138,9 @@ async function configure(providers: (Provider | EnvironmentProviders)[]) {
     'removeCard',
     'importDeck',
     'analyzeSynergy',
+    'getCardByName',
   ]);
+  deckApi.getCardByName.and.returnValue(of(null));
 
   const preferencesApi = jasmine.createSpyObj<PreferencesApiService>('PreferencesApiService', [
     'load',
@@ -446,7 +448,7 @@ describe('DeckDetailComponent — getDeckStats', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('total counts quantity + quantityFoil across all cards', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({
         quantity: 2,
@@ -460,12 +462,12 @@ describe('DeckDetailComponent — getDeckStats', () => {
         cardDetails: makeCard({ cardTypes: [CardType.Instant] }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.total).toBe(6);
   });
 
   it('counts creatures correctly', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({ quantity: 4, cardDetails: makeCard({ cardTypes: [CardType.Creature] }) }),
       makeDeckCard({
@@ -474,13 +476,13 @@ describe('DeckDetailComponent — getDeckStats', () => {
         cardDetails: makeCard({ cardTypes: [CardType.Land] }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.creatures).toBe(4);
     expect(stats.lands).toBe(2);
   });
 
   it('avgCmc excludes lands', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({
         quantity: 4,
@@ -492,19 +494,19 @@ describe('DeckDetailComponent — getDeckStats', () => {
         cardDetails: makeCard({ cardTypes: [CardType.Land], manaValue: 0 }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.avgCmc).toBe(2);
   });
 
   it('avgCmc is 0 for a deck with only lands', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({
         quantity: 20,
         cardDetails: makeCard({ cardTypes: [CardType.Land], manaValue: 0 }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.avgCmc).toBe(0);
   });
 });
@@ -1529,10 +1531,14 @@ describe('DeckDetailComponent — offline', () => {
   });
 
   it('keeps the views that need no server: the board tabs and Insights', async () => {
-    const { el } = await offline();
+    const { el, fixture } = await offline();
 
     expect((control(el, '.board-tab') as HTMLButtonElement).disabled).toBeFalse();
-    expect((control(el, '.deck-insights-btn') as HTMLButtonElement).disabled).toBeFalse();
+    const insights = control(el, '.deck-insights-btn') as HTMLButtonElement;
+    expect(insights.disabled).toBeFalse();
+    insights.click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-deck-insights [data-section=types]')).not.toBeNull();
   });
 
   it('does not start a rename from a double-click on the name', async () => {
@@ -1968,47 +1974,375 @@ describe('DeckDetailComponent — side panel', () => {
     expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 
-  // MtgEngine#494: the chart-type toggles were 22 px, named by a title alone, with no state.
-  it('Stats chart-type toggles are named radios in groups, with the chart drawn checked', async () => {
+  it('distinguishes a pending deck from an empty one and keeps the charts on a failed reread', async () => {
     const { component, fixture, store } = await setup();
-    const cards = [makeDeckCard({ cardDetails: makeCard({ cardTypes: [CardType.Creature] }) })];
-    store.setState({
-      deck: { decks: [], activeDeck: makeDeck(cards, 'commander'), loading: false, error: null },
-      forum: {
-        posts: [],
-        activePost: null,
-        loading: false,
-        postLoading: false,
-        publishing: [],
-        error: null,
-      },
-    });
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
     component.showSidePanel = true;
     component.sideTab = 'stats';
-    fixture.detectChanges();
-
-    // One chart of three, so a radio group (MtgEngine#588).
-    const card = radioGroup(
-      fixture.nativeElement.querySelector('.side-panel'),
-      'Card types chart type',
-    );
-    const buttons = radios(card);
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Horizontal bars',
-      'Vertical bars',
-      'Pie chart',
+    const read = (activeDeck: DeckDetailDto | null, failed = false) => {
+      store.setState({
+        ...INITIAL_STATE,
+        deck: {
+          ...INITIAL_STATE.deck,
+          activeDeck,
+          loading: !activeDeck,
+          failedDeck: failed ? { id: 'deck-1', status: 503 } : null,
+        },
+      });
+      fixture.detectChanges();
+    };
+    read(null);
+    expect(panel.textContent).toContain('Loading insights\u2026');
+    read(makeDeck());
+    expect(panel.textContent).toContain('Insights appear once cards are added.');
+    expect(panel.querySelector('article')).toBeNull();
+    const held = makeDeck([
+      makeDeckCard({
+        cardDetails: makeCard({ cardTypes: [CardType.Artifact], manaCost: '{3}', manaValue: 3 }),
+      }),
     ]);
-    expect(radioStates(card)).toEqual(checkedAt(0, 3));
-
-    buttons[2].click();
-    fixture.detectChanges();
-    expect(component.getChartType('cardTypes')).toBe('pie');
-    expect(radioStates(card)).toEqual(checkedAt(2, 3));
-
-    const option = getComputedStyle(buttons[0]);
-    expect(parseFloat(option.height)).toBeGreaterThanOrEqual(36);
-    expect(parseFloat(option.width)).toBeGreaterThanOrEqual(36);
+    read(held);
+    const curve = panel.querySelector('[data-section=manaCurve]');
+    expect(curve).not.toBeNull();
+    expect(panel.querySelector('[data-section=colorBalance]')).toBeNull();
+    read(held, true);
+    expect(panel.querySelector('[data-section=manaCurve]')).toBe(curve);
   });
+  async function insights(providers: Provider[] = []) {
+    const { component, fixture, store } = await setup(providers);
+    const card = makeDeckCard({
+      cardDetails: makeCard({
+        cardTypes: [CardType.Creature],
+        manaValue: 3,
+        manaCost: '{R}',
+        subtypes: ['Wolf'],
+        rarity: 'rare',
+        oracleText: 'Create a Wolf token.',
+      }),
+    });
+    Object.assign(card.cardDetails!, { prices: { usd: 2 }, producedMana: ['G'] });
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([card]) },
+    });
+    component.showSidePanel = true;
+    component.showPrices = true;
+    component.sideTab = 'stats';
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
+    return { component, fixture, store, panel, card };
+  }
+  it('opens the chosen printing and the token creator, leaving made-only mana passive', async () => {
+    const { component, fixture, panel, card } = await insights();
+    const open = spyOn(component, 'openCard');
+    panel.querySelector<HTMLElement>('app-top-cards [role=button]')!.click();
+    expect(open).toHaveBeenCalledOnceWith(card);
+    panel.querySelector<HTMLButtonElement>('.stats-extra-row')!.click();
+    expect(open.calls.allArgs()).toEqual([[card], [card]]);
+    // All cards match, so the count alone cannot tell the filter bar to refresh.
+    panel.querySelector<HTMLElement>('[data-section=types] [aria-pressed]')!.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.filter-token')?.textContent).toContain('Creature');
+    const rows = panel.querySelectorAll('[data-section=colorBalance] tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('[role=button]')?.textContent).toContain('Red');
+    expect(rows[1].querySelector('[role=button]')).toBeNull();
+    expect(Array.from(rows[1].querySelectorAll('td b')).map((e) => e.textContent)).toEqual([
+      '0',
+      '1',
+    ]);
+  });
+  it('orders the compact cards, starts Types on Icons and omits prices when switched off', async () => {
+    const { component, fixture, panel } = await insights();
+    expect(Array.from(panel.querySelectorAll('article')).map((e) => e.dataset['section'])).toEqual([
+      'manaCurve',
+      'colorBalance',
+      'types',
+      'mostValuable',
+      'subtypes',
+      'deckRarity',
+      'tokens',
+    ]);
+    expect(panel.querySelector('[data-section=types] app-view-menu')?.textContent).toContain(
+      'Icons',
+    );
+    expect(panel.querySelector('[data-section=subtypes] [role=button]')).toBeNull();
+    expect(panel.querySelector('[data-section=colorBalance] app-view-menu')?.textContent).toContain(
+      'Donut',
+    );
+    component.setShowPrices(false);
+    fixture.detectChanges();
+    expect(panel.querySelector('[data-section=mostValuable]')).toBeNull();
+  });
+  for (const [copies, note] of [
+    [1, '1 card has no price.'],
+    [30, '30 cards have no price.'],
+  ] as const) {
+    it('says in Most valuable that ' + note, async () => {
+      const { component, fixture, store, panel, card } = await insights();
+      const none = makeDeckCard({
+        id: 'unpriced',
+        oracleId: 'unpriced',
+        quantity: copies,
+        cardDetails: makeCard({ cardTypes: [CardType.Instant] }),
+      });
+      store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([card, none]) },
+      });
+      component.onFiltersChanged();
+      fixture.detectChanges();
+      const value = panel.querySelector('[data-section=mostValuable]')!;
+      expect(value.querySelector('.note')?.textContent?.trim()).toBe(note);
+      const whole = panel.querySelector('app-deck-insights')!.textContent!;
+      expect(whole.split(/without a price|no price/).length).toBe(2);
+      expect(panel.querySelector('.summary')!.textContent).not.toContain('$');
+    });
+  }
+  const zero = (id: string, cardTypes: CardType[], quantity: number) =>
+    makeDeckCard({
+      id,
+      oracleId: id,
+      quantity,
+      cardDetails: makeCard({ cardTypes, manaValue: 0, manaCost: '{0}' }),
+    });
+  it('leaves lands out of mana value 0, as the curve and the Lands group do', async () => {
+    const { component, fixture, store, panel, card } = await insights();
+    const deck = makeDeck([
+      card,
+      zero('rock', [CardType.Artifact], 2),
+      zero('forest', [CardType.Land], 10),
+      zero('arbor', [CardType.Land, CardType.Creature], 1),
+    ]);
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    panel.querySelector<HTMLElement>('[data-section=manaCurve] [aria-pressed]')!.click();
+    fixture.detectChanges();
+    expect(component.filters.cmc).toBe('0');
+    expect(component.filteredCards(deck).map((c) => c.id)).toEqual(['rock']);
+    expect(panel.querySelector('.selection [role=status]')!.textContent).toContain('2 cards');
+  });
+  it('offers no mana value 0 where only lands have it, and keeps the choice that drops them', async () => {
+    const { component, card } = await insights();
+    const forest = zero('forest', [CardType.Land], 10);
+    expect(component.view.choices(makeDeck([card, forest])).choices.cmc).toEqual(['3']);
+    expect(component.view.choices(makeDeck([card, forest])).choices.uniform).not.toContain('cmc');
+    expect(component.view.choices(makeDeck([card])).choices.uniform).toContain('cmc');
+    const rock = zero('rock', [CardType.Artifact], 1);
+    expect(component.view.choices(makeDeck([rock, forest])).choices.cmc).toEqual(['0']);
+  });
+  it('makes a column or color with nothing in it no button, unless it is chosen', async () => {
+    const { component, fixture, panel } = await insights();
+    const column = (i: number) =>
+      panel.querySelectorAll<HTMLElement>('[data-section=manaCurve] .sc-vbar-col')[i];
+    const green = () =>
+      panel.querySelectorAll<HTMLElement>('[data-section=colorBalance] tbody th span')[1];
+    expect(column(3).getAttribute('role')).toBe('button');
+    expect(column(1).getAttribute('role')).toBe('img');
+    column(1).click();
+    expect(component.filters.cmc).toBeNull();
+    // Green is only made by this card, never needed.
+    expect(green().getAttribute('role')).toBe('img');
+    expect(green().getAttribute('tabindex')).toBeNull();
+    component.filters.toggleCmc('1');
+    component.filters.toggleColor('G');
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    expect(column(1).getAttribute('aria-pressed')).toBe('true');
+    expect(green().getAttribute('aria-pressed')).toBe('true');
+    column(1).click();
+    green().click();
+    expect(component.filters.cmc).toBeNull();
+    expect(component.filters.colors.size).toBe(0);
+  });
+  // Chromium drops focus from a box that stopped being focusable at the next frame.
+  const nextFrame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  // The curve as a table: columns redraw as bars when a narrow test window squeezes them.
+  async function curveTable() {
+    const prefs = jasmine.createSpyObj<PreferencesApiService>('prefs', ['load', 'save'], {
+      insightViews: { manaCurve: 'table' },
+    });
+    prefs.load.and.returnValue(of({ deckLayout: 'visual' }));
+    const made = await insights([{ provide: PreferencesApiService, useValue: prefs }]);
+    const mark = (value: number) =>
+      made.panel.querySelectorAll<HTMLElement>(
+        '[data-section=manaCurve] tbody [tabindex], [data-section=manaCurve] tbody .chart-empty',
+      )[value];
+    return { ...made, mark };
+  }
+
+  it('keeps focus on a chosen empty mark undone by the Enter key', async () => {
+    const { component, fixture, mark } = await curveTable();
+    component.filters.toggleCmc('1');
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    const row = mark(1);
+    row.focus();
+    expect(document.activeElement).toBe(row);
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    await nextFrame();
+    expect(component.filters.cmc).toBeNull();
+    expect(document.activeElement).toBe(row);
+    expect(row.getAttribute('tabindex')).toBe('-1');
+  });
+  it('keeps focus on a mark that emptied while chosen when Clear undoes it', async () => {
+    const { component, fixture, store, panel, card, mark } = await curveTable();
+    const row = mark(3);
+    row.click();
+    fixture.detectChanges();
+    const moved = { ...card, cardDetails: { ...card.cardDetails!, manaValue: 2 } };
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([moved]) },
+    });
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    panel.querySelector<HTMLElement>('.selection .clear')!.click();
+    fixture.detectChanges();
+    await nextFrame();
+    expect(component.filters.cmc).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+  /** One Color balance card over the given deck cards, in a saved view or the first one. */
+  async function balance(cards: CollectionCardDto[], view?: string) {
+    localStorage.clear();
+    const prefs = jasmine.createSpyObj<PreferencesApiService>('prefs', ['load', 'save'], {
+      insightViews: view ? { colorBalance: view } : {},
+    });
+    prefs.load.and.returnValue(of({ deckLayout: 'visual' }));
+    const made = await insights([{ provide: PreferencesApiService, useValue: prefs }]);
+    made.store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck(cards) },
+    });
+    made.component.onFiltersChanged();
+    made.fixture.detectChanges();
+    const card = made.panel.querySelector<HTMLElement>('[data-section=colorBalance]')!;
+    const all = (selector: string) => Array.from(card.querySelectorAll<HTMLElement>(selector));
+    const text = (selector: string) =>
+      all(selector).map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+    return { ...made, card, all, text };
+  }
+  const mana = (id: string, manaCost: string, producedMana: string[], quantity = 1) => {
+    const details = makeCard({ cardTypes: [CardType.Creature], manaValue: 1, manaCost });
+    Object.assign(details, { producedMana });
+    return makeDeckCard({ id, oracleId: id, quantity, cardDetails: details });
+  };
+  const strokes = (marks: HTMLElement[]) => marks.map((m) => m.getAttribute('stroke'));
+
+  it('draws what is needed as a ring around what is made, and names both', async () => {
+    const { card, all, text } = await balance([mana('a', '{R}', ['G'])]);
+    expect(card.querySelector('app-view-menu')!.textContent).toContain('Donut');
+    expect(strokes(all('circle.outer'))).toEqual(['var(--chart-r)']);
+    expect(strokes(all('circle.inner'))).toEqual(['var(--chart-g)']);
+    expect(+all('circle.outer')[0].getAttribute('r')!).toBeGreaterThan(
+      +all('circle.inner')[0].getAttribute('r')!,
+    );
+    expect(text('.rings-note')).toEqual(['Outer ring needed, inner ring made.']);
+    expect(all('.pc-legend-row').length).toBe(0);
+    expect(text('tbody th')).toEqual(['Red', 'Green']);
+  });
+  it('folds made-only colors with one count into one row that still names each', async () => {
+    const { all, text } = await balance([mana('a', '{R}', ['W', 'U', 'B'])]);
+    expect(text('tbody th')).toEqual(['Red']);
+    expect(text('tbody tr.rest')).toEqual(['White, Blue, Black: none needed, 1 each made']);
+    expect(all('tbody tr.rest .ms').length).toBe(3);
+    expect(all('tbody tr.rest [role=button]').length).toBe(0);
+  });
+  it('gives made-only colors their own rows when their counts differ', async () => {
+    const { all, text } = await balance([mana('a', '{R}', ['W']), mana('b', '{R}', ['U'], 2)]);
+    expect(text('tbody th')).toEqual(['White', 'Blue', 'Red']);
+    expect(all('tbody tr.rest').length).toBe(0);
+  });
+  it('keeps the row and the focus of a once-chosen color that only the deck makes', async () => {
+    const { component, fixture, all, text } = await balance([mana('a', '{R}', ['W', 'U', 'B'])]);
+    component.filters.toggleColor('W');
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    const white = all('tbody th [role=button]')[0];
+    expect(white.textContent).toContain('White');
+    white.focus();
+    white.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    await nextFrame();
+    expect(component.filters.colors.size).toBe(0);
+    expect(text('tbody th')).toEqual(['White', 'Red']);
+    expect(document.activeElement).toBe(white);
+  });
+  it('filters from a needed slice and offers nothing on a made one', async () => {
+    const { component, fixture, all } = await balance([mana('a', '{R}', ['G'])]);
+    const inner = all('circle.inner')[0];
+    expect(inner.classList).not.toContain('chart-action');
+    inner.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(component.filters.colors.size).toBe(0);
+    const outer = all('circle.outer')[0];
+    expect(outer.classList).toContain('chart-action');
+    outer.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(Array.from(component.filters.colors)).toEqual(['R']);
+    expect(all('circle.outer')[0].classList).toContain('chart-selected');
+    expect(all('tbody th [role=button]')[0].getAttribute('aria-pressed')).toBe('true');
+  });
+  it('draws the saved split bar as two named bars, only the needed one pressable', async () => {
+    const { component, fixture, all, text } = await balance([mana('a', '{R}', ['G'])], 'splitBar');
+    expect(text('.bar h4')).toEqual(['Needed', 'Made']);
+    expect(all('circle').length).toBe(0);
+    const [needed, made] = all('app-split-bar');
+    expect(needed.querySelector('.key')).toBeNull();
+    const segment = (bar: HTMLElement) => bar.querySelector<HTMLElement>('.stack > div')!;
+    expect(segment(needed).style.background).toBe('var(--chart-r)');
+    expect(segment(made).style.background).toBe('var(--chart-g)');
+    segment(made).click();
+    expect(component.filters.colors.size).toBe(0);
+    expect(segment(made).classList).not.toContain('chart-action');
+    segment(needed).click();
+    fixture.detectChanges();
+    expect(Array.from(component.filters.colors)).toEqual(['R']);
+    expect(text('tbody th')).toEqual(['Red', 'Green']);
+  });
+  it('keeps the table view whole: every color a row, and no drawing', async () => {
+    const { all, text } = await balance([mana('a', '{R}', ['W', 'U', 'B'])], 'table');
+    expect(text('tbody th')).toEqual(['White', 'Blue', 'Black', 'Red']);
+    expect(all('circle, app-split-bar, tr.rest').length).toBe(0);
+  });
+  it('draws one ring and says why when nothing is made', async () => {
+    const { all, text } = await balance([mana('a', '{R}', [])]);
+    expect(all('circle.outer, circle.inner').length).toBe(1);
+    expect(text('.rings-note')).toEqual(['The ring shows mana needed. No card here makes mana.']);
+  });
+  it('draws one ring and says why when no cost has a color', async () => {
+    const { all, text } = await balance([mana('a', '{3}', ['G'])]);
+    expect(all('circle.outer, circle.inner').length).toBe(1);
+    expect(text('.rings-note')).toEqual([
+      'The ring shows mana made. No cost here has a mana symbol.',
+    ]);
+  });
+  it('writes a share under one percent as <1%', async () => {
+    const { all } = await balance([mana('a', '{R}', []), mana('b', '{G}', [], 200)]);
+    expect(all('tbody tr:first-child td span')[0].textContent).toBe('<1%');
+  });
+  for (const [section, facet, value] of [
+    ['types', 'types', 'Creature'],
+    ['deckRarity', 'rarities', 'rare'],
+    ['colorBalance', 'colors', 'R'],
+  ] as const) {
+    it('reflects and removes the board selection for ' + section, async () => {
+      const { component, fixture, panel } = await insights();
+      const mark = () =>
+        panel.querySelector<HTMLElement>('[data-section=' + section + '] [aria-pressed]');
+      expect(mark()?.getAttribute('aria-pressed')).toBe('false');
+      component.filters[facet].add(value);
+      component.onFiltersChanged();
+      fixture.detectChanges();
+      expect(mark()?.getAttribute('aria-pressed')).toBe('true');
+      mark()!.click();
+      fixture.detectChanges();
+      expect(component.filters[facet].size).toBe(0);
+      expect(mark()?.getAttribute('aria-pressed')).toBe('false');
+    });
+  }
 });
 
 // ── Free mode columns ─────────────────────────────────────────────────────────
@@ -2392,8 +2726,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
     ];
     component.dragColId = 'col-1';
     component.dragOverColInsertIdx = 3; // insert at end
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-2', 'col-3', 'col-1']);
   });
 
@@ -2406,8 +2739,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
     ];
     component.dragColId = 'col-3';
     component.dragOverColInsertIdx = 0; // insert at start
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-3', 'col-1', 'col-2']);
   });
 
@@ -2419,8 +2751,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
     ];
     component.dragColId = 'col-1';
     component.dragOverColInsertIdx = 2;
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.dragColId).toBeNull();
     expect(component.dragOverColInsertIdx).toBeNull();
   });
@@ -2432,8 +2763,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
       { id: 'col-2', label: 'B', cardIds: [] },
     ];
     component.dragColId = null;
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-1', 'col-2']);
   });
 
@@ -2774,26 +3104,18 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     localStorage.clear();
   });
 
-  function makeColDragEvent(): DragEvent {
-    return {
-      stopPropagation: () => {},
-      preventDefault: () => {},
-      dataTransfer: { effectAllowed: '', setData: jasmine.createSpy('setData') },
-    } as unknown as DragEvent;
-  }
-
-  it('onColHeaderDragStart sets isDraggingMultiCols when col is in a multi-selection', async () => {
+  it('beginColumnDrag sets isDraggingMultiCols when col is in a multi-selection', async () => {
     const { component } = await setup();
     component.freeColumns = [
       { id: 'col-1', label: 'A', cardIds: [] },
       { id: 'col-2', label: 'B', cardIds: [] },
     ];
     component.dragSelectedColIds = new Set(['col-1', 'col-2']);
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     expect(component.isDraggingMultiCols).toBeTrue();
   });
 
-  it('onColHeaderDragStart builds multiDragColIds in freeColumns order', async () => {
+  it('beginColumnDrag builds multiDragColIds in freeColumns order', async () => {
     const { component } = await setup();
     component.freeColumns = [
       { id: 'col-1', label: 'A', cardIds: [] },
@@ -2801,28 +3123,28 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
       { id: 'col-3', label: 'C', cardIds: [] },
     ];
     component.dragSelectedColIds = new Set(['col-3', 'col-1']); // reversed insertion order
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     // Should be in freeColumns order: col-1 before col-3
     expect(component.multiDragColIds).toEqual(['col-1', 'col-3']);
   });
 
-  it('onColHeaderDragStart stays in single-col mode when col not in selection', async () => {
+  it('beginColumnDrag stays in single-col mode when col not in selection', async () => {
     const { component } = await setup();
     component.freeColumns = [
       { id: 'col-1', label: 'A', cardIds: [] },
       { id: 'col-2', label: 'B', cardIds: [] },
     ];
     component.dragSelectedColIds = new Set(['col-2', 'col-3']); // col-1 not selected
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     expect(component.isDraggingMultiCols).toBeFalse();
     expect(component.multiDragColIds).toHaveSize(0);
   });
 
-  it('onColHeaderDragStart stays in single-col mode when only one column is selected', async () => {
+  it('beginColumnDrag stays in single-col mode when only one column is selected', async () => {
     const { component } = await setup();
     component.freeColumns = [{ id: 'col-1', label: 'A', cardIds: [] }];
     component.dragSelectedColIds = new Set(['col-1']); // size === 1
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     expect(component.isDraggingMultiCols).toBeFalse();
   });
 
@@ -2847,7 +3169,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1', 'col-2'];
     component.dragOverColInsertIdx = 4; // insert at end
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-3', 'col-4', 'col-1', 'col-2']);
   });
 
@@ -2863,7 +3185,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-3', 'col-4'];
     component.dragOverColInsertIdx = 0; // insert at start
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-3', 'col-4', 'col-1', 'col-2']);
   });
 
@@ -2880,7 +3202,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1', 'col-3']; // non-contiguous
     component.dragOverColInsertIdx = 5; // insert at end
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual([
       'col-2',
       'col-4',
@@ -2900,7 +3222,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1', 'col-2'];
     component.dragOverColInsertIdx = 2;
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.isDraggingMultiCols).toBeFalse();
     expect(component.multiDragColIds).toHaveSize(0);
     expect(component.dragColId).toBeNull();
@@ -2918,7 +3240,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1']; // only one
     component.dragOverColInsertIdx = 3;
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-2', 'col-3', 'col-1']);
   });
 });
@@ -3686,6 +4008,20 @@ describe('DeckDetailComponent — View panel', () => {
   const trigger = (el: HTMLElement) =>
     el.querySelector('app-collection-view .view-trigger')!.getAttribute('aria-label')!;
 
+  it('sizes stacks from the open board before filtering and follows regrouping', async () => {
+    const { component, fixture, deck, el } = await page({ deckLayout: 'stacks', deckGroup: 'cmc' });
+    component.filters.query = 'Ant';
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    const count = () =>
+      el.querySelector<HTMLElement>('.groups-list')!.style.getPropertyValue('--group-count');
+    expect(el.querySelectorAll('.cmc-group').length).toBe(1);
+    expect(count()).toBe('3');
+    component.setSortMode('type', deck);
+    fixture.detectChanges();
+    expect(count()).toBe('1');
+  });
+
   it('replaces the old View controls with the four layouts', async () => {
     const { el } = await page();
     const layouts = el.querySelectorAll('app-collection-view [aria-label="Layout"] [role="radio"]');
@@ -4031,6 +4367,21 @@ describe('DeckDetailComponent — where an added card lands', () => {
     expect(panel.ruleDeck).toEqual(jasmine.objectContaining({ cards: jasmine.any(Array) }));
   });
 
+  it('adds the selected foil-only printing to the active board', async () => {
+    const { component, store, fixture } = await setup();
+    const dispatch = store.dispatch;
+    component.activeBoard = 'side';
+    const event = { ...drop, foil: true };
+    component.onPanelCardAdd(event);
+    expect(dispatch).toHaveBeenCalledWith(
+      DeckActions.addCard({
+        deckId: 'deck-1',
+        request: { ...drop, quantity: 0, quantityFoil: 1, board: 'side' },
+      }),
+    );
+    fixture.destroy();
+  });
+
   it('bumps the active board tab in the board view', async () => {
     const { component, fixture } = await setup();
     component.activeBoard = 'side';
@@ -4042,10 +4393,10 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.destroy();
   });
 
-  for (const [names, label] of [
-    [['Front // Back'], 'Front'],
-    [['One // Other', 'Two // Reverse'], 'One + Two'],
-    [['A/B', 'Second'], 'A/B + Second'],
+  for (const [names, label, front] of [
+    [['Front // Back'], 'Front // Back', 'Front'],
+    [['One // Other', 'Two // Reverse'], 'One // Other + Two // Reverse', 'One + Two'],
+    [['A/B', 'Second'], 'A/B + Second', ''],
   ] as const) {
     it('shows ' + label + ' and announces the complete commander names', async () => {
       const { fixture } = await setup();
@@ -4063,7 +4414,8 @@ describe('DeckDetailComponent — where an added card lands', () => {
       });
       fixture.detectChanges();
       const button = fixture.nativeElement.querySelector('.tool-btn--cmdr');
-      expect(button.textContent.trim()).toBe(label);
+      expect(button.querySelector('.deck-cmdr-name:not([hidden])').textContent.trim()).toBe(label);
+      expect(button.querySelector('.deck-cmdr-name[hidden]').textContent.trim()).toBe(front);
       expect(button.getAttribute('aria-label')).toBe('Commander: ' + names.join(' + '));
       fixture.destroy();
     });
@@ -6054,6 +6406,349 @@ describe('Free arrange — board and filter changes', () => {
     return { ...ctx, c, root, filter, tiles, keys, ids, changeBoard };
   }
 
+  for (const [index, action, order, position] of [
+    [0, 'right', ['R', 'L', 'E'], 2],
+    [2, 'left', ['L', 'E', 'R'], 2],
+  ] as const) {
+    it('moves ' + action + ', announces the place and restores focus', async () => {
+      const { root, fixture, c } = await open();
+      const button = root.querySelectorAll<HTMLButtonElement>('.col-options')[index];
+      expect(button).toBeDefined();
+      button.click();
+      fixture.detectChanges();
+      const items = document.querySelectorAll<HTMLButtonElement>('#column-menu [role=menuitem]');
+      expect(Array.from(items, (b) => b.textContent!.trim())).toEqual([
+        'Rename',
+        'Move left',
+        'Move right',
+        'Remove column',
+      ]);
+      const off = items[index === 0 ? 1 : 2];
+      expect(off.getAttribute('aria-disabled')).toBe('true');
+      off.click();
+      fixture.detectChanges();
+      expect(c.freeColumns).toEqual(layout);
+      items[action === 'left' ? 1 : 2].click();
+      fixture.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
+      expect(c.freeColumns.map((col) => col.id)).toEqual([...order]);
+      expect(c.freeLayoutDirty).toBeTrue();
+      expect(root.querySelector('.free-bar [role=status]')?.textContent?.trim()).toBe(
+        layout[index].label + ' moved to column ' + position + ' of 3.',
+      );
+      expect(document.activeElement).toBe(button);
+      expect(document.querySelector('#column-menu')).toBeNull();
+    });
+  }
+
+  describe('a column heading dragged by pointer', () => {
+    /** The board at 0..300 by 0..400 with three columns side by side, 100px each. */
+    async function board() {
+      const ctx = await open('');
+      const { root, fixture } = ctx;
+      document.body.appendChild(root);
+      const box = (el: Element, x: number, width: number) =>
+        spyOn(el, 'getBoundingClientRect').and.returnValue(new DOMRect(x, 0, width, 400));
+      box(root.querySelector('.groups-list')!, 0, 300);
+      root.querySelectorAll('.free-col').forEach((col, i) => box(col, i * 100, 100));
+      const heading = root.querySelector<HTMLElement>('.free-col-header')!;
+      spyOn(heading, 'setPointerCapture');
+      const send = (type: string, x = 50, init: PointerEventInit = {}, target?: EventTarget) => {
+        (target ?? heading).dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            clientX: x,
+            clientY: 10,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true,
+            button: 0,
+            ...init,
+          }),
+        );
+        fixture.detectChanges();
+      };
+      const order = () => ctx.c.freeColumns.map((col) => col.id).join('');
+      const lifted = () => root.querySelectorAll('.is-dragging-col').length;
+      return { ...ctx, heading, send, order, lifted };
+    }
+    afterEach(() => {
+      window.dispatchEvent(new Event('blur'));
+      document.querySelectorAll('.drag-ghost').forEach((g) => g.remove());
+      document.querySelectorAll('app-deck-detail, .detail-shell').forEach((el) => el.remove());
+    });
+
+    it('lifts after 6px and drops where the pointer is, keeping the click to itself', async () => {
+      const { send, order, lifted, c } = await board();
+      send('pointerdown');
+      send('pointermove', 55);
+      expect(lifted()).toBe(0);
+      send('pointermove', 170);
+      expect(lifted()).toBe(1);
+      send('pointerup', 170, { pointerId: 2 });
+      expect(lifted()).toBe(1);
+      send('pointerup', 170);
+      expect(order()).toBe('RLE');
+      expect(c.freeLayoutDirty).toBeTrue();
+      expect(lifted()).toBe(0);
+      expect(document.querySelector('.drag-ghost')).toBeNull();
+      c.selectFreeCol('R');
+      expect(c.selectedFreeColId).toBeNull();
+    });
+
+    it('moves nothing when released outside the board', async () => {
+      const { send, order, lifted } = await board();
+      send('pointerdown');
+      send('pointermove', 170);
+      expect(lifted()).toBe(1);
+      send('pointermove', 400);
+      send('pointerup', 400);
+      expect(order()).toBe('LRE');
+      expect(lifted()).toBe(0);
+    });
+
+    for (const type of ['pointerdown', 'pointercancel', 'lostpointercapture', 'keydown', 'blur']) {
+      it('gives the drag up on ' + type, async () => {
+        const { send, order, lifted, fixture } = await board();
+        send('pointerdown');
+        send('pointermove', 170);
+        expect(lifted()).toBe(1);
+        if (type === 'blur') window.dispatchEvent(new Event('blur'));
+        else if (type === 'keydown')
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        else send(type, 170, { pointerId: 2, isPrimary: false }, document.body);
+        fixture.detectChanges();
+        expect(lifted()).toBe(0);
+        send('pointerup', 170);
+        expect(order()).toBe('LRE');
+      });
+    }
+
+    it('starts a touch drag only after a still hold', async () => {
+      const { send, order, lifted, fixture } = await board();
+      const touch: PointerEventInit = { pointerType: 'touch' };
+      jasmine.clock().install();
+      try {
+        // A swipe: the finger moves before the hold ends, so the board keeps it.
+        send('pointerdown', 50, touch);
+        send('pointermove', 90, touch);
+        jasmine.clock().tick(500);
+        fixture.detectChanges();
+        expect(lifted()).toBe(0);
+        send('pointerup', 90, touch);
+        send('pointerdown', 50, touch);
+        jasmine.clock().tick(399);
+        fixture.detectChanges();
+        expect(lifted()).toBe(0);
+        jasmine.clock().tick(1);
+        fixture.detectChanges();
+        expect(lifted()).toBe(1);
+        send('pointermove', 290, touch);
+        send('pointerup', 290, touch);
+      } finally {
+        jasmine.clock().uninstall();
+      }
+      expect(order()).toBe('REL');
+    });
+
+    it('selects nothing when a held finger lifts without moving', async () => {
+      const { send, order, lifted, fixture, c } = await board();
+      const touch: PointerEventInit = { pointerType: 'touch' };
+      jasmine.clock().install();
+      try {
+        send('pointerdown', 50, touch);
+        jasmine.clock().tick(400);
+        fixture.detectChanges();
+        expect(lifted()).toBe(1);
+        send('pointerup', 50, touch);
+        c.selectFreeCol('L');
+        expect(c.selectedFreeColId).toBeNull();
+        // The next press is an ordinary one, though no timer has run.
+        send('pointerdown', 50, touch, document.body);
+        c.selectFreeCol('L');
+        expect(c.selectedFreeColId).toBe('L');
+      } finally {
+        jasmine.clock().uninstall();
+      }
+      expect(order()).toBe('LRE');
+    });
+
+    it('forgets an Escape release that never came once the next press lands', async () => {
+      const { send, lifted, c } = await board();
+      send('pointerdown');
+      send('pointermove', 170);
+      expect(lifted()).toBe(1);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      // The release is lost (another window); the next press and release must still count.
+      send('pointerdown', 50, {}, document.body);
+      send('pointerup', 50, {}, document.body);
+      c.selectFreeCol('L');
+      expect(c.selectedFreeColId).toBe('L');
+    });
+
+    it('draws a readable badge that follows the text size and stays on the screen', async () => {
+      const { send, c, heading } = await board();
+      const label = heading.querySelector<HTMLElement>('.free-col-label')!;
+      label.textContent = 'Answersforopponentsandlategamecutsonly and more';
+      const root = document.documentElement;
+      root.style.setProperty('--text-scale', '2');
+      try {
+        send('pointerdown');
+        send('pointermove', 170);
+        send('pointermove', window.innerWidth - 2);
+        const ghost = document.querySelector<HTMLElement>('body > .drag-ghost')!;
+        const style = getComputedStyle(ghost);
+        const light = (color: string) => {
+          const [r, g, b] = color
+            .match(/[\d.]+/g)!
+            .map(Number)
+            .map((v) =>
+              v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+            );
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const [hi, lo] = [light(style.color), light(style.backgroundColor)].sort((a, b) => b - a);
+        expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(4.5);
+        expect(style.fontSize).toBe('26px');
+        expect(ghost.scrollWidth).toBeLessThanOrEqual(ghost.clientWidth);
+        expect(ghost.scrollHeight).toBeLessThanOrEqual(ghost.clientHeight);
+        const box = ghost.getBoundingClientRect();
+        expect(box.right).toBeLessThanOrEqual(root.clientWidth);
+        expect(box.left).toBeGreaterThanOrEqual(0);
+      } finally {
+        root.style.removeProperty('--text-scale');
+      }
+      expect(c.dragColId).toBe('L');
+    });
+
+    it('opens its menu offline without asking for a connection', async () => {
+      const { root, fixture } = await board();
+      TestBed.inject(ToastService).setStatus('You’re offline.');
+      try {
+        root.querySelector<HTMLButtonElement>('.col-options')!.click();
+        fixture.detectChanges();
+        expect(document.querySelector('.tile-menu [data-id="rename"]')).not.toBeNull();
+        expect(document.querySelector('.tile-menu .menu-note')).toBeNull();
+      } finally {
+        TestBed.inject(ToastService).setStatus(null);
+        document.querySelectorAll('body > .tile-menu').forEach((m) => m.remove());
+      }
+    });
+
+    it('ignores another button, a second finger and a press on the options button', async () => {
+      const { send, lifted, root } = await board();
+      send('pointerdown', 50, { button: 2 });
+      send('pointermove', 170);
+      send('pointerdown', 50, { pointerType: 'touch', isPrimary: false });
+      send('pointermove', 170, { pointerType: 'touch' });
+      send('pointerdown', 50, {}, root.querySelector('.col-options')!);
+      send('pointermove', 170);
+      expect(lifted()).toBe(0);
+    });
+  });
+
+  it('moves the column that opened the menu after a deck update replaced its object', async () => {
+    const { root, fixture, c } = await open();
+    root.querySelectorAll<HTMLButtonElement>('.col-options')[0].click();
+    fixture.detectChanges();
+    // A deck emission copies a column it adds cards to, while its menu stays open.
+    c.freeColumns = c.freeColumns.map((col) => ({ ...col }));
+    document.querySelector<HTMLButtonElement>('#column-menu [data-id=right]')!.click();
+    expect(c.freeColumns.map((col) => col.id)).toEqual(['R', 'L', 'E']);
+  });
+
+  it('shows Saved until the next edit', async () => {
+    const { c, fixture, root } = await open();
+    const save = root.querySelector<HTMLButtonElement>('.free-save-btn')!;
+    fakeAsync(() => {
+      save.click();
+      tick(2500);
+      fixture.detectChanges();
+      expect(save.textContent?.trim()).toBe('Saved');
+      c.addFreeColumn();
+      fixture.detectChanges();
+      expect(save.textContent?.trim()).toBe('Save');
+    })();
+  });
+
+  it('keeps the whole price inside a column saved at minimum width, even at double text', async () => {
+    const { c, fixture, root } = await open();
+    c.showPrices = true;
+    spyOn(c, 'columnPrice').and.returnValue({ price: '$1,234.56+', note: '' });
+    c.freeColumns = c.freeColumns.map((col) => ({ ...col, width: 120 }));
+    c.onFiltersChanged();
+    fixture.detectChanges();
+    const frame = await styledFrame(320, 568);
+    try {
+      const html = frame.doc.documentElement;
+      html.style.setProperty('--font-body', 'DejaVu Sans');
+      html.style.setProperty('--font-display', 'DejaVu Sans');
+      const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
+      for (const scale of [1, 2]) {
+        html.style.setProperty('--text-scale', String(scale));
+        html.toggleAttribute('data-large-text', scale === 2);
+        const head = host.querySelector('.free-col-header')!;
+        const box = head.getBoundingClientRect();
+        const price = head.querySelector('.group-price')!.getBoundingClientRect();
+        expect(price.left).toBeGreaterThanOrEqual(box.left - 0.5);
+        expect(price.right).toBeCloseTo(box.right, 0);
+        expect(price.top).toBeGreaterThanOrEqual(
+          head.querySelector('.col-options')!.getBoundingClientRect().bottom - 0.5,
+        );
+      }
+    } finally {
+      frame.frame.remove();
+    }
+  });
+
+  it('leaves only Rename available for the final column and ignores held Enter', async () => {
+    const { c, root, fixture } = await open();
+    c.removeColumn('E');
+    c.removeColumn('R', true);
+    fixture.detectChanges();
+    const button = root.querySelector<HTMLButtonElement>('.col-options')!;
+    expect(button).not.toBeNull();
+    expect(
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ).toBeFalse();
+    expect(
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      ),
+    ).toBeTrue();
+    button.click();
+    fixture.detectChanges();
+    const items = document.querySelectorAll<HTMLButtonElement>('#column-menu [role=menuitem]');
+    expect(Array.from(items, (b) => b.getAttribute('aria-disabled'))).toEqual([
+      null,
+      'true',
+      'true',
+    ]);
+  });
+
+  for (const [index, next] of [
+    [0, 'Right'],
+    [1, 'Spare'],
+    [2, 'Right'],
+  ] as const) {
+    it('focuses ' + next + ' after removing column ' + index, async () => {
+      const { c, root, fixture } = await open();
+      c.removeColumn(layout[index].id, true);
+      fixture.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
+      const button = root.querySelector('[aria-label="Column options, ' + next + '"]');
+      expect(button).not.toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+  }
+
   it('deck emissions neither build columns in Visual nor sync parked columns in List', async () => {
     const { component, store } = await setup();
     store.setState(state(deck));
@@ -6578,10 +7273,12 @@ describe('Free arrange — board and filter changes', () => {
         ' hidden before moving the column, restores focus on Cancel and Remove',
       async () => {
         const { c, root, fixture, ids } = await open(query);
-        const remove = root.querySelectorAll<HTMLButtonElement>('.col-remove-btn')[1];
+        const remove = root.querySelectorAll<HTMLButtonElement>('.col-options')[1];
         remove.focus();
         c.selectedCardSlots.set('L/1', 'a');
         remove.click();
+        fixture.detectChanges();
+        document.querySelector<HTMLButtonElement>('#column-menu [data-id=remove]')!.click();
         fixture.detectChanges();
         expect(ids()).toEqual([left, right, []]);
         expect(document.querySelector('.confirm-lead')?.textContent?.trim()).toBe(
@@ -6604,6 +7301,8 @@ describe('Free arrange — board and filter changes', () => {
         expect(ids()).toEqual([left, right, []]);
         remove.click();
         fixture.detectChanges();
+        document.querySelector<HTMLButtonElement>('#column-menu [data-id=remove]')!.click();
+        fixture.detectChanges();
         // As in the layout-dialog tests, render this detached fixture before the app tick.
         fixture.debugElement
           .query(By.directive(ConfirmDialogComponent))
@@ -6613,19 +7312,21 @@ describe('Free arrange — board and filter changes', () => {
         expect(ids()).toEqual([[...left, ...right], []]);
         expect(c.freeLayoutDirty).toBeTrue();
         expect(c.selectedCardSlots.size).toBe(0);
-        expect(document.activeElement).toBe(root.querySelector('.col-edit-hint'));
+        expect(document.activeElement).toBe(root.querySelectorAll('.col-options')[1]);
       },
     );
   }
 
   it('removing a visible column clears the selection before another drag', async () => {
-    const { c, ids, root } = await open('');
+    const { c, ids, root, fixture } = await open('');
     c.freeColumns[2].cardIds = ['b'];
     c.freeColumns[1].cardIds = ['m', 'leader'];
     c.selectedCardSlots.set('E/0', 'b');
     c.dragSelectedColIds.add('E');
     c.selectedFreeColId = 'E';
-    root.querySelectorAll<HTMLButtonElement>('.col-remove-btn')[2].click();
+    root.querySelectorAll<HTMLButtonElement>('.col-options')[2].click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('#column-menu [data-id=remove]')!.click();
     expect(ids()).toEqual([
       [...left, 'b'],
       ['m', 'leader'],
@@ -6969,6 +7670,10 @@ describe('Free arrange — board and filter changes', () => {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
           for (const animation of doc.getAnimations()) animation.cancel();
+          // The cloned markup has no appHeightVar observer. Keep the sticky filter
+          // offset equal to the real board row at each text scale, as the directive does.
+          const row = host.querySelector('.board-row')!;
+          area.style.setProperty('--deck-head-h', row.getBoundingClientRect().height + 'px');
           const reachable = (el: Element) => {
             el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
             const box = el.getBoundingClientRect();
@@ -8065,13 +8770,15 @@ describe('DeckDetailComponent — column rename, tag removal and header menus', 
   }
 
   for (const key of ['Enter', 'Escape']) {
-    it(`a column rename takes focus, and ${key} gives it back to the pencil`, async () => {
+    it(`a column rename takes focus, and ${key} gives it back to the options button`, async () => {
       const { component, fixture, deck, find, press, el } = await page();
       component.setViewMode('free', deck);
       fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
       fixture.detectChanges();
       const name = component.freeColumns[0].label;
-      find('.col-edit-hint').click();
+      find('.col-options').click();
+      fixture.detectChanges();
+      document.querySelector<HTMLButtonElement>('#column-menu [data-id=rename]')!.click();
 
       const field = find<HTMLInputElement>('.col-label-input');
       expect(document.activeElement).toBe(field);
@@ -8079,13 +8786,34 @@ describe('DeckDetailComponent — column rename, tag removal and header menus', 
       expect([field.selectionStart, field.selectionEnd]).toEqual([0, name.length]);
 
       const passedOn = press(field, key);
-      // Enter left to the browser would press the pencil that just took focus, and reopen.
+      // Enter left to the browser would press the options button that just took focus, and reopen.
       expect(passedOn).toBe(key !== 'Enter');
       expect(el.querySelector('.col-label-input')).toBeNull();
-      expect(document.activeElement).toBe(find('.col-edit-hint'));
+      expect(document.activeElement).toBe(find('.col-options'));
       el.remove();
     });
   }
+
+  it('a repeat of a held Enter does not close the rename field', async () => {
+    const { component, fixture, deck, find, el } = await page();
+    component.setViewMode('free', deck);
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    find('.col-options').click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('#column-menu [data-id=rename]')!.click();
+    const repeat = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const passedOn = find('.col-label-input').dispatchEvent(repeat);
+    fixture.detectChanges();
+    expect(passedOn).toBeFalse();
+    expect(el.querySelector('.col-label-input')).not.toBeNull();
+    el.remove();
+  });
 
   /** The Tags drawer of a deck with three tags; `remove` presses a tag's X and draws the rest. */
   async function tags() {

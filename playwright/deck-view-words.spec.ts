@@ -7,7 +7,9 @@ import {
   fonts,
   resize,
   textScale,
-  noCutText,
+  capture,
+  sweep,
+  settleLayout,
   openRoute,
   routeFixtures,
   settle,
@@ -21,7 +23,7 @@ test.beforeEach(async ({ page, context }, info) => {
   test.skip(
     forced
       ? info.project.name !== 'forced-colors'
-      : !['se-375', 'desktop-1280'].includes(info.project.name),
+      : !['se-375', 'desktop-1280', 'desktop-1920'].includes(info.project.name),
   );
   await fonts(page, 'dejavu');
   await routeFixtures(page);
@@ -42,13 +44,19 @@ test('a group heading pairs a bold name with a count pill over a rule', async ({
     const pill = header.locator('.group-count');
     await expect.soft(header, layout).toHaveCSS('background-image', 'none');
     expect.soft(await header.evaluate((el) => getComputedStyle(el).borderBottomWidth)).toBe('1px');
-    expect.soft(await label.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+    const compact = layout === 'Free arrange' && page.viewportSize()!.width === 375;
+    await expect.soft(label).toHaveCSS('font-size', compact ? '14px' : '16px');
     await expect.soft(label, layout).toHaveCSS('text-transform', 'none');
     await expect.soft(header.locator('.group-count'), layout).toHaveCSS('border-top-width', '0px');
-    const name = (await label.boundingBox())!;
+    // In Free arrange the inline count follows the last line of the name, or takes the next
+    // line by itself when that one is full.
+    const name = await label.evaluate((el) => Array.from(el.getClientRects()).pop()!.toJSON());
     const count = (await pill.boundingBox())!;
-    // A wide column has the pill beside the name, a narrow one under it at the left edge.
-    if ((await header.boundingBox())!.width >= 176) {
+    const beside =
+      layout === 'Free arrange'
+        ? count.y < name.y + name.height / 2
+        : (await header.boundingBox())!.width >= 176;
+    if (beside) {
       expect.soft(count.x, layout).toBeGreaterThanOrEqual(name.x + name.width);
       expect
         .soft(Math.abs(count.y + count.height / 2 - name.y - name.height / 2), layout)
@@ -123,13 +131,9 @@ test('tags do not move header actions and the overflow opens the full editor', a
       const status = (await header.locator('.deck-status-btn').boundingBox())!;
       const commander = header.getByRole('button', { name: 'Commander: ' });
       const cmdr = (await commander.boundingBox())!;
-      // The commander stands right after the status, on every width.
-      // The phone's lines are 6 px apart, the wide header's 8 px.
-      expect
-        .soft(cmdr.x - status.x - status.width, width + ' status to commander')
-        .toBeCloseTo(phone ? 6 : 8, 0);
       expect.soft(cmdr.y).toBe(status.y);
       if (phone) {
+        expect.soft(cmdr.x - status.x - status.width).toBeCloseTo(6, 0);
         const line = (await header.locator('.deck-line--facts').boundingBox())!;
         expect.soft([cmdr.width, cmdr.height]).toEqual([44, 44]);
         expect.soft(status.x).toBeCloseTo(line.x, 0);
@@ -138,10 +142,11 @@ test('tags do not move header actions and the overflow opens the full editor', a
         // One group at the right, so the only wide gap is after the title block.
         const insights = (await header.locator('.deck-insights-btn').boundingBox())!;
         const add = (await header.locator('.header-add-btn').boundingBox())!;
-        expect.soft(insights.x - cmdr.x - cmdr.width, width + ' commander to Insights').toBe(8);
+        expect.soft(status.x - cmdr.x - cmdr.width, width + ' commander to status').toBe(8);
+        expect.soft(insights.x - status.x - status.width, width + ' status to Insights').toBe(8);
         const title = (await header.locator('.deck-identity').boundingBox())!;
         // The header's own 12 px: the title block and its tags take all the other room.
-        expect.soft(status.x - title.x - title.width, width + ' title to group').toBe(12);
+        expect.soft(cmdr.x - title.x - title.width, width + ' title to group').toBe(12);
         const right = await header.evaluate(
           (h) => h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingRight),
         );
@@ -169,6 +174,91 @@ test('tags do not move header actions and the overflow opens the full editor', a
   }
 });
 
+// Use text fragments, since a label's box can cover several lines of unequal length.
+async function checkHeadings(page: Page, size: 14 | 16, system: boolean, renamed = false) {
+  const rows = await page.locator('.free-col').evaluateAll((cols) =>
+    cols.map((col) => {
+      const box = (s: string) => col.querySelector(s)!.getBoundingClientRect();
+      const text = col.querySelector('.free-col-label')!.firstChild!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const lines = Array.from(range.getClientRects());
+      const first = lines[0],
+        last = lines[lines.length - 1];
+      const button = box('.col-options'),
+        count = box('.group-count');
+      // The dots' ink, not their box: the glyph is centred in the box that paints behind it.
+      const icon = col.querySelector('.bi-three-dots')!;
+      const glyph = getComputedStyle(icon, '::before');
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.font = glyph.fontSize + ' ' + glyph.fontFamily;
+      const ink = ctx.measureText(glyph.content.slice(1, -1));
+      const face = icon.getBoundingClientRect();
+      const glyphLeft = face.left + face.width / 2 - ink.width / 2;
+      const dots = glyphLeft - ink.actualBoundingBoxLeft;
+      // The name and the count may run to 4px before the dots, under the clear press area.
+      const room = dots - 4 - first.left;
+      const under =
+        count.right > button.left + 1
+          ? !!document
+              .elementFromPoint(count.right - 1, count.y + count.height / 2)
+              ?.closest('.col-options')
+          : null;
+      const split: string[] = [];
+      for (const word of text.textContent!.matchAll(/\S+/g)) {
+        range.setStart(text, word.index!);
+        range.setEnd(text, word.index! + word[0].length);
+        const parts = Array.from(range.getClientRects());
+        if (parts.length > 1 && parts.reduce((sum, r) => sum + r.width, 0) <= room)
+          split.push(word[0]);
+      }
+      const mid = (r: DOMRect) => r.y + r.height / 2;
+      return {
+        name: text.textContent,
+        size: getComputedStyle(text.parentElement!).fontSize,
+        lines: lines.length,
+        split,
+        room,
+        offset: mid(first) - mid(button),
+        edge: box('.free-card').right - (glyphLeft + ink.actualBoundingBoxRight),
+        gap: count.left - last.right,
+        next: count.left - first.left,
+        down: mid(count) - mid(last),
+        remaining: first.left + room - last.right - count.width,
+        past: Math.max(count.right, ...lines.map((r) => r.right)) - (dots - 4),
+        under,
+        card: box('.free-card').top,
+      };
+    }),
+  );
+  expect(rows.length).toBeGreaterThan(3);
+  expect.soft(new Set(rows.map((r) => r.card)).size).toBe(1);
+  for (const row of rows) {
+    const where = JSON.stringify(row);
+    expect.soft(row.size, where).toBe(size + 'px');
+    // In the app's own font every default heading with its two-digit count is one row.
+    // The wider DejaVu may wrap the count of "7+" at 1280px, never the name.
+    if (!renamed) {
+      expect.soft(row.lines, where).toBe(1);
+      if (system && process.platform === 'win32') expect.soft(row.down, where).toBeLessThan(3);
+    }
+    expect.soft(row.past, where).toBeLessThanOrEqual(0.5);
+    // A count under the clear part of the press area gives its press to the button.
+    if (row.under !== null) expect.soft(row.under, where).toBe(true);
+    expect.soft(row.split, where).toEqual([]);
+    expect.soft(Math.abs(row.offset), where).toBeLessThanOrEqual(1);
+    expect.soft(Math.abs(row.edge), where).toBeLessThanOrEqual(2);
+    if (Math.abs(row.down) <= 2) {
+      expect.soft(row.gap, where).toBeGreaterThan(0);
+      expect.soft(row.gap, where).toBeLessThanOrEqual(6);
+    } else {
+      expect.soft(row.down, where).toBeGreaterThan(10);
+      expect.soft(row.next, where).toBeCloseTo(0, 0);
+      expect.soft(row.remaining, where).toBeLessThan(6);
+    }
+  }
+}
+
 test('the headings of a board share one arrangement and their tops', async ({
   page,
   context,
@@ -195,7 +285,7 @@ test('the headings of a board share one arrangement and their tops', async ({
       const rows = headers.map((h) => {
         const box = (s: string) => h.querySelector(s)?.getBoundingClientRect();
         const name = box('.group-label')!;
-        // The words' own lines: a Free arrange name keeps room for two.
+        // Measure the text itself, independent of the shared row height.
         const words = document.createRange();
         words.selectNodeContents(h.querySelector('.group-label')!);
         return {
@@ -215,6 +305,8 @@ test('the headings of a board share one arrangement and their tops', async ({
         price: distinct('price'),
         priced: rows.every((r) => r.price >= 0),
         broken: rows.filter((r) => r.lines > 1).map((r) => r.text),
+        // Headings of one line, count beside the name: all their counts stand level.
+        level: new Set(rows.filter((r) => r.count - r.name < 10).map((r) => r.count)).size,
       };
     });
   for (const layout of ['Stacks', 'Free arrange'] as const) {
@@ -233,20 +325,33 @@ test('the headings of a board share one arrangement and their tops', async ({
         const where = `${layout} ${width} prices ${prices}`;
         const got = await tops();
         expect(got.headers, where).toBeGreaterThan(3);
-        expect.soft(got, where).toMatchObject({ name: 1, count: 1, price: 1, priced: prices });
-        expect.soft(got.broken, where).toEqual([]);
+        expect.soft(got, where).toMatchObject({ name: 1, price: 1, priced: prices, broken: [] });
+        // A narrow Stacks column has every count under its name: nothing to hold level there.
+        if (layout === 'Stacks') expect.soft(got.level, where).toBeLessThanOrEqual(1);
+        else expect.soft(got.level, where).toBe(1);
+        if (layout === 'Stacks' || width === 1920) expect.soft(got.count, where).toBe(1);
+        if (layout === 'Free arrange') {
+          const size = width === 1280 ? 14 : 16;
+          await checkHeadings(page, size, false);
+          await fonts(page, 'system');
+          await settle(page);
+          await checkHeadings(page, size, true);
+          await fonts(page, 'dejavu');
+          await settle(page);
+        }
       }
     }
   }
-  // A name long enough for two lines leaves the others and every pill and price where they are.
+  // Counts follow their own labels. Prices stay level below the tallest one.
   await resize(page, { width: 1280, height: 800 });
-  await page.locator('.col-edit-hint').first().click();
+  await page.locator('.col-options').first().click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
   await page.locator('.col-label-input').fill('Late game counterspells');
   await page.locator('.col-label-input').press('Enter');
   await settle(page);
   expect(await tops()).toMatchObject({
     name: 1,
-    count: 1,
+    level: 1,
     price: 1,
     broken: ['Late game counterspells'],
   });
@@ -285,7 +390,7 @@ test('a deck without a commander gives the status its whole phone row', async ({
   expect(status.width).toBeCloseTo(line.width, 0);
 });
 
-test('a long Free arrange name leaves room for a whole price and both tools', async ({
+test('a long Free arrange name leaves room for a whole price and column options', async ({
   page,
   context,
 }) => {
@@ -313,7 +418,8 @@ test('a long Free arrange name leaves room for a whole price and both tools', as
   await page.reload();
   await pickDeckLayout(page, 'Free arrange');
   const h = page.locator('.free-col-header').filter({ hasText: '$1,234.56+' }).first();
-  await h.locator('.col-edit-hint').click();
+  await h.locator('.col-options').click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
   const title = 'Long column for late game counterspells';
   await page.locator('.col-label-input').fill(title);
   await page.locator('.col-label-input').press('Enter');
@@ -324,7 +430,7 @@ test('a long Free arrange name leaves room for a whole price and both tools', as
     const box = (await h.boundingBox())!;
     const price = (await h.locator('.group-price').boundingBox())!;
     expect(price.x + price.width).toBeCloseTo(box.x + box.width, 0);
-    for (const selector of ['.group-label', '.group-count', '.col-edit-hint', '.col-remove-btn']) {
+    for (const selector of ['.group-label', '.group-count', '.col-options']) {
       const b = (await h.locator(selector).boundingBox())!;
       // Nothing lies over the price: each is above it, below it or to its left.
       expect(
@@ -600,38 +706,191 @@ test("the tags' hit area leaves the header's buttons whole", async ({ page, cont
   }
 });
 
-test('two long commanders keep the wide button to one line', async ({ page, context }, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'the words are drawn from 1600 px');
+const commanders = {
+  choose: [],
+  short: ['Isamaru'],
+  word: ['Asmoranomardicadaistinaculdacar'],
+  pair: ['Atraxa, Grand Unifier of the Praetors', 'Thrasios, Triton Hero of the Deep Sea'],
+  faces: ['Esika, God of the Tree // The Prismatic Bridge'],
+};
+
+type CommanderCase = keyof typeof commanders;
+
+// Deliver successive deck reads to the same header, including the one before a choice.
+function commanderDeck(page: Page, name: string) {
+  const names = Object.values(commanders).flat();
   const deck = deck100();
-  deck.cards[0].cardDetails['name'] = 'Atraxa, Grand Unifier of the Praetors';
-  deck.cards[1].cardDetails['name'] = 'Thrasios, Triton Hero of the Deep Sea';
-  await page.route('**/api/decks/' + deck.id, (r) =>
-    r.fulfill({
-      json: {
+  deck.cards.forEach(({ oracleId, cardDetails }, i) => {
+    cardDetails['cardId'] = oracleId;
+    if (names[i]) cardDetails['name'] = names[i];
+  });
+  return async (key: CommanderCase) => {
+    const [first, second] = commanders[key].map((n) => deck.cards[names.indexOf(n)].oracleId);
+    await page.evaluate(
+      (deck) => {
+        const { ng } = window as unknown as {
+          ng: {
+            getComponent(el: Element): { store: { dispatch(action: object): void } };
+            applyChanges(component: object): void;
+          };
+        };
+        const component = ng.getComponent(document.querySelector('app-deck-detail')!);
+        component.store.dispatch({ type: '[Deck] Load Deck Success', deck });
+        ng.applyChanges(component);
+      },
+      {
         ...deck,
         format: 'commander',
-        commanderOracleId: deck.cards[0].oracleId,
-        secondaryCommanderOracleId: deck.cards[1].oracleId,
+        name,
+        commanderOracleId: first ?? null,
+        secondaryCommanderOracleId: second ?? null,
       },
-    }),
-  );
-  await resize(page, { width: 1600, height: 900 });
-  await openRoute(page, context, {
-    id: 'deck',
-    path: DECK,
-    ready: '.tool-btn--cmdr',
-    signedIn: true,
-  });
-  await settle(page);
+    );
+    await settleLayout(page);
+  };
+}
+
+async function commanderLayout(page: Page, key: CommanderCase, where: string) {
   const button = page.locator('.tool-btn--cmdr');
-  const words = button.locator('.deck-cmdr-name');
-  expect((await words.boundingBox())!.height).toBeLessThan(28);
-  expect((await button.boundingBox())!.height).toBeLessThanOrEqual(45);
-  const both = 'Atraxa, Grand Unifier of the Praetors + Thrasios, Triton Hero of the Deep Sea';
-  await expect(button).toHaveAttribute('title', both);
-  await expect(button).toHaveAccessibleName('Commander: ' + both);
-  // The ellipsis is a marked one: the label and tooltip above carry both names.
-  await noCutText(page, '.tool-btn--cmdr');
+  const name = commanders[key].join(' + ');
+  await expect(button).toHaveAccessibleName('Commander: ' + (name || 'none chosen'));
+  await expect.soft(button).toHaveAccessibleDescription('', { timeout: 100 });
+  const hint = button.locator('[aria-hidden="true"][title]');
+  await expect
+    .soft(hint)
+    .toHaveAttribute('title', 'Commander: ' + (name || 'none chosen'), { timeout: 100 });
+  const result = await button.evaluate((el) => {
+    const words = el.querySelector<HTMLElement>('.deck-cmdr-name:not([hidden])')!;
+    const w = words.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    const slot = words.parentElement!.getBoundingClientRect();
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    const lines = Array.from(range.getClientRects());
+    const shown = words.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    const fixed = Array.from(
+      document.querySelectorAll(
+        '.detail-header button:not(.tool-btn--cmdr, .deck-tag-summary), .header-name',
+      ),
+      (node) => node.getBoundingClientRect().toJSON(),
+    );
+    return {
+      fixed: [...fixed, rect('.detail-body').top],
+      gaps: [
+        w.top + parseFloat(getComputedStyle(words).paddingTop) - b.top,
+        b.bottom - w.bottom + parseFloat(getComputedStyle(words).paddingBottom),
+      ],
+      hint: [b.left + 2, b.right - 2].every((x) =>
+        [b.top + 2, b.bottom - 2].every(
+          (y) =>
+            document.elementFromPoint(x, y)?.closest('[aria-hidden="true"][title]')
+              ?.parentElement === el,
+        ),
+      ),
+      shown,
+      text: words.textContent?.trim(),
+      height: b.height,
+      fits: w.width <= slot.width && w.height <= slot.height,
+      row: ['.deck-status-btn', '.deck-insights-btn', '.deck-more-btn', '.header-add-btn'].map(
+        (s) => [rect(s).top, rect(s).height],
+      ),
+      top: b.top,
+      font: parseFloat(getComputedStyle(words).fontSize),
+      overflow: [words.scrollWidth - words.clientWidth, words.scrollHeight - words.clientHeight],
+      lines: lines.length,
+      // How much wider the words' box is than its longest line.
+      slack:
+        w.width - (Math.max(...lines.map((r) => r.right)) - Math.min(...lines.map((r) => r.left))),
+      inside: lines.every(
+        (r) =>
+          r.left >= Math.max(w.left, b.left, slot.left) - 0.5 &&
+          r.right <= Math.min(w.right, b.right, slot.right) + 0.5 &&
+          r.top >= Math.max(w.top, b.top, slot.top) - 0.5 &&
+          r.bottom <= Math.min(w.bottom, b.bottom, slot.bottom) + 0.5,
+      ),
+      icon: el
+        .querySelector('i')!
+        .checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }),
+    };
+  });
+  const at = where + ' ' + key;
+  expect.soft(result.icon, at).toBe(true);
+  expect.soft(result.hint, at).toBe(true);
+  if (page.viewportSize()!.width >= 1280) {
+    expect.soft(result.shown, at).toBe(result.fits);
+    expect.soft(result.row, at).toEqual(Array(4).fill([result.top, result.height]));
+  }
+  if (result.shown) {
+    if (key === 'faces') expect.soft([name, 'Esika, God of the Tree'], at).toContain(result.text);
+    else expect.soft(result.text, at).toBe(name || 'Choose commander');
+    expect.soft(result.overflow, at).toEqual([0, 0]);
+    expect.soft(result.inside, at).toBe(true);
+    expect.soft(result.slack, at).toBeLessThan(1.5);
+    expect.soft(result.font, at).toBeGreaterThanOrEqual(12);
+    if (result.lines === 2)
+      for (const gap of result.gaps) expect.soft(gap, at).toBeGreaterThanOrEqual(4);
+    expect.soft(result.lines, at).toBeGreaterThan(0);
+    expect.soft(result.lines, at).toBeLessThanOrEqual(key === 'word' ? 1 : 2);
+  }
+  return result;
+}
+
+for (const face of ['system', 'dejavu'] as const) {
+  test(`commander name fits without moving the header in ${face}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    test.setTimeout(120000);
+    await fonts(page, face);
+    const show = commanderDeck(
+      page,
+      'The very long tale of two commanders and their unlikely allies',
+    );
+    await sweep(page, {
+      widths: [1600, 1920, 2560],
+      height: 900,
+      scales: [1, 1.25, 1.5, 2],
+      each: async ({ width, scale, where }) => {
+        let before;
+        for (const key of Object.keys(commanders) as CommanderCase[]) {
+          await show(key);
+          if (scale === 1 || scale === 2)
+            await capture(page, `${face}-${width}-${scale}-${key}`, page.locator('.detail-header'));
+          const layout = await commanderLayout(page, key, where);
+          if (width === 2560 || (width === 1920 && scale === 1))
+            expect.soft(layout.shown, where + key).toBe(true);
+          before ??= layout;
+          expect.soft(layout.fixed, where + key).toEqual(before.fixed);
+          expect.soft(layout.height, where + key).toBe(before.height);
+        }
+      },
+    });
+  });
+}
+
+test('commander name fits across the icon switch', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  test.setTimeout(120000);
+  const show = commanderDeck(page, 'Partners');
+  await show('pair');
+  let named = false;
+  await sweep(page, {
+    widths: [...Array.from({ length: 65 }, (_, i) => 1280 + 20 * i), 1599, 1601].sort(
+      (a, b) => a - b,
+    ),
+    each: async ({ where, width }) => {
+      const layout = await commanderLayout(page, 'pair', where);
+      if (width === 1280) expect.soft(layout.shown, where).toBe(false);
+      if (named || width >= 1599) expect.soft(layout.shown, where).toBe(true);
+      named = layout.shown;
+      if (width === 1280 || Math.abs(width - 1600) <= 20) {
+        await show('short');
+        const short = await commanderLayout(page, 'short', where);
+        expect.soft(short.shown, where).toBe(true);
+        expect.soft(short.fixed, where).toEqual(layout.fixed);
+        await show('pair');
+      }
+    },
+  });
 });
 
 test('the count, the price and the tags stand on one baseline', async ({ page, context }, info) => {
@@ -749,29 +1008,36 @@ test('Free arrange columns stay level under names of one, two and three lines', 
   await view.getByRole('switch', { name: 'Show prices' }).click();
   await view.getByRole('button', { name: 'Done' }).click();
   await pickDeckLayout(page, 'Free arrange');
-  const names = ['Ramp', 'Late game answers', 'Cards that might come out later'];
+  const names = [
+    'Ramp',
+    'Late game',
+    'Late game answers',
+    'Answers for opponents and late game cuts',
+  ];
   for (const [i, name] of names.entries()) {
-    await page.locator('.col-edit-hint').nth(i).click();
+    await page.locator('.col-options').nth(i).click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
     await page.locator('.col-label-input').fill(name);
     await page.locator('.col-label-input').press('Enter');
   }
   await settle(page);
+  await checkHeadings(page, 14, false, true);
   const columns = await page.locator('.free-col').evaluateAll((cols) =>
-    cols.slice(0, 3).map((col) => {
+    cols.slice(0, 4).map((col) => {
       const top = (selector: string) =>
         Math.round(col.querySelector(selector)!.getBoundingClientRect().top);
       const words = document.createRange();
       words.selectNodeContents(col.querySelector('.free-col-label')!);
       return {
         lines: new Set(Array.from(words.getClientRects(), (r) => Math.round(r.top))).size,
-        count: top('.group-count'),
+        first: Math.round(words.getClientRects()[0].top),
         price: top('.group-price'),
         card: top('.free-card'),
       };
     }),
   );
-  expect(columns.map((c) => c.lines)).toEqual([1, 2, 3]);
-  for (const key of ['count', 'price', 'card'] as const)
+  expect(columns.map((c) => c.lines)).toEqual([1, 1, 2, 3]);
+  for (const key of ['first', 'price', 'card'] as const)
     expect.soft(new Set(columns.map((c) => c[key])).size, JSON.stringify(columns)).toBe(1);
 
   // Renaming the tallest name moves no card, in its own column or in the others.
@@ -780,18 +1046,21 @@ test('Free arrange columns stay level under names of one, two and three lines', 
       .locator('.free-card')
       .evaluateAll((all) => Array.from(all, (c) => Math.round(c.getBoundingClientRect().top)));
   const still = await cards();
-  await page.locator('.col-edit-hint').nth(2).click();
+  await page.locator('.col-options').nth(3).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
   await expect(page.locator('.col-label-input')).toBeFocused();
   await settle(page);
   expect(await cards()).toEqual(still);
   await page.keyboard.press('Escape');
   await expect(page.locator('.col-label-input')).toHaveCount(0);
-  await expect(page.locator('.col-edit-hint').nth(2)).toBeFocused();
+  await expect(page.locator('.col-options').nth(3)).toBeFocused();
   await settle(page);
   expect(await cards()).toEqual(still);
 
   // The field takes focus as it opens: the keys alone rename the column.
-  await page.locator('.col-edit-hint').first().focus();
+  await page.locator('.col-options').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('.col-label-input')).toBeFocused();
   await page.keyboard.type('Draw');

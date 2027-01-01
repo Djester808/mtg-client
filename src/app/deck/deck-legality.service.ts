@@ -241,7 +241,11 @@ export class DeckLegalityService {
     const { minCards: min, maxCards: max } = deck.legality ?? {};
     const wrong = !deck.legalityCheck && !!deck.legality?.issues.includes('DeckSize');
     if (min == null) return { text: formatCount(total), wrong };
-    return { text: min === max ? `${formatCount(total)} of ${min}` : `${formatCount(total)} (at least ${min})`, wrong };
+    return {
+      text:
+        min === max ? `${formatCount(total)} of ${min}` : `${formatCount(total)} (at least ${min})`,
+      wrong,
+    };
   }
 
   formatLabel(format: string | null): string {

@@ -706,6 +706,112 @@ describe('SelectMenuComponent', () => {
     }
   });
 
+  // A panel still opening moves its button with no scroll (MtgEngine#1198).
+  describe('pressed while a panel round it is still opening', () => {
+    let pane: HTMLElement;
+    let entrance: Animation;
+
+    beforeEach(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      pane = document.createElement('div');
+      pane.style.cssText =
+        'position:fixed;top:20px;left:40px;width:240px;height:100px;overflow:auto';
+      host.before(pane);
+      pane.append(host);
+      host.style.cssText = 'display:block;height:500px;padding-top:150px';
+      pane.scrollTop = 120;
+      entrance = pane.animate(
+        [{ transform: 'translateY(30px)' }, { transform: 'none' }],
+        1_000_000,
+      );
+    });
+
+    afterEach(() => pane.remove());
+
+    const list = () => document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+    const ended = async () => {
+      entrance.finish();
+      await entrance.finished;
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+    const scroll = (el: Element | Document) => el.dispatchEvent(new Event('scroll'));
+
+    it('stays open for the late scroll, and stands at its button at the end', async () => {
+      button().click();
+      list().style.animation = 'none';
+      const early = button().getBoundingClientRect().bottom;
+      entrance.currentTime = 500_000;
+      expect(button().getBoundingClientRect().bottom).toBeLessThan(early);
+      scroll(pane);
+      scroll(document);
+      expect(component.open).toBeTrue();
+
+      await ended();
+      expect(list().getBoundingClientRect().top).toBeCloseTo(
+        button().getBoundingClientRect().bottom + 6,
+        0,
+      );
+      // The button is where it was placed: a late scroll now leaves the list too.
+      scroll(pane);
+      expect(component.open).toBeTrue();
+    });
+
+    for (const side of ['scrollTop', 'scrollLeft'] as const)
+      it(`closes for a ${side} made under the open list`, () => {
+        fixture.nativeElement.style.cssText += ';width:600px;max-width:none';
+        button().click();
+        entrance.currentTime = 500_000;
+        const before = pane[side];
+        pane[side] += 20;
+        expect(pane[side]).toBe(before + 20);
+        scroll(pane);
+        expect(component.open).toBeFalse();
+      });
+
+    it('keeps the place in a long list it had scrolled', async () => {
+      component.options = Array.from({ length: 40 }, (_, i) => ({
+        value: 'v' + i,
+        label: 'Value ' + i,
+      }));
+      fixture.detectChanges();
+      button().click();
+      const choices = list().querySelector<HTMLElement>('.choices')!;
+      choices.style.cssText = 'max-height:100px;overflow:auto';
+      choices.scrollTop = 60;
+      await ended();
+      expect(choices.scrollTop).toBe(60);
+    });
+
+    it('leaves a list that closed before the end alone', async () => {
+      button().click();
+      const menu = list();
+      component.dismiss();
+      menu.style.left = '1px';
+      await ended();
+      expect(menu.style.left).toBe('1px');
+    });
+
+    it('does not wait for motion that never ends, or for motion beside it', () => {
+      entrance.cancel();
+      const beside = document.body.appendChild(document.createElement('div'));
+      const other = beside.animate([{ opacity: 0 }, { opacity: 1 }], 1_000_000);
+      const spinner = pane.animate([{ opacity: 0.5 }, { opacity: 1 }], {
+        duration: 1000,
+        iterations: Infinity,
+      });
+      try {
+        button().click();
+        pane.style.top = '40px';
+        scroll(pane);
+        expect(component.open).toBeFalse();
+      } finally {
+        other.cancel();
+        spinner.cancel();
+        beside.remove();
+      }
+    });
+  });
+
   // Only a scroll of something that holds the trigger can be the late scroll that revealed it.
   // Any other list scrolling while the menu is open is the user moving on, so the menu closes
   // even though its trigger stayed put.

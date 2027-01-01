@@ -1,4 +1,5 @@
 import {
+  Attribute,
   booleanAttribute,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -15,6 +16,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { TileRetryQueue } from './tile-retry-queue';
+import { coverArt } from '../../utils/cover-art';
 
 /** The surrounding link or card button already supplies the accessible name.
  * One native image request gives both the artwork and a reliable failure signal. */
@@ -39,7 +41,7 @@ import { TileRetryQueue } from './tile-retry-queue';
     }
     @if (missing) {
       @if (name) {
-        <span class="message"
+        <span class="message" [class.waiting]="!failed()"
           ><b>{{ name }}</b>
           @if (failed()) {
             <span>Picture didn't load</span>
@@ -112,9 +114,21 @@ import { TileRetryQueue } from './tile-retry-queue';
       padding: var(--tile-name-top, 8px) 8px 8px;
     }
     /* A face with room takes the reader's text size; the cap above is for thumbnails. */
-    @container (width >= 160px) {
+    @container (width >= 150px) {
       :host([framed].fixed-face) .message {
         font-size: calc(12px * var(--text-scale, 1));
+      }
+    }
+    /* The narrowest of those faces: full size up to 160% text, held there past it, with the
+       sides drawn in so "Krallenhorde" stays one word. No extra 10% on a large-text name,
+       which wraps a two-faced one past the bottom. */
+    @container (150px <= width < 160px) {
+      :host([framed].fixed-face) .message {
+        font-size: min(calc(12px * var(--text-scale, 1)), 12.8cqw);
+        padding-inline: 4px;
+      }
+      :host-context([data-large-text]).fixed-face .message b {
+        font-size: inherit;
       }
     }
     @container (width < 150px) {
@@ -161,6 +175,14 @@ import { TileRetryQueue } from './tile-retry-queue';
     b {
       color: var(--text-primary);
       font-size: 1.1em;
+    }
+    /* The slot prints the name itself; the box says only that the picture failed. */
+    :host(.captioned) b {
+      display: none;
+    }
+    /* With the name outside the box, a waiting picture has nothing else to show. */
+    :host(.captioned) .message.waiting + i {
+      display: grid;
     }
     @container (width < 90px) {
       :host([framed]) .message span {
@@ -228,7 +250,7 @@ export class TileArtComponent implements OnDestroy {
   private image?: HTMLImageElement;
   private timer?: ReturnType<typeof setTimeout>;
 
-  constructor() {
+  constructor(@Attribute('cover') private readonly cover: string | null) {
     this.host.setAttribute('aria-hidden', 'true');
   }
 
@@ -239,6 +261,7 @@ export class TileArtComponent implements OnDestroy {
   /** A changed printing, cover or face gets its own attempt after a failed load. */
   @Input({ required: true }) set src(url: string | null | undefined) {
     this.stop();
+    if (this.cover !== null) url = coverArt(url);
     this.url = url?.trim() ? url : '';
     this.attempts = this.url ? [0] : [];
     this.failed.set(false);

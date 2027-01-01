@@ -114,10 +114,33 @@ function choice(
   return undefined;
 }
 
+export interface MarkActions {
+  chosen: (section: InsightChart, point: InsightPoint) => boolean | undefined;
+  choose: (section: InsightChart, point: InsightPoint) => void;
+  lookup: ChartActions['lookup'];
+  /** A mark with no count is shown, but is no button and no stop unless it is the chosen one. */
+  skipEmpty?: boolean;
+}
+
+export function markActions(actions?: ChartActions | MarkActions): MarkActions | undefined {
+  if (!actions || 'chosen' in actions) return actions;
+  return {
+    chosen: (section, point) => choice(actions.filters, section, point)?.active,
+    choose: (section, point) => {
+      choice(actions.filters, section, point)!.select();
+      actions.changed();
+    },
+    lookup: actions.lookup,
+  };
+}
+
 @Directive({ selector: '[appChart]', standalone: true })
 export class ChartGroupDirective {
   readonly section = input.required<InsightChart>({ alias: 'appChart' });
-  readonly actions = input<ChartActions>();
+  readonly actions = input<MarkActions | undefined, ChartActions | MarkActions | undefined>(
+    undefined,
+    { transform: markActions },
+  );
   readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   @HostBinding('attr.role') get role() {
     return this.actions() ? 'group' : null;
@@ -128,8 +151,15 @@ export class ChartGroupDirective {
   readonly current = signal(0);
   readonly tabStop = computed(() => {
     const chart = this.section();
-    return Math.min(this.current(), (chart.slices ?? chart.points).length - 1);
+    const marks: readonly InsightPoint[] = chart.slices ?? chart.points;
+    const at = Math.min(this.current(), marks.length - 1);
+    return marks[at] && this.skips(marks[at]) ? marks.findIndex((m) => !this.skips(m)) : at;
   });
+  /** Shown, but no button and no stop: see MarkActions.skipEmpty. */
+  skips(point: InsightPoint): boolean {
+    const a = this.actions();
+    return !!a?.skipEmpty && !point.value && !a.chosen(this.section(), point);
+  }
 }
 
 // The shared tablist selects on movement. Here arrows only preview a mark.
@@ -147,14 +177,15 @@ export class ChartMarkDirective {
   readonly proxy = input(false);
   readonly button = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly actions = computed(() => this.group?.actions());
+  private readonly skipped = computed(() => !!this.group?.skips(this.point()));
   readonly selected = computed(() => {
     const a = this.actions();
-    return a && choice(a.filters, this.group!.section(), this.point());
+    return this.skipped() ? undefined : a?.chosen(this.group!.section(), this.point());
   });
   readonly enabled = computed(
     () =>
       !!(
-        this.selected() ||
+        this.selected() !== undefined ||
         (this.actions() && this.group!.section().money && this.point().oracleId)
       ),
   );
@@ -164,7 +195,7 @@ export class ChartMarkDirective {
 
   readonly tab = computed(() => {
     if (!this.actions()) return this.passive() ? null : 0;
-    if (this.proxy() || !this.role()) return null;
+    if (this.proxy() || !this.role() || this.skipped()) return null;
     if (this.passive() && !this.group!.section().money) return -1;
     return this.index() === this.group!.tabStop() ? 0 : -1;
   });
@@ -172,16 +203,23 @@ export class ChartMarkDirective {
     return this.role();
   }
   @HostBinding('attr.tabindex') get tabIndex() {
-    return this.tab();
+    // A mark undone while it has nothing in it is no stop any more, but keeps the focus it holds.
+    const held = this.skipped() && this.button === document.activeElement;
+    // Chrome makes an SVG shape with a focus listener a tab stop of its own; a drawing's key is not one.
+    const drawn = this.proxy() && this.button instanceof SVGElement;
+    return this.tab() ?? (held || drawn ? -1 : null);
   }
   @HostBinding('attr.aria-pressed') get state() {
-    return this.proxy() ? null : this.selected()?.active;
+    return this.proxy() ? null : this.selected();
   }
   @HostBinding('class.chart-selected') get highlighted() {
-    return this.selected()?.active;
+    return this.selected();
   }
   @HostBinding('class.chart-action') get interactive() {
     return this.enabled();
+  }
+  @HostBinding('class.chart-empty') get empty() {
+    return this.skipped();
   }
 
   @HostListener('focus') focus() {
@@ -190,7 +228,10 @@ export class ChartMarkDirective {
   @HostListener('click') activate() {
     if (!this.actions()) return;
     if (this.proxy()) {
-      const legend = this.group!.host.querySelectorAll<HTMLElement>('.pc-legend-row')[this.index()];
+      // The drawing's key: its legend rows, or a host's own rows named after their marks.
+      const legend =
+        this.group!.host.querySelector<HTMLElement>(`[data-mark-key="${this.point().label}"]`) ??
+        this.group!.host.querySelectorAll<HTMLElement>('.pc-legend-row')[this.index()];
       legend.focus({ preventScroll: true });
       legend.click();
       return;
@@ -204,10 +245,8 @@ export class ChartMarkDirective {
       return;
     }
     this.button.focus({ preventScroll: true });
-    const pick = this.selected();
-    if (pick) {
-      pick.select();
-      this.actions()!.changed();
+    if (this.selected() !== undefined) {
+      this.actions()!.choose(this.group!.section(), this.point());
     } else this.actions()!.lookup(this.point(), this.button, this.group!.section().title);
   }
   @HostListener('keydown', ['$event']) key(event: KeyboardEvent) {
@@ -223,9 +262,12 @@ export class ChartMarkDirective {
     if (!step) return;
     event.preventDefault();
     const marks = Array.from(
-      this.group!.host.querySelectorAll<HTMLElement>('[tabindex]:not([inert] *):not(.key *)'),
+      this.group!.host.querySelectorAll<HTMLElement>(
+        '[tabindex]:not([inert] *):not(.key *):not(.pc-wrap *)',
+      ),
     );
-    const i = this.index();
+    // Skipped marks have no stop, so there the place in the list is not the index.
+    const i = this.group!.actions()?.skipEmpty ? marks.indexOf(this.button) : this.index();
     marks[(i + step + marks.length) % marks.length]?.focus();
   }
 }
@@ -244,7 +286,8 @@ export function insightRowFocus() {
     if (!before || before === rows) return;
     const mark = document.activeElement;
     if (!(mark instanceof HTMLElement) || !host.contains(mark)) return;
-    const old = before[Array.from(host.querySelectorAll('[tabindex]')).indexOf(mark)];
+    const stops = host.querySelectorAll('[tabindex]:not(.pc-wrap *), .chart-empty');
+    const old = before[Array.from(stops).indexOf(mark)];
     if (!old) return;
     const index = rows.findIndex((row) => (row.key ?? row.label) === (old.key ?? old.label));
     if (index < 0) return;

@@ -1,12 +1,16 @@
 import { Injectable, inject } from '@angular/core';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { HostChoices } from '../../components/collection-filters/collection-filters.component';
-import { CardFilters, NO_BROKEN_CARD_HINT } from '../../models/card-filters';
+import { CardFilters, CardFilterState, NO_BROKEN_CARD_HINT } from '../../models/card-filters';
 import { deckStatus } from '../deck-status/deck-status';
 import { CollectionCardDto } from '../../models/card.models';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
-import { CardGridFilterService } from '../../services/card-grid-filter.service';
+import {
+  CardGridFilterService,
+  CardGroupMode,
+  isLand,
+} from '../../services/card-grid-filter.service';
 import { CollectionChoices } from '../../services/collection-api.service';
 import { DeckCommanders } from '../deck-commanders';
 import { DeckLegalityService } from '../deck-legality.service';
@@ -19,7 +23,7 @@ import { DeckLegalityService } from '../deck-legality.service';
 export class DeckViewState {
   private readonly gridFilter = inject(CardGridFilterService);
   private readonly legality = inject(DeckLegalityService);
-  readonly filters = new CardFilters();
+  filters = new CardFilters();
   board: BoardKey = 'main';
   /** Oracle ids in the account's collections; null until they are known. */
   owned: Set<string> | null = null;
@@ -46,6 +50,18 @@ export class DeckViewState {
     return cards;
   }
 
+  private stacks?: { cards: CollectionCardDto[]; mode: CardGroupMode; count: number };
+
+  /** Filters hide stacks without changing the width the full board gives them.
+   * Cache separately so the filtered and full cuts do not evict each other on every pass. */
+  stackCount(deck: DeckDetailDto, mode: CardGroupMode): number {
+    const cards = this.boardCards(deck);
+    if (this.stacks?.cards !== cards || this.stacks.mode !== mode) {
+      this.stacks = { cards, mode, count: this.gridFilter.sections(cards, mode).length };
+    }
+    return this.stacks.count;
+  }
+
   private shownMemo?: {
     base: CollectionCardDto[];
     owned: Set<string> | null;
@@ -54,12 +70,17 @@ export class DeckViewState {
     cards: CollectionCardDto[];
   };
 
+  /** The bar's choices as the shared rules read them for a deck. */
+  private state(): CardFilterState {
+    return { ...this.filters.toState(), landsOffCurve: true };
+  }
+
   /**
    * The open board narrowed by the bar. The shared rules are CardGridFilterService's, the
    * collection's too; ownership and rules are things only a deck can ask.
    */
   filtered(deck: DeckDetailDto): CollectionCardDto[] {
-    const base = this.gridFilter.apply(this.boardCards(deck), this.filters.toState());
+    const base = this.gridFilter.apply(this.boardCards(deck), this.state());
     const { owned: want, breaksRule } = this.filters;
     if (!want && !breaksRule) return base;
     const broken = this.broken(deck);
@@ -131,6 +152,31 @@ export class DeckViewState {
     return this.copiesOf(this.filtered(deck));
   }
 
+  private insightsMemo?: { shown: CollectionCardDto[]; filters: CardFilters; commanders: number };
+
+  /** The bar mutates its object in place. A new filtered result also invalidates the chart marks. */
+  insights(deck: DeckDetailDto) {
+    const shown = this.filtered(deck);
+    if (this.insightsMemo?.shown === shown) return this.insightsMemo;
+    const filters = this.filters;
+    const commanders =
+      this.board === 'main'
+        ? new Set(
+            deck.cards
+              .filter(
+                (c) =>
+                  (c.board ?? 'main') === 'main' &&
+                  DeckCommanders.isSelected(deck, c) &&
+                  this.gridFilter.matches(c, this.state()) &&
+                  this.hasOwnership(c, filters.owned) &&
+                  (!filters.breaksRule || this.broken(deck).has(c.id)),
+              )
+              .map((c) => c.oracleId),
+          ).size
+        : 0;
+    return (this.insightsMemo = { shown, filters, commanders });
+  }
+
   private choicesMemo?: {
     cards: CollectionCardDto[];
     owned: Set<string> | null;
@@ -172,7 +218,10 @@ function boardChoices(
   const facets = {
     types: [...present.types],
     colors: [...present.colors],
-    cmc: [...present.cmc],
+    // Mana value 0 is offered only where something other than a land costs 0.
+    cmc: [...present.cmc].filter(
+      (v) => v !== '0' || cards.some((c) => c.cardDetails?.manaValue === 0 && !isLand(c)),
+    ),
     rarities: [...present.rarities],
     set: [...sets]
       .map(([code, name]) => ({ code, name }))
@@ -182,7 +231,7 @@ function boardChoices(
   const has: Record<keyof typeof facets, (c: CollectionCardDto) => boolean> = {
     types: (c) => !!c.cardDetails?.cardTypes?.some((type) => type === facets.types[0]),
     colors: (c) => !!c.cardDetails,
-    cmc: (c) => !!c.cardDetails,
+    cmc: (c) => !!c.cardDetails && !isLand(c),
     rarities: (c) => c.cardDetails?.rarity === facets.rarities[0],
     set: (c) => !!c.cardDetails?.setCode,
   };

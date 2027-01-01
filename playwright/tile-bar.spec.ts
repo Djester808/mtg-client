@@ -888,7 +888,7 @@ async function expectBarFits(bar: Locator, ctl: number, copies: number, at: stri
     else expectAtLeastPx(b.w, ctl, at, true);
     expect(b.hit, at).toBe(true);
   }
-  expect(seen.text, at).toBe(copies === 9999 ? '9,999' : String(copies));
+  expect(seen.text, at).toBe(copies === 9999 ? '9.9K' : String(copies));
   expect(seen.whole, at).toBe(true);
   expect(seen.size, at).toBeGreaterThanOrEqual(12);
   await expect(middle(bar)).toHaveAccessibleName(

@@ -164,7 +164,9 @@ export function setLayouts(
     const value = sum(folded) + (tail?.value ?? 0);
     const count = folded.filter((p) => p.setCode).length + tailCount;
     const label = tail && !tailCount ? 'Other sets' : otherSets(count);
-    const more = tailCount ? ` and ${formatCount(tailCount)} more set${tailCount === 1 ? '' : 's'}` : '';
+    const more = tailCount
+      ? ` and ${formatCount(tailCount)} more set${tailCount === 1 ? '' : 's'}`
+      : '';
     const names = folded.map((p) => p.label).join(', ');
     const name = markText(label, value, total).name + ` (${names}${more})`;
     layouts.push(
@@ -406,7 +408,7 @@ function normalizedPoints(title: string, section: CollectionInsight) {
   return title === 'Mana curve' && points.length ? curve(points) : points;
 }
 
-function displayChart(
+export function displayChart(
   title: string,
   section: CollectionInsight,
   points: InsightPoint[],

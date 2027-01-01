@@ -189,10 +189,8 @@
           [routerLink]="['/forum', post.id]"
           title="View deck: {{ post.deckName }}"
         >
-          <div
-            class="post-cover"
-            [style.backgroundImage]="post.deckCoverUri ? 'url(' + post.deckCoverUri + ')' : null"
-          >
+          <div class="post-cover">
+            <app-tile-art cover framed *ngIf="post.deckCoverUri" [src]="post.deckCoverUri" />
             <div class="post-cover-overlay"></div>
             <div
               class="post-format-badge"
@@ -251,10 +249,9 @@
           [routerLink]="['/forum', post.id]"
           title="View deck: {{ post.deckName }}"
         >
-          <div
-            class="pr-cover"
-            [style.backgroundImage]="post.deckCoverUri ? 'url(' + post.deckCoverUri + ')' : null"
-          ></div>
+          <div class="pr-cover">
+            <app-tile-art cover framed *ngIf="post.deckCoverUri" [src]="post.deckCoverUri" />
+          </div>
 
           <div class="pr-main">
             <!-- The name owns its row. The format badge used to sit beside it and took 88px

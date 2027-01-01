@@ -1,5 +1,6 @@
+import { SignInReturn } from '../services/sign-in-return.service';
 import { TileArtComponent } from '../components/tile-art/tile-art.component';
-import { loadFailure } from '../utils/http-error.utils';
+import { loadFailure, SIGN_IN_SEARCH } from '../utils/http-error.utils';
 import { CardOpenDirective } from '../shared/card-open.directive';
 import {
   Component,
@@ -30,6 +31,7 @@ import { CardDto, PrintingDto } from '../models/card.models';
 import { CardApiService } from '../services/card-api.service';
 import { PrintingsService } from '../services/printings.service';
 import { ManaCostComponent } from '../components/mana-cost/mana-cost.component';
+import { shownPrintingId } from '../components/card-modal/card-modal-price.pipe';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { CardSearchBase } from '../components/card-search-base';
 import { FilterFacetsComponent } from '../components/filter-facets/filter-facets.component';
@@ -63,6 +65,7 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
 export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
   // Filter/query/paging state and toggles live in CardSearchBase.
 
+  readonly signInSearch = SIGN_IN_SEARCH;
   readonly PAGE_SIZE = 60;
   searchFailed: { message: string } | null = null;
 
@@ -88,8 +91,27 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
     private printings: PrintingsService,
     private cdr: ChangeDetectorRef,
     private elRef: ElementRef,
+    login: SignInReturn,
   ) {
     super();
+    const saved = login.keep(this, () => ({
+      text: this.searchText.value,
+      filters: this.filters,
+      matchCase: this.matchCase,
+      matchWord: this.matchWord,
+      useRegex: this.useRegex,
+      setQuery: this.setQuery,
+      setDropOpen: this.setDropOpen,
+    }));
+    if (saved) {
+      Object.assign(this.filters, saved.filters);
+      this.matchCase = saved.matchCase;
+      this.matchWord = saved.matchWord;
+      this.useRegex = saved.useRegex;
+      this.setQuery = saved.setQuery;
+      this.setDropOpen = saved.setDropOpen;
+      this.searchText.setValue(saved.text);
+    }
   }
 
   @HostListener('document:click', ['$event'])
@@ -102,7 +124,10 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     // Reload set list whenever non-set filters change
-    combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
+    combineLatest([
+      this.searchText.valueChanges.pipe(startWith(this.searchText.value)),
+      this.filterChange$,
+    ])
       .pipe(
         debounceTime(350),
         map(([text]) => this.buildNonSetQuery(text ?? '')),
@@ -118,7 +143,10 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       });
 
-    combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
+    combineLatest([
+      this.searchText.valueChanges.pipe(startWith(this.searchText.value)),
+      this.filterChange$,
+    ])
       .pipe(
         debounceTime(350),
         map(([text]) => ({
@@ -216,16 +244,15 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
     this.modalFlipped = false;
     const cached = this.printings.cached(card.oracleId);
     this.modalPrintings = cached ?? [];
-    this.modalViewScryfallId = cached?.[0]?.scryfallId ?? null;
+    this.modalViewScryfallId = shownPrintingId(this.modalPrintings, card);
     if (!cached) {
       this.printings
         .get(card.oracleId)
         .pipe(takeUntil(this.destroy$))
         .subscribe((printings) => {
-          if (this.selectedCard?.oracleId === card.oracleId) {
+          if (this.selectedCard === card) {
             this.modalPrintings = printings;
-            if (!this.modalViewScryfallId && printings.length)
-              this.modalViewScryfallId = printings[0].scryfallId;
+            this.modalViewScryfallId = shownPrintingId(printings, card, this.modalViewScryfallId);
           }
           this.cdr.markForCheck();
         });

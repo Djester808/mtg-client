@@ -503,10 +503,10 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(menu()!.textContent).toContain('Needs a connection');
   });
 
-  it('fits the mark and grouped count on the smallest tile and speaks the full count', () => {
+  it('fits the mark and short count on the smallest tile and speaks the full count', () => {
     host.width = 44.5;
     show(counts(0, 9999));
-    expect(shown()).toBe('✦9,999');
+    expect(shown()).toBe('✦9.9K');
     expect(middle().querySelector<HTMLElement>('.sr-only')!.innerText).toBe(
       'Foil, 9,999 copies of Arcane Signet. Change copies, finish or printing',
     );

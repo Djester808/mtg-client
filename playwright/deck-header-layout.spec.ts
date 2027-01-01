@@ -477,7 +477,7 @@ test('Insights open at 1280 x 800 leaves the four controls on one row', async ({
 }, info) => {
   await openDeck(page, context, 1280, 800);
   await page.locator('.deck-insights-btn').click();
-  await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
+  await expect(page.locator('.side-panel app-deck-insights').first()).toBeVisible();
   await settle(page);
   const row = await toolbar(page);
   for (const [name, box] of Object.entries(row)) {
@@ -627,7 +627,8 @@ test('at 200% text a phone keeps headings whole and Free arrange shows a card', 
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await settle(page);
-    // The words' own lines: since #1157 the box keeps room for a second line of a long name.
+    await expect(page.locator('.free-col-header').first().locator('.col-options')).toBeInViewport();
+    // The words' own lines: LevelNames reserves the tallest neighbour's height.
     const lines = await page
       .locator('.free-col-label')
       .first()
@@ -1076,9 +1077,8 @@ for (const width of [900, 1000]) {
     await page.locator('.filter-bar .filters-trigger').click();
     await facetChips(page, 'types').getByRole('button', { name: 'Creature', exact: true }).click();
     await page.getByRole('button', { name: 'Done' }).click();
-    const chip = page.locator('.filter-token');
-    await expect(chip).toHaveCount(1);
-    expect((await chip.boundingBox())!.width).toBeGreaterThan(40);
+    await expect(page.locator('.filters-trigger .badge-count')).toHaveText('1');
+    await expect(page.locator('.filter-token')).toBeHidden();
     await ends('with a type filter');
   });
 }

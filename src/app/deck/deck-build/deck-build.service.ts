@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
-import { CardDto, CollectionCardDto } from '../../models/card.models';
+import { CardDto, CardFinish, CollectionCardDto } from '../../models/card.models';
 import { EMPTY_FILTER } from '../../models/card-filters';
 import { collectionValuation } from '../../models/collection-valuation';
 import { CardGridFilterService, CardSection } from '../../services/card-grid-filter.service';
@@ -118,10 +118,17 @@ export class DeckBuildService {
     return result;
   }
 
-  change(row: CollectionCardDto, delta: 1 | -1) {
-    this.store.dispatch(DeckActions.buildStep({ deckId: this.deck().id, row, delta }));
+  change(row: CollectionCardDto, delta: 1 | -1, finish?: CardFinish) {
+    this.store.dispatch(
+      DeckActions.buildStep({
+        deckId: this.deck().id,
+        row,
+        delta,
+        ...(finish && finish !== 'nonfoil' && delta === 1 ? { finish } : {}),
+      }),
+    );
   }
-  fromSearch(card: CardDto, delta: 1 | -1, printing: string | null) {
+  fromSearch(card: CardDto, delta: 1 | -1, printing: string | null, finish?: CardFinish) {
     const rows = this.byOracle().get(card.oracleId);
     // A row that names no printing stands for whichever one is shown, but only to remove it.
     const current =
@@ -142,6 +149,7 @@ export class DeckBuildService {
         addedAt: '',
       },
       delta,
+      finish,
     );
   }
 }

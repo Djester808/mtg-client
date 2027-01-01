@@ -129,7 +129,8 @@
         @if (search.searched && !search.loading && !search.searchError) {
           {{
             search.results.length
-              ? (search.results.length | number) + (search.results.length === 1 ? ' result' : ' results')
+              ? (search.results.length | number) +
+                (search.results.length === 1 ? ' result' : ' results')
               : 'No card matches'
           }}
         }
@@ -156,17 +157,11 @@
             [search]="true"
             [copies]="search.deckCount(card.oracleId)"
             [tile]="!phone()"
-            [row]="state.byOracle().get(card.oracleId)?.[0]"
-            [printing]="
-              search.selectedPrinting(
-                card.oracleId,
-                state.byOracle().get(card.oracleId)?.[0]?.scryfallId
-              )
-            "
+            [row]="searchRow(card)"
+            [printing]="search.selectedPrinting(card.oracleId, searchRow(card)?.scryfallId)"
             [warnings]="state.warnings(card)"
             (preview)="
-              state.previewRow = null;
-              search.openPreview(card, state.byOracle().get(card.oracleId)?.[0]?.scryfallId)
+              state.previewRow = null; search.openPreview(card, searchRow(card)?.scryfallId)
             "
             (step)="searchEdit(card, $event)"
           />
@@ -224,14 +219,17 @@
             @if (missing.count) {
               <div class="context">
                 <div>
-                  {{ missing.count | number }} {{ missing.count === 1 ? 'card' : 'cards' }} not owned&ngsp;
+                  {{ missing.count | number }} {{ missing.count === 1 ? 'card' : 'cards' }} not
+                  owned&ngsp;
                 </div>
                 <span>
                   @if (missing.unpriced === missing.count) {
                     {{ missing.unpriced | number }} without a price
                   } @else {
                     <strong>{{ missing.cost | currency: 'USD' }}</strong> to buy{{
-                      missing.unpriced ? ', ' + (missing.unpriced | number) + ' without a price' : ''
+                      missing.unpriced
+                        ? ', ' + (missing.unpriced | number) + ' without a price'
+                        : ''
                     }}
                   }
                 </span>
@@ -319,7 +317,8 @@
         [attr.aria-expanded]="sheet() === 'Rules'"
         (click)="sheet.set('Rules')"
       >
-        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ state.rules().length | number }}
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i
+        >{{ state.rules().length | number }}
       </button>
     } @else if (state.check() && state.rulesShown()) {
       <!-- The broken-rules button keeps its place, without its old count (#1024). -->

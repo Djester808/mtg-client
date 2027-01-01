@@ -25,6 +25,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { HeaderFitDirective } from '../../deck/deck-header/header-fit.directive';
 import { BackEntry } from '../../shared/back-entry';
 import { IntroState } from '../../shared/intro-state';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -69,6 +70,7 @@ const TAP_SLACK = 16;
     FilterChipsComponent,
     ColorModeComponent,
     ScrollEdgesDirective,
+    HeaderFitDirective,
     SelectMenuComponent,
     SetIconComponent,
     RetryHoldDirective,
@@ -107,6 +109,7 @@ export class CollectionFiltersComponent
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
   @ViewChild('done', { static: true }) private done!: ElementRef<HTMLButtonElement>;
   @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
+  @ViewChild(HeaderFitDirective) private fit?: HeaderFitDirective;
   @ViewChild(BinderSearchComponent) private search?: BinderSearchComponent;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -129,6 +132,8 @@ export class CollectionFiltersComponent
   activeFinish: ReadonlySet<string> = new Set();
   activeCondition: ReadonlySet<string> = new Set();
   tokens: FilterToken[] = [];
+  /** The deck's tool row: every filter but the one its search field already shows. */
+  rowTokens: FilterToken[] = [];
   activeCost: ReadonlySet<string> = new Set();
   activeColors: ReadonlySet<string> = new Set();
   activeTypes: ReadonlySet<string> = new Set();
@@ -245,6 +250,7 @@ export class CollectionFiltersComponent
         },
         remove: () => (filters.location = ''),
       });
+    this.rowTokens = this.tokens.filter((token) => !token.inField);
     this.activeCost = this.filters.activeAsSet(this.filters.cmc);
     // Chip rows are OnPush. A token removal changes these sets outside their own handlers.
     this.activeColors = new Set(this.filters.colors);
@@ -481,8 +487,13 @@ export class CollectionFiltersComponent
     token.remove();
     this.apply();
     this.cdr.detectChanges();
-    const rest = this.host.nativeElement.querySelectorAll<HTMLButtonElement>('.filter-token');
-    (rest[Math.min(index, rest.length - 1)] ?? this.trigger.nativeElement).focus();
+    // The next chip might just have come out of overflow. Fit before choosing focus.
+    this.fit?.fit();
+    const rest = this.host.nativeElement.querySelectorAll<HTMLButtonElement>(
+      '.filter-token:not(.is-spare)',
+    );
+    const next = this.fit ? rest[index] : rest[Math.min(index, rest.length - 1)];
+    (next ?? this.trigger.nativeElement).focus({ preventScroll: true });
   }
 
   /**

@@ -9,6 +9,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { UserAvatarComponent } from '../../components/user-avatar/user-avatar.component';
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { UserComment, UserProfile } from '../../models/profile.models';
 import { timeAgo as relativeTime } from '../../utils/time';
@@ -59,6 +60,7 @@ const COMMENT_PAGE_SIZE = 10;
     RouterModule,
     OracleSymbolsPipe,
     UserAvatarComponent,
+    TileArtComponent,
     ContentMenuComponent,
     TabKeysDirective,
     LoadErrorComponent,

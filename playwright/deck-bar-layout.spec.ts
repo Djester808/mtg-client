@@ -113,8 +113,7 @@ for (const [width, height] of [
     expect(box.y + box.height).toBeLessThanOrEqual(height);
   });
 
-// The token row makes the head taller. Unpinning it then took the bar, and the focus Done
-// returns to it, above the window.
+// Unpinning a filtered bar used to take the focus Done returns to above the window.
 for (const [width, height, scale] of [
   [1280, 800, 2],
   [1280, 560, 1],
@@ -165,25 +164,27 @@ test("the deck's own filter rows fit the panel at 200% text", async ({ page, con
   }
 });
 
-test('the first group on a phone starts 12px under the token row', async ({
+test('the first group on a phone keeps its 16px gap below View when filtered', async ({
   page,
   context,
 }, info) => {
   test.skip(info.project.name !== 'se-375');
   await open(page, context, 375, 667);
+  const gap = async () => {
+    await settle(page);
+    const above = (await view(page).boundingBox())!;
+    const group = (await page.locator('.groups-list > .cmc-group').first().boundingBox())!;
+    return group.y - above.y - above.height;
+  };
+  expect(await gap()).toBe(16);
   await page.locator('.filters-trigger').click();
   const panel = page.getByRole('dialog', { name: 'Filters' });
   await panel.locator('[data-chips="colors"]').getByRole('button', { name: 'Green' }).click();
   await panel.getByRole('button', { name: 'Done' }).click();
   await settle(page);
-  const under = () =>
-    page.evaluate(() => {
-      const above = document.querySelector('.filters-trigger')!.getBoundingClientRect().bottom;
-      const tokens = document.querySelector('.filter-tokens')?.getBoundingClientRect().bottom ?? 0;
-      const group = document.querySelector('.groups-list')!.firstElementChild!;
-      return Math.round(group.getBoundingClientRect().top - Math.max(above, tokens));
-    });
-  expect(await under()).toBeGreaterThanOrEqual(12);
+  await expect(page.locator('.filter-tokens')).toBeHidden();
+  await expect(page.locator('.filters-trigger .badge-count')).toHaveText('1');
+  expect(await gap()).toBe(16);
 });
 
 /** Search stops at the binder cap. Filters still opens against its button. */

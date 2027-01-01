@@ -48,6 +48,8 @@ export type { SelectMenuOption };
 })
 export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private leave?: () => void;
+  /** Reserve the largest plain choice so changing a filter never reflows its neighbors. */
+  @Input() fitOptions = false;
   @Input() options: SelectMenuOption[] = [];
   @Input() value: string | null = null;
   @Input() placeholder = 'Select';
@@ -234,8 +236,39 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     document.addEventListener('scroll', this.closeOnScroll, true);
     document.addEventListener('click', this.onDocClick, true);
     if (this.customFind && !this.sheet) this.followBoxChanges();
+    if (menu && !this.sheet) this.followOpening(menu, btn);
     this.opened.emit();
   }
+
+  /**
+   * The press can land while a panel round the button is still opening: its entrance moves the
+   * button under the list (MtgEngine#1198). Until it ends, where the button is says nothing
+   * about a scroll, so keep what was scrolled instead, and place the list again at the end.
+   */
+  private followOpening(menu: HTMLElement, btn: Element): void {
+    const host = this.host.nativeElement;
+    const moving = document.getAnimations().filter((a) => {
+      const effect = a.effect as KeyframeEffect;
+      return effect.target?.contains(host) && effect.getComputedTiming().endTime !== Infinity;
+    });
+    if (!moving.length) return;
+    const offsets = new Map<Element, string>();
+    for (let el: Element | null = host; el; el = el.parentElement)
+      offsets.set(el, `${el.scrollLeft} ${el.scrollTop}`);
+    this.openingScrolls = offsets;
+    // A panel closed again cancels its entrance; that counts as ended.
+    void Promise.allSettled(moving.map((a) => a.finished)).then(() => {
+      if (this.movedMenu !== menu) return;
+      this.openingScrolls = undefined;
+      this.openedAt = btn.getBoundingClientRect();
+      const list = menu.querySelector('.choices')!;
+      const at = list.scrollTop;
+      this.place(menu);
+      list.scrollTop = at;
+    });
+  }
+  /** What round the button was scrolled to, while a panel round it is still opening. */
+  private openingScrolls?: Map<Element, string>;
 
   /**
    * Viewport coordinates rely on lifting to body or the browser's top layer. Left in the
@@ -422,6 +455,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.leave = undefined;
     this.observer?.disconnect();
     this.boxObserver?.disconnect();
+    this.openingScrolls = undefined;
     window.visualViewport?.removeEventListener('resize', this.viewportChanged);
     window.visualViewport?.removeEventListener('scroll', this.viewportChanged);
     document.removeEventListener('scroll', this.closeOnScroll, true);
@@ -455,6 +489,10 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     const target = e.target;
     const around = target instanceof Element && target.contains(this.host.nativeElement);
     if (target instanceof Document || around) {
+      // A late event of a scroll made before the press, while the panel still moves the button.
+      const scroller = target instanceof Document ? target.documentElement : (target as Element);
+      if (this.openingScrolls?.get(scroller) === `${scroller.scrollLeft} ${scroller.scrollTop}`)
+        return;
       const now = this.host.nativeElement.querySelector('.asm-btn')?.getBoundingClientRect();
       if (now?.top === this.openedAt.top && now.left === this.openedAt.left) return;
       // A host's own lookup can shrink its box, and scroll it, under the person typing:

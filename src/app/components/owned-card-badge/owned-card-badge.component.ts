@@ -39,7 +39,9 @@ export class OwnedCardBadgeComponent implements OnChanges {
 
   /** The held finishes only, such as "6 regular, 1 foil". */
   split(...counts: number[]): string {
-    return CARD_FINISHES.map((finish, i) => (counts[i] ? `${formatCount(counts[i])} ${finish.short}` : ''))
+    return CARD_FINISHES.map((finish, i) =>
+      counts[i] ? `${formatCount(counts[i])} ${finish.short}` : '',
+    )
       .filter(Boolean)
       .join(', ');
   }

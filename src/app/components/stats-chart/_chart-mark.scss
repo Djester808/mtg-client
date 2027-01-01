@@ -1,4 +1,5 @@
 @use '../../../styles/layers';
+@use '../../../styles/breakpoints' as *;
 @mixin chart-tile {
   border: 1px solid var(--bg-surface);
   border-radius: 4px;
@@ -19,7 +20,8 @@
   .chart-action:is(.pc-legend-row, .sc-bar-row) {
     padding-inline: var(--space-2);
   }
-  .sc-vbar-col.chart-action {
+  // A column with no cards is no button, but it stays on its neighbours' baseline.
+  .sc-vbar-col:is(.chart-action, .chart-empty) {
     // Use the existing tooltip clearance above the count for the top of the frame.
     margin-block-start: calc(-1 * var(--space-2));
     padding-block: var(--space-2);
@@ -76,6 +78,22 @@
   }
   [tabindex='0']:first-of-type > [role='tooltip'] {
     inset-block: 100% auto;
+  }
+  // A host that names the choice elsewhere sets --chosen-tip: none. The chosen mark then
+  // shows its hint only while the pointer or the keyboard is on it.
+  .chart-selected:not(:focus-visible) {
+    > [role='tooltip'],
+    + [role='tooltip'] {
+      display: var(--chosen-tip, block);
+    }
+  }
+  @include can-hover {
+    .chart-selected:hover {
+      > [role='tooltip'],
+      + [role='tooltip'] {
+        display: block;
+      }
+    }
   }
 }
 

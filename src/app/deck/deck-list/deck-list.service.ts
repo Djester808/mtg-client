@@ -344,7 +344,13 @@ export class DeckListService {
         folder,
       ),
       () => {
-        const message = deck.name + ' moved to position ' + formatCount(to + 1) + ' of ' + formatCount(items.length) + '.';
+        const message =
+          deck.name +
+          ' moved to position ' +
+          formatCount(to + 1) +
+          ' of ' +
+          formatCount(items.length) +
+          '.';
         this.message.set(message);
         // Cancel an older GET through the load effect's switchMap. Never replay stale summaries.
         if (this.loading() || this.decks() !== all) this.store.dispatch(DeckActions.loadDecks());

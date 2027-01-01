@@ -57,14 +57,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  StatsChartComponent,
-  ChartEntry,
-} from '../../components/stats-chart/stats-chart.component';
-import {
-  ChartType,
-  ChartTypeToggleComponent,
-} from '../../components/chart-type-toggle/chart-type-toggle.component';
+import { DeckInsightsComponent } from '../deck-insights/deck-insights.component';
 import {
   BoardKey,
   BoardSwitchComponent,
@@ -74,7 +67,7 @@ import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ActionsSubject, ScannedActionsSubject, Store } from '@ngrx/store';
 import { ofType } from '@ngrx/effects';
-import type { DeckState } from '../../store/deck/deck.reducer';
+import { oneCopy, type DeckState } from '../../store/deck/deck.reducer';
 import { libraryLimits } from '../../models/library-limits';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { sessionChanges } from '../../store/session-boundary';
@@ -123,7 +116,6 @@ import {
 } from '../../services/card-grid-filter.service';
 import { DeckLegalityService } from '../deck-legality.service';
 import { COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS } from '../deck-formats';
-import { DeckStatsService, DeckStats } from '../deck-stats.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
@@ -138,6 +130,7 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
 import { HeaderFitDirective } from '../deck-header/header-fit.directive';
+import { LabelFitDirective } from '../deck-header/label-fit.directive';
 import { LevelNamesDirective } from '../deck-header/level-names.directive';
 import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -187,6 +180,7 @@ import { PublishWindow } from '../../store/forum/publish-window';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { CardOpenDirective } from '../../shared/card-open.directive';
+import { PressHoldsDirective } from '../../shared/press-holds.directive';
 import { isTouchTap } from '../../shared/touch-tap';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { finishTotal } from '../../models/card-finishes';
@@ -243,6 +237,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   standalone: true,
   imports: [
     HeaderFitDirective,
+    LabelFitDirective,
     LevelNamesDirective,
     TileArtComponent,
     SecondaryCommanderComponent,
@@ -259,8 +254,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     DeckSuggestionsPanelComponent,
     ManaSuggestPanelComponent,
     DeckRefinePanelComponent,
-    StatsChartComponent,
-    ChartTypeToggleComponent,
+    DeckInsightsComponent,
     BoardSwitchComponent,
     BoardOverlayDirective,
     HeightVarDirective,
@@ -276,6 +270,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     ConfirmDialogComponent,
     DialogFocusDirective,
     MenuKeysDirective,
+    PressHoldsDirective,
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
@@ -395,17 +390,24 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return names;
   }
 
-  commanderName(deck: DeckDetailDto, frontOnly = false): string | null {
+  private readonly commanderLabels = new WeakMap<
+    DeckDetailDto,
+    { full: string | null; front: string | null }
+  >();
+
+  commanderName(deck: DeckDetailDto) {
+    const cached = this.commanderLabels.get(deck);
+    if (cached) return cached;
     const primary = this.commanderCard(deck)?.cardDetails?.name;
     const partner = deck.secondaryCommanderOracleId
       ? deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId)?.cardDetails?.name
       : null;
-    return (
-      [primary, partner]
-        .filter((name): name is string => !!name)
-        .map((name) => (frontOnly ? name.split(' // ')[0] : name))
-        .join(' + ') || null
-    );
+    const names = [primary, partner].filter((name): name is string => !!name);
+    const full = names.join(' + ');
+    const front = names.map((name) => name.split(' // ')[0]).join(' + ');
+    const labels = { full: full || null, front: front === full ? null : front };
+    this.commanderLabels.set(deck, labels);
+    return labels;
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
@@ -442,11 +444,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** Format is in the panel, after the whole board in tab order: focus goes in with it. */
   openRules(): void {
     this.openSidePanel('rules', () => this.focusDrawerClose());
-  }
-
-  /** True while a Free arrange column has a width of its own. */
-  get hasWideColumn(): boolean {
-    return this.freeColumns.some((col) => !!col.width);
   }
 
   pickMore(id: string, deck: DeckDetailDto): void {
@@ -591,6 +588,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
+  // Like collection Insights, refresh the OnPush bar even if every visible card matched.
+  onInsightFilter(): void {
+    this.view.filters = Object.assign(new CardFilters(), this.filters);
+    this.onFiltersChanged();
+  }
+
   onFiltersChanged(): void {
     keepFilters(this.publicationDrafts.owner(), 'deck', this.deckId, this.filters);
     if (this.currentDeck) this.pruneSelection(this.currentDeck);
@@ -697,9 +700,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private readonly forumError = inject(Store).selectSignal(selectForumError);
   private readonly publishWindow = inject(PublishWindow);
 
-  tokenCardCache = new Map<string, CardDto | null>();
-  landCardCache = new Map<string, CardDto | null>();
-
   currentDeck: DeckDetailDto | null = null;
 
   selectedCard: CollectionCardDto | null = null;
@@ -773,7 +773,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
    */
   groupDir: 'h' | 'v' = this.isPhone ? 'v' : 'h';
   layoutSaved = false;
-  freeLayoutDirty = false;
+  private dirtyLayout = false;
+  get freeLayoutDirty(): boolean {
+    return this.dirtyLayout;
+  }
+  set freeLayoutDirty(dirty: boolean) {
+    // A change or a newly loaded board ends the previous save confirmation.
+    this.dirtyLayout = dirty;
+    this.layoutSaved = false;
+  }
   showUnsavedLayoutModal = false;
   showSortResetModal = false;
   /** The commander waiting on the Remove confirmation, or null when it is closed. */
@@ -893,7 +901,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private host: ElementRef<HTMLElement>,
     private zone: NgZone,
     readonly legality: DeckLegalityService,
-    private stats: DeckStatsService,
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
@@ -1089,7 +1096,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.qtySheet = updated ? { ...this.qtySheet, card: updated } : null;
         this.cdr.markForCheck();
       }
-      if (deck) this.loadTokenImages(deck);
     });
 
     // A loading placeholder or the previous deck must never shrink a saved layout.
@@ -1120,6 +1126,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.notice.release();
+    this.boardTouches?.abort();
     document.removeEventListener('mousemove', this.onDocMouseMove);
     this.activeDragCleanup?.();
     this.activeDragCleanup = null;
@@ -1546,7 +1553,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       return true;
     } catch {
       this.freeLayoutDirty = true;
-      this.layoutSaved = false;
       this.toast.error('Could not save layout. Allow site storage or free up space and try again.');
       this.cdr.markForCheck();
       return false;
@@ -1558,10 +1564,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.freeLayoutDirty = false;
     this.layoutSaved = true;
     this.cdr.markForCheck();
-    setTimeout(() => {
-      this.layoutSaved = false;
-      this.cdr.markForCheck();
-    }, 1800);
   }
 
   resetFreeLayout(deck: DeckDetailDto): void {
@@ -1619,7 +1621,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       cards,
       slots,
       hidden: hidden
-        ? formatCount(hidden) + (hidden === 1 ? ' card' : ' cards') + ' hidden by the filter or on another board'
+        ? formatCount(hidden) +
+          (hidden === 1 ? ' card' : ' cards') +
+          ' hidden by the filter or on another board'
         : '',
     };
     this.columnMemo.set(col.cardIds, result);
@@ -1643,6 +1647,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   selectFreeCol(colId: string): void {
+    if (this.suppressTileClick) return;
     this.dragSelectedColIds = new Set();
     this.selectedCardSlots = new Map();
     this.selectedFreeColId = this.selectedFreeColId === colId ? null : colId;
@@ -1933,16 +1938,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.selectedFreeColId = null;
     const remaining = this.freeColumns.filter((c) => c.id !== colId);
     remaining[0] = { ...remaining[0], cardIds: [...remaining[0].cardIds, ...col.cardIds] };
+    const next = remaining[Math.min(this.freeColumns.indexOf(col), remaining.length - 1)];
     this.freeColumns = remaining;
     this.freeLayoutDirty = true;
-    afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>('.col-edit-hint')
-          ?.focus({ preventScroll: true }),
-      { injector: this.injector },
-    );
-    this.cdr.markForCheck();
+    this.revealColumn(next.id);
   }
 
   onColResizeStart(colId: string, event: PointerEvent): void {
@@ -1997,12 +1996,100 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     field.select();
   }
 
-  /** After Enter or Escape the field goes, so focus goes back to that column's pencil. */
-  focusColumnPencil(colId: string): void {
+  protected columnMessage = '';
+  protected columnMenu: {
+    anchor: HTMLButtonElement;
+    column: FreeColumn;
+    items: TileMenuItem[];
+  } | null = null;
+
+  protected toggleColumnMenu(anchor: HTMLButtonElement, index: number): void {
+    const last = this.freeColumns.length - 1;
+    const items: TileMenuItem[] = [
+      { id: 'rename', label: 'Rename', icon: 'bi-pencil', offlineOk: true },
+      {
+        id: 'left',
+        label: 'Move left',
+        icon: 'bi-arrow-left',
+        plain: index === 0,
+        offlineOk: true,
+      },
+      {
+        id: 'right',
+        label: 'Move right',
+        icon: 'bi-arrow-right',
+        plain: index === last,
+        offlineOk: true,
+      },
+    ];
+    if (last > 0)
+      items.push({
+        id: 'remove',
+        label: 'Remove column',
+        icon: 'bi-trash',
+        danger: true,
+        offlineOk: true,
+      });
+    this.columnMenu =
+      this.columnMenu?.anchor === anchor
+        ? null
+        : { anchor, column: this.freeColumns[index], items };
+    this.cdr.markForCheck();
+  }
+
+  protected pickColumnAction(column: FreeColumn, action: string): void {
+    this.columnMenu = null;
+    if (action === 'rename') return this.startEditColumnLabel(column);
+    if (action === 'remove') return this.removeColumn(column.id);
+    // By id: a deck update while the menu is open can replace the column's object.
+    const from = this.freeColumns.findIndex((c) => c.id === column.id);
+    const to = from + (action === 'left' ? -1 : 1);
+    this.moveColumn(from, to);
+    this.columnMessage =
+      column.label + ' moved to column ' + (to + 1) + ' of ' + this.freeColumns.length + '.';
+    // Move the DOM node before focusing it. Reparenting a focused node blurs it.
     this.cdr.detectChanges();
-    this.host.nativeElement
-      .querySelector<HTMLElement>(`.free-col[data-col-id="${colId}"] .col-edit-hint`)
-      ?.focus({ preventScroll: true });
+    this.revealColumn(column.id);
+  }
+
+  /** Only pan the board. A drawer can cover the right side of its scrollport. */
+  private revealColumn(id: string): void {
+    afterNextRender(
+      () => {
+        const button = this.columnOptions(id);
+        const board = button?.closest<HTMLElement>('.groups-list');
+        const col = button?.closest<HTMLElement>('.free-col');
+        if (!button || !col || !board) return;
+        button.focus({ preventScroll: true });
+        const area = board.getBoundingClientRect();
+        const edge = this.boardEdge(board, area.left + board.clientWidth);
+        const box = col.getBoundingClientRect();
+        if (box.right > edge || box.width > edge - area.left) board.scrollLeft += box.right - edge;
+        else if (box.left < area.left) board.scrollLeft += box.left - area.left;
+      },
+      { injector: this.injector },
+    );
+    this.cdr.markForCheck();
+  }
+
+  private columnOptions(id: string): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(
+      `.free-col[data-col-id="${CSS.escape(id)}"] .col-options`,
+    );
+  }
+
+  /** After Enter or Escape the field goes, so focus goes back to that column's options. */
+  focusColumnOptions(colId: string): void {
+    this.cdr.detectChanges();
+    this.columnOptions(colId)?.focus({ preventScroll: true });
+  }
+
+  protected onColumnLabelEnter(colId: string, event: Event): void {
+    event.preventDefault();
+    // Held on the menu's Rename, the repeats arrive here and would shut the field at once.
+    if ((event as KeyboardEvent).repeat) return;
+    this.commitColumnLabel();
+    this.focusColumnOptions(colId);
   }
 
   commitColumnLabel(): void {
@@ -2082,6 +2169,25 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return pos >= this.stackDragOverIdx;
   }
 
+  /** A narrow column keeps the number of "Mana value 1" with the word before it. */
+  protected headingName(label: string): string {
+    return label.replace(/ (?=\d+\+?$)/, '\u00a0');
+  }
+
+  /** A picked-up card is tilted; a name badge is level and never leaves the screen. */
+  private moveGhost(ghost: HTMLElement, left: number, top: number): void {
+    if (!ghost.classList.contains('is-badge')) {
+      ghost.style.transform = `translate3d(${left}px,${top}px,0) rotate(2deg) scale(1.04)`;
+      return;
+    }
+    const { clientWidth, clientHeight } = document.documentElement;
+    const inside = (at: number, size: number, room: number) =>
+      Math.max(8, Math.min(at, room - size - 8));
+    const x = inside(left, ghost.offsetWidth, clientWidth);
+    const y = inside(top, ghost.offsetHeight, clientHeight);
+    ghost.style.transform = `translate3d(${x}px,${y}px,0)`;
+  }
+
   private createDragGhost(
     cardEl: HTMLElement,
     startX: number,
@@ -2115,31 +2221,23 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     } else {
       // Text-only row — show a compact name badge
       const label =
-        cardEl.querySelector('.list-name')?.textContent?.trim() ??
+        cardEl.querySelector('.list-name, .free-col-label')?.textContent?.trim() ??
         cardEl.querySelector('.card-name span')?.textContent?.trim() ??
         '';
       const rowR = cardEl.getBoundingClientRect();
       grabOffsetX = startX - rowR.left;
       grabOffsetY = startY - rowR.top;
-      ghost.style.height = '34px';
-      ghost.style.maxWidth = '260px';
-      ghost.style.width = 'max-content';
-      ghost.style.padding = '0 14px';
-      ghost.style.display = 'flex';
-      ghost.style.alignItems = 'center';
-      ghost.style.backgroundColor = '#1a1728';
-      ghost.style.border = '1px solid rgba(184,0,224,0.5)';
-      ghost.style.borderRadius = '17px';
-      ghost.style.color = 'rgba(184,0,224,0.95)';
-      ghost.style.fontSize = '13px';
-      ghost.style.fontWeight = '500';
-      ghost.style.whiteSpace = 'nowrap';
-      ghost.style.boxShadow = '0 8px 24px rgba(0,0,0,0.5), 0 0 0 1px rgba(184,0,224,0.2)';
+      ghost.classList.add('is-badge');
       ghost.textContent = label;
     }
 
-    ghost.style.transform = `translate3d(${startX - grabOffsetX}px,${startY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
     document.body.appendChild(ghost);
+    if (!artEl) {
+      // A row is wider than its badge: keep the badge under the pointer.
+      grabOffsetX = Math.min(grabOffsetX, ghost.offsetWidth / 2);
+      grabOffsetY = Math.min(grabOffsetY, ghost.offsetHeight / 2);
+    }
+    this.moveGhost(ghost, startX - grabOffsetX, startY - grabOffsetY);
     return { ghost, grabOffsetX, grabOffsetY };
   }
 
@@ -2364,7 +2462,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     // Escape gives the drag up; the release that follows must not click a card open.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !dragging) return;
-      window.addEventListener('pointerup', () => this.armClickSuppression(), { once: true });
+      this.suppressReleaseClick();
       cleanup(false);
     };
     window.addEventListener('pointermove', onMove);
@@ -2374,11 +2472,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.activeDragCleanup = () => cleanup(false);
   }
 
-  private parseSearchDrag(event: DragEvent): { oracleId: string; scryfallId: string } | null {
+  private parseSearchDrag(event: DragEvent): SearchCopy | null {
     try {
       const raw = event.dataTransfer?.getData('application/x-search-card');
       if (!raw) return null;
-      return JSON.parse(raw) as { oracleId: string; scryfallId: string };
+      return JSON.parse(raw) as SearchCopy;
     } catch {
       return null;
     }
@@ -2435,7 +2533,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     };
     const dx = speed(event.clientX, rect.left, this.boardEdge(listEl, rect.right));
     const dy =
-      listEl.classList.contains('is-free') && getComputedStyle(listEl).overflowY === 'auto'
+      !this.dragColId &&
+      listEl.classList.contains('is-free') &&
+      getComputedStyle(listEl).overflowY === 'auto'
         ? speed(event.clientY, rect.top, rect.bottom)
         : 0;
     if (!dx && !dy) return this.stopEdgeScroll();
@@ -2464,7 +2564,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
     }
     if (this.viewMode !== 'free' && this.viewMode !== 'visual') return;
-    if (!this.dragCardId && !this.dragColId && !isSearch) return;
+    if (!this.dragCardId && !isSearch) return;
     const area = event.currentTarget as HTMLElement;
     this.updateEdgeScroll(event, area.querySelector<HTMLElement>('.groups-list.is-free') ?? area);
   }
@@ -2583,13 +2683,134 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   // ---- Column drag and drop --------------------------------
 
-  onColHeaderDragStart(col: FreeColumn, event: DragEvent): void {
-    event.stopPropagation();
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', col.id);
-    }
+  // The browser decides whether a pan can be cancelled before pointerdown. Listen on
+  // this board from the start, but leave swipes native until the long press succeeds.
+  private boardTouches?: AbortController;
+  @ViewChild('freeBoard') set freeBoard(board: ElementRef<HTMLElement> | undefined) {
+    this.boardTouches?.abort();
+    if (!board) return;
+    this.boardTouches = new AbortController();
+    const { signal } = this.boardTouches;
+    this.zone.runOutsideAngular(() =>
+      board.nativeElement.addEventListener(
+        'touchmove',
+        (e) => {
+          if (this.dragColId && e.cancelable) e.preventDefault();
+        },
+        { signal, passive: false },
+      ),
+    );
+  }
 
+  /** Wait for intent without taking native scrolling away from a finger. */
+  onColumnPointerDown(col: FreeColumn, event: PointerEvent): void {
+    if (
+      event.button !== 0 ||
+      (event.pointerType === 'touch' && !event.isPrimary) ||
+      this.activeDragCleanup ||
+      (event.target as Element).closest('button,input')
+    )
+      return;
+    const heading = event.currentTarget as HTMLElement;
+    const list = heading.closest<HTMLElement>('.groups-list')!;
+    const touch = event.pointerType === 'touch';
+    const { clientX: x, clientY: y, pointerId } = event;
+
+    this.zone.runOutsideAngular(() => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      let preview: ReturnType<DeckDetailComponent['createDragGhost']> | undefined;
+      let moved = false;
+      const start = () => {
+        this.zone.run(() => this.beginColumnDrag(col));
+        preview = this.createDragGhost(heading, x, y);
+        if (!touch) heading.setPointerCapture(pointerId);
+      };
+      const hold = touch ? setTimeout(start, 400) : undefined;
+      const finish = (drop = false) => {
+        clearTimeout(hold);
+        controller.abort();
+        this.activeDragCleanup = null;
+        if (!preview) return;
+        preview.ghost.remove();
+        this.stopEdgeScroll();
+        this.zone.run(() => {
+          // A held finger that lifts without moving is not a press on the column either.
+          if (drop) this.armClickSuppression();
+          if (drop && moved) {
+            this.onGroupsListDrop();
+          } else this.onColDragEnd();
+        });
+      };
+      const cancel = () => finish();
+      const move = (e: PointerEvent) => {
+        if (e.pointerId !== pointerId) return;
+        if (!moved) {
+          if (Math.hypot(e.clientX - x, e.clientY - y) < 6) return;
+          if (!preview && touch) return cancel();
+          if (!preview) start();
+          moved = true;
+        }
+        const { ghost, grabOffsetX, grabOffsetY } = preview!;
+        this.moveGhost(ghost, e.clientX - grabOffsetX, e.clientY - grabOffsetY);
+        this.trackColumnDrop(list, e);
+      };
+      this.activeDragCleanup = cancel;
+      window.addEventListener('pointermove', move, { signal });
+      window.addEventListener(
+        'pointerup',
+        (e) => {
+          if (e.pointerId !== pointerId) return;
+          finish(true);
+        },
+        { signal },
+      );
+      window.addEventListener('pointerdown', cancel, { capture: true, signal });
+      window.addEventListener('pointercancel', cancel, { signal });
+      window.addEventListener('lostpointercapture', cancel, { signal });
+      window.addEventListener('blur', cancel, { signal });
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.key !== 'Escape') return;
+          if (preview) this.suppressReleaseClick();
+          cancel();
+        },
+        { signal },
+      );
+    });
+  }
+
+  private trackColumnDrop(list: HTMLElement, event: PointerEvent): void {
+    const rect = list.getBoundingClientRect();
+    let gap: number | null = null;
+    if (
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom &&
+      event.clientX >= rect.left &&
+      event.clientX <= this.boardEdge(list, rect.right)
+    ) {
+      this.updateEdgeScroll(event, list, () => this.trackColumnDrop(list, event));
+      const cols = list.querySelectorAll<HTMLElement>('.free-col');
+      gap = cols.length;
+      for (let i = 0; i < cols.length; i++) {
+        const col = this.freeColumns[i];
+        if (col.id === this.dragColId || this.multiDragColIds.includes(col.id)) continue;
+        const box = cols[i].getBoundingClientRect();
+        if (event.clientX < box.left + box.width / 2) {
+          gap = i;
+          break;
+        }
+      }
+    } else this.stopEdgeScroll();
+    if (gap !== this.dragOverColInsertIdx)
+      this.zone.run(() => {
+        this.dragOverColInsertIdx = gap;
+        this.cdr.markForCheck();
+      });
+  }
+
+  beginColumnDrag(col: FreeColumn): void {
     const isMulti = this.dragSelectedColIds.size > 1 && this.dragSelectedColIds.has(col.id);
     if (isMulti) {
       this.isDraggingMultiCols = true;
@@ -2601,10 +2822,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.multiDragColIds = [];
     }
 
-    setTimeout(() => {
-      this.dragColId = col.id;
-      this.cdr.markForCheck();
-    });
+    this.dragColId = col.id;
+    this.cdr.markForCheck();
   }
 
   onColDragEnd(): void {
@@ -2616,53 +2835,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  onGroupsListDragOver(event: DragEvent): void {
+  onGroupsListDrop(): void {
     if (!this.dragColId) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-
-    const list = event.currentTarget as HTMLElement;
-    const cols = Array.from(list.querySelectorAll<HTMLElement>('.free-col'));
-    let idx = this.freeColumns.length;
-    for (let i = 0; i < cols.length; i++) {
-      if (cols[i].classList.contains('is-dragging-col')) continue;
-      const { left, width } = cols[i].getBoundingClientRect();
-      if (event.clientX < left + width / 2) {
-        idx = i;
-        break;
-      }
-    }
-
-    if (this.dragOverColInsertIdx !== idx) {
-      this.dragOverColInsertIdx = idx;
-      this.cdr.markForCheck();
-    }
-  }
-
-  onGroupsListDrop(event: DragEvent): void {
-    if (!this.dragColId) return;
-    event.preventDefault();
     if (this.isDraggingMultiCols && this.multiDragColIds.length > 1) {
       this.executeMultiColumnDrop();
     } else {
       this.executeColumnDrop();
     }
-    this.dragColId = null;
-    this.dragOverColInsertIdx = null;
-    this.isDraggingMultiCols = false;
-    this.multiDragColIds = [];
-    this.cdr.markForCheck();
-  }
-
-  onGroupsListDragLeave(event: DragEvent): void {
-    const rel = event.relatedTarget as HTMLElement | null;
-    const trulyLeft = !rel || !(event.currentTarget as HTMLElement).contains(rel);
-    if (trulyLeft) this.stopEdgeScroll();
-    if (!this.dragColId) return;
-    if (trulyLeft) {
-      this.dragOverColInsertIdx = null;
-      this.cdr.markForCheck();
-    }
+    this.onColDragEnd();
   }
 
   private executeMultiColumnDrop(): void {
@@ -2687,6 +2867,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (fromIdx < 0) return;
     let toIdx = this.dragOverColInsertIdx;
     if (toIdx > fromIdx) toIdx--;
+    this.moveColumn(fromIdx, toIdx);
+  }
+
+  private moveColumn(fromIdx: number, toIdx: number): void {
     const cols = [...this.freeColumns];
     const [removed] = cols.splice(fromIdx, 1);
     cols.splice(toIdx, 0, removed);
@@ -2856,8 +3040,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
       lastX = e.clientX;
       lastY = e.clientY;
-      if (ghost)
-        ghost.style.transform = `translate3d(${e.clientX - grabOffsetX}px,${e.clientY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
+      if (ghost) this.moveGhost(ghost, e.clientX - grabOffsetX, e.clientY - grabOffsetY);
       hooks.onDragMove(e);
     };
 
@@ -3190,42 +3373,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.boardCountsMemo.counts;
   }
 
-  // Stats are computed by DeckStatsService (pure, memoized by deck identity); this
-  // thin delegate keeps the template binding and token-image loading unchanged.
-  getDeckStats(deck: DeckDetailDto): DeckStats {
-    return this.stats.getDeckStats(deck);
-  }
-
-  // ---- Token image loading ----------------------------------
-
-  private loadTokenImages(deck: DeckDetailDto): void {
-    const stats = this.getDeckStats(deck);
-
-    for (const { tokenName } of stats.tokensNeeded) {
-      if (this.tokenCardCache.has(tokenName)) continue;
-      this.tokenCardCache.set(tokenName, null);
-      this.deckApi
-        .getCardByName(tokenName)
-        .pipe(takeUntil(this.destroy$))
-        .subscribe((card) => {
-          this.tokenCardCache.set(tokenName, card);
-          this.cdr.markForCheck();
-        });
-    }
-
-    for (const { name } of stats.landSubtypes) {
-      if (this.landCardCache.has(name)) continue;
-      this.landCardCache.set(name, null);
-      this.deckApi
-        .getCardByName(name)
-        .pipe(takeUntil(this.destroy$))
-        .subscribe((card) => {
-          this.landCardCache.set(name, card);
-          this.cdr.markForCheck();
-        });
-    }
-  }
-
   // ---- Side panel / Search panel ----------------------------
 
   /**
@@ -3470,9 +3617,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** Swallow the single click the browser dispatches right after a drag's pointerup. */
   private armClickSuppression(): void {
     this.suppressTileClick = true;
-    // The post-drag click (if any) fires synchronously after pointerup; clear on the
-    // next macrotask so an unrelated later click is never eaten.
-    setTimeout(() => (this.suppressTileClick = false));
+    // The post-drag click (if any) fires synchronously after pointerup. The next press
+    // or the next macrotask clears the block, whichever comes first.
+    const clear = () => {
+      this.suppressTileClick = false;
+      window.removeEventListener('pointerdown', clear, true);
+    };
+    window.addEventListener('pointerdown', clear, true);
+    setTimeout(clear);
+  }
+
+  /** A drag given up with the button still down: its release must not count as a click. */
+  private suppressReleaseClick(): void {
+    const waiting = new AbortController();
+    const { signal } = waiting;
+    const up = () => {
+      waiting.abort();
+      this.armClickSuppression();
+    };
+    window.addEventListener('pointerup', up, { signal });
+    // A release that never came is forgotten at the next press.
+    window.addEventListener('pointerdown', () => waiting.abort(), { capture: true, signal });
   }
 
   /** The tile whose quantity sheet a touch tap opened; `colId` for a free-layout tile. */
@@ -3599,12 +3764,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
 
-  onPanelCardAdd(event: {
-    oracleId: string;
-    scryfallId: string;
-    isCommanderEligible?: boolean;
-    flight?: FlightSource;
-  }): void {
+  onPanelCardAdd(
+    event: SearchCopy & {
+      isCommanderEligible?: boolean;
+      flight?: FlightSource;
+    },
+  ): void {
     if (this.commanderSearchMode && !event.isCommanderEligible) {
       this.refuseCommander();
       return;
@@ -3617,7 +3782,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           deckId: this.deckId,
           request: {
             oracleId: event.oracleId,
-            quantity: 1,
+            ...searchCopyCounts(event),
             scryfallId: event.scryfallId,
             board: this.activeBoard,
           },
@@ -3633,7 +3798,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (this.currentDeck?.commanderOracleId === event.oracleId)
       afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
     else this.focusCommanderId = event.oracleId;
-    this.designateCommander(event.oracleId, event.scryfallId);
+    this.designateCommander(event);
   }
 
   addingCommander = false;
@@ -3647,28 +3812,29 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
    * Adds the card first and names it only once it is in the deck: a refused add leaves the
    * old commander in place, and no deck names a card it does not hold.
    */
-  private designateCommander(oracleId: string, scryfallId: string): void {
+  private designateCommander(copy: SearchCopy): void {
+    const { oracleId, scryfallId } = copy;
     const deck = this.currentDeck;
     if (!deck || this.commanderBusy) return;
     if (this.inMain(deck, oracleId)) {
       this.setCommander(oracleId);
       return;
     }
-    this.addCommanderCard(deck, oracleId, { scryfallId });
+    this.addCommanderCard(deck, oracleId, { scryfallId, ...searchCopyCounts(copy) });
   }
 
   /** Both slots add first. Keep the answer across navigation, never across accounts. */
   private addCommanderCard(
     deck: DeckDetailDto,
     oracleId: string,
-    pick: { scryfallId: string } | { partner: string },
+    pick: ({ scryfallId: string } & ReturnType<typeof oneCopy>) | { partner: string },
   ): void {
     const second = 'partner' in pick;
     this.addingPartner = second;
     this.addingCommander = !second;
     this.cpSlotDragOver = false;
     this.deckApi
-      .addCard(deck.id, { oracleId, ...(!second && pick), quantity: 1, board: 'main' })
+      .addCard(deck.id, { oracleId, ...(second ? { quantity: 1 } : pick), board: 'main' })
       .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         next: (row) => {
@@ -4336,7 +4502,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
       // Dropped onto the commander slot — the drag was the motion, so just bump the slot.
       this.flyToCommander();
-      this.designateCommander(searchCard.oracleId, searchCard.scryfallId);
+      this.designateCommander(searchCard);
       return;
     }
 
@@ -4471,17 +4637,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.gameChangerClass(card, deck);
   }
 
-  // ── Stats chart ────────────────────────────────────────────────────────────
-
-  private readonly MANA_COLORS: Record<string, string> = {
-    w: '#f0ead6',
-    u: '#60a5fa',
-    b: '#9ca3af',
-    r: '#f87171',
-    g: '#4ade80',
-    c: '#d1d5db',
-  };
-
   tagHistory: string[] = [];
 
   private loadTagHistory(): void {
@@ -4497,50 +4652,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.tagHistory = [...new Set([tag, ...this.tagHistory])].slice(0, 200);
     localStorage.setItem('mtg-tag-history', JSON.stringify(this.tagHistory));
   }
+}
 
-  sectionChartType: Record<string, ChartType> = {};
+interface SearchCopy {
+  oracleId: string;
+  scryfallId: string;
+  foil?: boolean;
+  etched?: boolean;
+}
 
-  getChartType(section: string): ChartType {
-    return this.sectionChartType[section] ?? 'bar';
-  }
-
-  setChartType(section: string, type: ChartType): void {
-    this.sectionChartType[section] = type;
-    this.cdr.markForCheck();
-  }
-
-  cardTypeData(stats: DeckStats): ChartEntry[] {
-    return [
-      { label: 'Creatures', value: stats.creatures },
-      { label: 'Lands', value: stats.lands },
-      { label: 'Instants', value: stats.instants },
-      { label: 'Sorceries', value: stats.sorceries },
-      { label: 'Enchantments', value: stats.enchantments },
-      { label: 'Artifacts', value: stats.artifacts },
-      { label: 'Planeswalkers', value: stats.planeswalkers },
-      { label: 'Other', value: stats.other },
-    ].filter((e) => e.value > 0);
-  }
-
-  manaPipData(stats: DeckStats): ChartEntry[] {
-    return stats.manaPips.map((p) => ({
-      label: p.color === 'm' ? 'Multi' : p.color.toUpperCase(),
-      value: p.count,
-      color: this.MANA_COLORS[p.color.toLowerCase()],
-      manaSymbol: p.color.toLowerCase(),
-    }));
-  }
-
-  manaProductionData(stats: DeckStats): ChartEntry[] {
-    return stats.manaProduction.map((p) => ({
-      label: p.color === 'm' ? 'Multi' : p.color.toUpperCase(),
-      value: p.count,
-      color: this.MANA_COLORS[p.color.toLowerCase()],
-      manaSymbol: p.color.toLowerCase(),
-    }));
-  }
-
-  subtypeData(stats: DeckStats): ChartEntry[] {
-    return stats.creatureSubtypes.map((s) => ({ label: s.name, value: s.count }));
-  }
+function searchCopyCounts(copy: SearchCopy) {
+  return oneCopy(copy.foil ? 'foil' : copy.etched ? 'etched' : 'nonfoil');
 }

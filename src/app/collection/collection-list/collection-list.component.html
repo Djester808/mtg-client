@@ -15,6 +15,7 @@
     </div>
     <button
       class="create-btn"
+      [class.is-secondary]="(view$ | async) === 'empty'"
       aria-label="New Collection"
       appNeedsConnection
       (click)="openCreateForm()"
@@ -61,7 +62,7 @@
           [attr.aria-busy]="deleting().has(col.id) || null"
         >
           <!-- Cover art -->
-          <app-tile-art class="col-cover" [src]="coverUri(col)">
+          <app-tile-art cover class="col-cover" [src]="coverUri(col)">
             @if (coverUri(col)) {
               <i class="no-cover-icon bi bi-image"></i>
             } @else {

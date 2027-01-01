@@ -358,8 +358,7 @@
   flex-shrink: 0;
   border-radius: 6px;
   background-color: rgba(0, 0, 0, 0.35);
-  background-size: cover;
-  background-position: center;
+  overflow: hidden;
 }
 
 .up-active-body {
@@ -453,8 +452,6 @@
   position: relative;
   height: 96px;
   background-color: rgba(0, 0, 0, 0.4);
-  background-size: cover;
-  background-position: center;
 }
 
 .up-deck-cover-overlay {

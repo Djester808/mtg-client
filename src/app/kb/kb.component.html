@@ -137,7 +137,8 @@
         </button>
 
         <div class="kb-note" *ngIf="searchTotal > searchHits.length">
-          Showing {{ searchHits.length | number }} of {{ searchTotal | number }} — narrow the search to see the rest.
+          Showing {{ searchHits.length | number }} of {{ searchTotal | number }} — narrow the search
+          to see the rest.
         </div>
       </div>
 
@@ -167,7 +168,9 @@
         <!-- ---- Keywords, by the category the rules put them in ---- -->
         <ng-container *ngIf="tab === 'keywords'">
           <div *ngFor="let group of keywordGroups" class="mb-2">
-            <div class="group-label">{{ group.category }} ({{ group.keywords.length | number }})</div>
+            <div class="group-label">
+              {{ group.category }} ({{ group.keywords.length | number }})
+            </div>
             <button
               class="sidebar-item"
               *ngFor="let keyword of group.keywords; trackBy: trackByName"

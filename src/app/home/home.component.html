@@ -192,7 +192,7 @@
       <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">&#10005; Clear</button>
     </div>
 
-    <p *ngIf="!refused" class="search-hint">
+    <p *ngIf="!refused && searchFailed?.message !== signInSearch" class="search-hint">
       Type at least 2 characters · filters combine automatically
     </p>
   </div>

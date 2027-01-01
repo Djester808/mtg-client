@@ -63,7 +63,9 @@ for (const screen of ['home', 'add', 'explore', 'backdrop']) {
           ready: '.explore-search',
           signedIn: true,
         });
-        await page.locator('.explore-search select').selectOption('card');
+        await page.locator('.explore-search .asm-btn').click();
+        await page.getByRole('option', { name: 'Cards', exact: true }).click();
+        await expect(page.locator('.explore-search .asm-btn')).toHaveText('Cards');
       } else
         await openRoute(page, context, {
           id: 'home',

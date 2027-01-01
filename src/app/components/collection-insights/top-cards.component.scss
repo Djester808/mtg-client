@@ -66,7 +66,7 @@ li:only-child {
   }
 }
 @container (19em <= width < 29em) {
-  ol:not(:has(.change)) li:last-child:nth-child(odd):not(:only-child) {
+  ol:not(.rows):not(:has(.change)) li:last-child:nth-child(odd):not(:only-child) {
     @include beside;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr);
@@ -149,6 +149,48 @@ li:only-child {
     .price span {
       white-space: normal;
       overflow-wrap: normal;
+    }
+  }
+}
+
+// One row per card at every width: small art, the name with the copies under it, the value at
+// the right edge. The cap keeps the value near its name where the card is wide.
+ol.rows {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  max-width: 30em;
+  li {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+  }
+  li .art {
+    width: 72px;
+  }
+  li > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  strong {
+    margin: 0;
+  }
+  .copies {
+    display: block;
+    color: var(--text-secondary);
+  }
+  .amount {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+  }
+  // Large text in a narrow panel: the value goes under the name, not beside a split word.
+  @container (width < 18em) {
+    li {
+      grid-template-columns: 72px minmax(0, 1fr);
+    }
+    .amount {
+      grid-column: 2;
     }
   }
 }

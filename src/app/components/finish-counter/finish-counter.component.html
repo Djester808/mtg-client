@@ -7,7 +7,7 @@
   role="group"
   [attr.aria-label]="'Copies' + of"
   [attr.data-finish]="shown.value"
-  [attr.data-length]="displayCount.length"
+  [attr.data-length]="displayCount.length + (displayCount.endsWith('K') ? 'K' : '')"
 >
   <button
     type="button"
