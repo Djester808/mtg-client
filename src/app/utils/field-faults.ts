@@ -16,7 +16,13 @@ interface Typed {
  * A screen has one of these, so a new request clears the old sentence.
  */
 export class FieldFaults {
-  private readonly answer = signal<{ field: string; text: string; refused: boolean } | null>(null);
+  /** `field` is null for the form's message, which is under no field. */
+  private readonly answer = signal<{
+    field: string | null;
+    text: string;
+    refused: boolean;
+    also: readonly string[];
+  } | null>(null);
 
   private readonly rules = new HeldWhilePressed();
 
@@ -24,9 +30,14 @@ export class FieldFaults {
     this.answer.set(null);
   }
 
-  /** The field's value changed: what the server said was about the old one. */
+  /**
+   * The field's value changed: what the server said was about the old one. The form's message
+   * is about the whole form, so any change ends it (MtgEngine#1200).
+   */
   changed(field: string): void {
-    if (this.answer()?.field === field) this.clear();
+    const answer = this.answer();
+    if (answer && (answer.field === null || answer.field === field || answer.also.includes(field)))
+      this.clear();
   }
 
   /** A failed request, shown under `field` (the field's id). */
@@ -35,9 +46,22 @@ export class FieldFaults {
     this.say(field, describeHttpError(error, fallback), status === 400 || status === 409);
   }
 
-  /** `refused`: the server turned down what was typed, so the field is marked wrong too. */
-  say(field: string, text: string, refused = true): void {
-    this.answer.set({ field, text, refused });
+  /**
+   * `refused`: the server turned down what was typed, so the field is marked wrong too.
+   * `also` names the other fields the sentence is about: a change there ends it as well.
+   */
+  say(field: string, text: string, refused = true, ...also: string[]): void {
+    this.answer.set({ field, text, refused, also });
+  }
+
+  /** A failure that belongs to no one field, said over the button. */
+  sayForm(text: string): void {
+    this.answer.set({ field: null, text, refused: false, also: [] });
+  }
+
+  formText(): string {
+    const answer = this.answer();
+    return answer?.field === null ? answer.text : '';
   }
 
   text(field: string, typed?: Typed, rule = ''): string {

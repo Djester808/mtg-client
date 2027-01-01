@@ -32,9 +32,9 @@
 
     @include from($bp-phone) {
       @include preferences-card;
-      margin-block: auto;
-      // A 320 px column of fields, its sides and the border.
-      max-width: calc(320px * var(--text-scale, 1) + 34px);
+      // A fixed place under the bar, so that a message moves nothing above it.
+      margin: max(24px, 9vh) 0 32px;
+      max-width: calc(384px * var(--text-scale, 1));
       padding: var(--step);
     }
   }
@@ -104,8 +104,8 @@
 
     input {
       flex: none;
-      width: 18px;
-      height: 18px;
+      width: calc(18px * var(--text-scale, 1));
+      height: calc(18px * var(--text-scale, 1));
       accent-color: var(--accent);
     }
   }

@@ -1,12 +1,7 @@
 <div class="auth-page">
   <div class="auth-card animate-fade-up">
     <h1>Sign in</h1>
-    <form
-      [formGroup]="form"
-      (ngSubmit)="submit()"
-      class="auth-form"
-      *ngIf="{ error: error$ | async } as server"
-    >
+    <form [formGroup]="form" (ngSubmit)="submit()" class="auth-form">
       <div class="field-group">
         <label class="field-label" for="username">Email or username</label>
         <input
@@ -35,17 +30,11 @@
           autocomplete="current-password"
           aria-describedby="password-note"
           [attr.readonly]="loading() ? '' : null"
-          [attr.aria-invalid]="missing('password') || refused(server.error) ? 'true' : null"
+          [attr.aria-invalid]="missing('password') || faults.bad('password') ? 'true' : null"
         />
         <app-field-note
           id="password-note"
-          [error]="
-            missing('password')
-              ? 'Enter your password.'
-              : refused(server.error)
-                ? 'That username or password is wrong.'
-                : null
-          "
+          [error]="missing('password') ? 'Enter your password.' : faults.text('password') || null"
         />
       </div>
 
@@ -56,7 +45,7 @@
         <a routerLink="/recover-account" class="auth-text-link recovery-link">Forgot password?</a>
       </div>
 
-      <app-field-note class="form-note" id="form-note" [error]="formMessage(server.error)" />
+      <app-field-note class="form-note" id="form-note" [error]="faults.formText() || null" />
 
       <button
         class="submit-btn"

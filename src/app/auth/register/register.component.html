@@ -1,12 +1,7 @@
 <div class="auth-page">
   <div class="auth-card animate-fade-up">
     <h1>Create account</h1>
-    <form
-      [formGroup]="form"
-      (ngSubmit)="submit()"
-      class="auth-form"
-      *ngIf="{ error: error$ | async } as server"
-    >
+    <form [formGroup]="form" (ngSubmit)="submit()" class="auth-form">
       <div class="field-group">
         <label class="field-label" for="username">Username</label>
         <input
@@ -17,12 +12,12 @@
           autocomplete="username"
           aria-describedby="username-note"
           [attr.readonly]="loading() ? '' : null"
-          [attr.aria-invalid]="problem('username', server.error) ? 'true' : null"
+          [attr.aria-invalid]="problem('username') ? 'true' : null"
         />
         <app-field-note
           id="username-note"
           hint="3 to 32 letters, numbers or underscores"
-          [error]="problem('username', server.error)"
+          [error]="problem('username')"
         />
       </div>
 
@@ -34,15 +29,15 @@
           type="email"
           formControlName="email"
           autocomplete="email"
-          placeholder="you@example.com"
+          placeholder="you@mail.com"
           aria-describedby="email-note"
           [attr.readonly]="loading() ? '' : null"
-          [attr.aria-invalid]="problem('email', server.error) ? 'true' : null"
+          [attr.aria-invalid]="problem('email') ? 'true' : null"
         />
         <app-field-note
           id="email-note"
           hint="We send a code to this address"
-          [error]="problem('email', server.error)"
+          [error]="problem('email')"
         />
       </div>
 
@@ -56,13 +51,13 @@
           autocomplete="new-password"
           aria-describedby="password-note"
           [attr.readonly]="loading() ? '' : null"
-          [attr.aria-invalid]="problem('password', server.error) ? 'true' : null"
+          [attr.aria-invalid]="problem('password') ? 'true' : null"
         />
         <app-field-note
           id="password-note"
           [live]="true"
           [hint]="passwordHint"
-          [error]="problem('password', server.error)"
+          [error]="problem('password')"
         />
       </div>
 
@@ -105,7 +100,7 @@
         [error]="termsMissing ? 'Accept the terms to create an account.' : null"
       />
 
-      <app-field-note class="form-note" id="form-note" [error]="unplaced(server.error)" />
+      <app-field-note class="form-note" id="form-note" [error]="faults.formText() || null" />
 
       <button
         class="submit-btn"

@@ -1,12 +1,12 @@
 import { Component, ChangeDetectionStrategy, ElementRef, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { HeldWhilePressed } from '../../utils/held-while-pressed';
-import { selectAuthLoading, selectAuthError } from '../../store/auth/auth.selectors';
+import { selectAuthLoading } from '../../store/auth/auth.selectors';
+import { serverFaults } from '../server-faults';
 import { FieldNoteComponent } from '../../components/field-note/field-note.component';
 import { TermsDialogComponent } from './terms-dialog.component';
 import { withNextStep } from '../../utils/http-error.utils';
@@ -29,13 +29,7 @@ const ABOUT: Record<Field, RegExp> = {
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [
-    CommonModule,
-    ReactiveFormsModule,
-    RouterLink,
-    FieldNoteComponent,
-    TermsDialogComponent,
-  ],
+  imports: [ReactiveFormsModule, RouterLink, FieldNoteComponent, TermsDialogComponent],
   templateUrl: './register.component.html',
   styleUrls: ['./register.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,7 +64,13 @@ export class RegisterComponent {
   );
 
   readonly loading = toSignal(this.store.select(selectAuthLoading));
-  error$ = this.store.select(selectAuthError);
+  /** A sentence that names one field stands under it; none or two make it the form's. */
+  private readonly server = serverFaults(this.form, (faults, said) => {
+    const named = (Object.keys(ABOUT) as Field[]).filter((field) => ABOUT[field].test(said));
+    if (named.length === 1) faults.say(named[0], said);
+    else faults.sayForm(withNextStep(said));
+  });
+  readonly faults = this.server.faults;
   readonly termsOpen = signal(false);
   /** The button was pressed with something missing. */
   private readonly attempted = signal(false);
@@ -109,20 +109,14 @@ export class RegisterComponent {
   }
 
   /** The sentence under a field: its own rule first, else what the server said about it. */
-  problem(field: Field, server: string | null): string | null {
-    if (this.wrong(field)) return SENTENCES[field];
-    return server && this.placeOf(server) === field ? server : null;
+  problem(field: Field): string | null {
+    return this.wrong(field) ? SENTENCES[field] : this.faults.text(field) || null;
   }
 
   get confirmProblem(): string | null {
     if (this.attempted() && !this.form.controls.confirmPassword.value)
       return 'Enter the password again.';
     return this.showMismatch ? 'Passwords must match.' : null;
-  }
-
-  /** A server sentence that names no field is the form's message, over the button. */
-  unplaced(server: string | null): string | null {
-    return server && !this.placeOf(server) ? withNextStep(server) : null;
   }
 
   get termsMissing(): boolean {
@@ -137,11 +131,8 @@ export class RegisterComponent {
       return;
     }
     const { username, email, password, acceptedTerms } = this.form.getRawValue();
+    this.server.sending();
     this.store.dispatch(AuthActions.register({ username, email, password, acceptedTerms }));
-  }
-
-  private placeOf(server: string): Field | undefined {
-    return (Object.keys(ABOUT) as Field[]).find((field) => ABOUT[field].test(server));
   }
 
   private focusFirstWrong(): void {

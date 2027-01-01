@@ -405,3 +405,32 @@ test('account pages: one column, sentence case, tabs at the same place', async (
   }
   expect(new Set(seen).size, `tabs: ${seen.join(' | ')}`).toBe(1);
 });
+
+for (const screen of ['login', 'register', 'recover'] as const)
+  test(`${screen}: on a desktop the card keeps its place when a message appears`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'the card is on a desktop');
+    await openRoute(page, context, screen === 'recover' ? RECOVER : route(screen));
+    for (const size of [
+      { width: 1280, height: 800 },
+      { width: 1920, height: 1080 },
+    ]) {
+      await resize(page, size);
+      await page.reload();
+      await page.locator('.intro-skip').press('Enter');
+      await expect(page.locator('.brand-intro')).toHaveCount(0);
+      // The sketch's card: 384 px wide, 9 % of the screen's height under the bar.
+      const placed = async () => {
+        const card = await boxOf(page, '.auth-card');
+        const from = card.y - (await boxOf(page, '.auth-page')).y;
+        return [Math.round(card.width), Math.round(from)];
+      };
+      const want = [384, Math.round(Math.max(24, size.height * 0.09))];
+      await expect.poll(placed, `${size.height} empty`).toEqual(want);
+      await page.locator('.submit-btn').click();
+      await expect(page.locator('.auth-error').first()).toBeVisible();
+      await expect.poll(placed, `${size.height} with a message`).toEqual(want);
+    }
+  });

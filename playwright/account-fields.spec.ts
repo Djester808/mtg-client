@@ -105,7 +105,8 @@ test('recovery says a wrong code under the code', async ({ page, context }) => {
     '**/api/auth/password/reset',
     'That code is incorrect or expired. Request a new code.',
   );
-  await sized(page, page.locator('#recovery-email'), 320);
+  // A desktop card is 384 px: 350 px of field inside its padding and border.
+  await sized(page, page.locator('#recovery-email'), 350);
   await page.locator('#recovery-email').fill('nissa@example.test');
   await page.locator('#recovery-email').press('Enter');
   await page.locator('#reset-code').fill('123456');
@@ -117,7 +118,8 @@ test('recovery says a wrong code under the code', async ({ page, context }) => {
     'That code is incorrect or expired. Request a new code.',
   );
   await sized(page, page.locator('#reset-code'), 88);
-  await sized(page, page.locator('#reset-password'), 260);
+  // Full width like its sister fields (the owner's decision, MtgEngine#1200).
+  await sized(page, page.locator('#reset-password'), 350);
 });
 
 test('the email code is a small box with its error under it', async ({ page, context }) => {

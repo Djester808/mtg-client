@@ -30,11 +30,12 @@ export class AccountRecoveryComponent {
   readonly busy = signal(false);
   readonly requested = signal(false);
   readonly done = signal(false);
-  /** A failed request is said under the field it was about. */
+  /**
+   * A refusal is said under the field it was about; a failure that is about no field (no
+   * answer, a wait, a fault) over the button.
+   */
   readonly faults = new FieldFaults();
   readonly notice = signal('');
-  /** A failure that is about no field (no answer, a wait, a fault), over the button. */
-  readonly failure = signal('');
 
   send(form?: NgForm) {
     if (this.busy()) return;
@@ -44,7 +45,6 @@ export class AccountRecoveryComponent {
     }
     this.busy.set(true);
     this.faults.clear();
-    this.failure.set('');
     this.api.forgot(this.email).subscribe({
       next: () => {
         this.busy.set(false);
@@ -69,7 +69,6 @@ export class AccountRecoveryComponent {
     }
     this.busy.set(true);
     this.faults.clear();
-    this.failure.set('');
     this.api.reset(this.email, this.code, this.password).subscribe({
       next: () => {
         this.busy.set(false);
@@ -89,7 +88,7 @@ export class AccountRecoveryComponent {
   private report(field: string, error: unknown, fallback: string) {
     const status = error instanceof HttpErrorResponse ? error.status : 0;
     if (status === 400 || status === 409) this.faults.set(field, error, fallback);
-    else this.failure.set(withNextStep(describeHttpError(error, fallback)));
+    else this.faults.sayForm(withNextStep(describeHttpError(error, fallback)));
   }
 
   /** The button was pressed with this field missing or wrong: say so there and go to it. */

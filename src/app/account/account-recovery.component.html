@@ -26,7 +26,7 @@
           />
         </div>
         @if (!requested()) {
-          <app-field-note class="form-note" id="form-note" [error]="failure()" />
+          <app-field-note class="form-note" id="form-note" [error]="faults.formText() || null" />
         }
         <button
           class="submit-btn"
@@ -86,7 +86,7 @@
             [error]="faults.text('reset-password', passwordModel, rules.password)"
           />
         </div>
-        <app-field-note class="form-note" id="form-note" [error]="failure()" />
+        <app-field-note class="form-note" id="form-note" [error]="faults.formText() || null" />
         <button class="submit-btn" [class.is-loading]="busy()" [attr.aria-busy]="busy() || null">
           <span>Reset password</span>
         </button>

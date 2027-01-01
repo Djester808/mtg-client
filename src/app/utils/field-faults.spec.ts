@@ -22,6 +22,27 @@ describe('What is said under a field', () => {
     expect(faults.bad('new-email')).toBeFalse();
   });
 
+  it('ends a sentence with a change of its field or of one it also names', () => {
+    const faults = new FieldFaults();
+    faults.say('password', 'Wrong.', true, 'username');
+    faults.changed('remember');
+    expect(faults.text('password')).toBe('Wrong.');
+    faults.changed('username');
+    expect(faults.text('password')).toBe('');
+  });
+
+  it('says the form’s message under no field and ends it with any change', () => {
+    const faults = new FieldFaults();
+    faults.sayForm('Too many attempts.');
+    expect(faults.formText()).toBe('Too many attempts.');
+    expect(faults.text('password')).toBe('');
+    expect(faults.bad('password')).toBeFalse();
+    faults.changed('password');
+    expect(faults.formText()).toBe('');
+    faults.say('password', 'Wrong.');
+    expect(faults.formText()).toBe('');
+  });
+
   it('does not mark a field wrong when the failure was not about what was typed', () => {
     const faults = new FieldFaults();
     faults.set('new-email', new Error('offline'), 'That change could not be saved.');

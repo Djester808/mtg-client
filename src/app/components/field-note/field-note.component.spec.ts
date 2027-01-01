@@ -1,5 +1,19 @@
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FieldNoteComponent } from './field-note.component';
+
+/** Two notes of one column: a second `createComponent` would take the first out of the page. */
+@Component({
+  standalone: true,
+  imports: [FieldNoteComponent],
+  template: `<div style="display: flex; flex-direction: column; gap: 8px">
+    <app-field-note [hint]="first()" />
+    <app-field-note hint="a" />
+  </div>`,
+})
+class TwoNotesComponent {
+  readonly first = signal('');
+}
 
 describe('FieldNoteComponent', () => {
   const render = (inputs: { error?: string | null; hint?: string; live?: boolean }) => {
@@ -23,18 +37,20 @@ describe('FieldNoteComponent', () => {
     expect(note.querySelector('.field-hint')).toBeNull();
   });
 
-  it('takes no room in the column while it has neither, and room once it does', () => {
-    const column = document.createElement('div');
-    column.style.cssText = 'display:flex;flex-direction:column;gap:8px';
-    document.body.append(column);
-    const note = render({});
-    column.append(note);
-    expect(column.getBoundingClientRect().height).toBe(0);
-    column.append(render({ hint: 'a' }));
-    expect(column.getBoundingClientRect().height)
+  it('takes no room and no gap in a column while it has neither, and room once it does', () => {
+    const fixture = TestBed.createComponent(TwoNotesComponent);
+    fixture.detectChanges();
+    const column = (fixture.nativeElement as HTMLElement).querySelector('div')!;
+    const height = (n: Element) => n.getBoundingClientRect().height;
+    expect(height(column.lastElementChild!)).toBeGreaterThan(0);
+    expect(height(column))
       .withContext('one hint, no gap for the empty note')
-      .toBe(column.lastElementChild!.getBoundingClientRect().height);
-    column.remove();
+      .toBe(height(column.lastElementChild!));
+    fixture.componentInstance.first.set('b');
+    fixture.detectChanges();
+    expect(height(column)).toBe(
+      height(column.firstElementChild!) + 8 + height(column.lastElementChild!),
+    );
   });
 
   it('reads out only a hint that is marked live', () => {
