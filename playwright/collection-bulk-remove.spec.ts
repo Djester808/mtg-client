@@ -291,8 +291,10 @@ test('Cancel, Apply and Remove fit and are whole targets at 320, 375 and 1280, a
             Math.max(cancel.y + cancel.height, apply.y + apply.height),
           );
         } else {
-          expect(Math.round(remove.y), `${at}: one row`).toBe(Math.round(cancel.y));
-          expect(Math.round(apply.y), `${at}: one row`).toBe(Math.round(cancel.y));
+          // Centred in the row, so a button a pixel taller starts higher: compare the middles.
+          const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+          expect(Math.abs(middle(remove) - middle(cancel)), `${at}: one row`).toBeLessThan(1);
+          expect(Math.abs(middle(apply) - middle(cancel)), `${at}: one row`).toBeLessThan(1);
           expect(remove.x + remove.width, `${at}: Remove at the left`).toBeLessThan(cancel.x);
         }
       }

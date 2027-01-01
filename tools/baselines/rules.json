@@ -161,7 +161,6 @@
     "src/app/components/card-search-panel/card-search-panel.component.ts#highlightParts": 1,
     "src/app/components/card-search-panel/card-search-panel.component.ts#previewRow": 1,
     "src/app/components/collection-bulk-tools/collection-bulk-tools.component.ts#cardCount": 1,
-    "src/app/components/collection-bulk-tools/collection-bulk-tools.component.ts#actionLabel": 1,
     "src/app/components/collection-filters/collection-filters.component.ts#tagOptions": 1,
     "src/app/components/collection-filters/collection-filters.component.ts#ownershipIndex": 1,
     "src/app/community/players-list/players-list.component.ts#sortIndex": 1,

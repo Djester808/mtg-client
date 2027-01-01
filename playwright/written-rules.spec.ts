@@ -208,8 +208,8 @@ const SCREENS: Record<string, Screen> = {
       await page.locator('.bulk-panel').getByRole('tab', { name: 'Set condition' }).click();
     },
   },
-  // A short window, where the four tabs are one dropdown, on a card that has a tag.
-  'bulk editor, short': {
+  // A narrow window, where the four tabs are one dropdown, on a card that has a tag.
+  'bulk editor, narrow': {
     menus: of('app-collection-bulk-tools', 'Edit action', 'Tag'),
     scope: '.bulk-panel',
     open: async (page, context) => {
@@ -224,7 +224,8 @@ const SCREENS: Record<string, Screen> = {
       await page.locator('.collection-select').press('Enter');
       await page.locator('.tile-select').first().press('Space');
       await page.locator('.select-edit-btn').press('Enter');
-      await resize(page, { width: 440, height: 360 });
+      // Under 18em the tabs are the dropdown at either text size, so it stays while measured.
+      await resize(page, { width: 260, height: 568 });
       await page.locator('.bulk-act button').click();
       await page.getByRole('option', { name: 'Remove tag' }).click();
     },
