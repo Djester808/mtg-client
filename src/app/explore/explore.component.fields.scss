@@ -26,3 +26,46 @@
     width: 100%;
   }
 }
+
+// A phone's tools: the search on its own line, then Sort and the shared Filters button, with
+// the chips (`.filter-tokens`, the sheet's) under them.
+.sheet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0;
+}
+.sheet-search {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.sheet-sort {
+  min-width: 0;
+  app-select-menu {
+    --asm-button-max: calc(240px * var(--text-scale, 1));
+    --asm-gap: 6px;
+  }
+}
+// The count sits on the button's corner: drawn inside, it widens Filters and can push it
+// onto a row of its own as the first filter is chosen.
+.sheet-tools ::ng-deep .filters-trigger {
+  position: relative;
+  .badge-count {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+  }
+}
+.sheet-tools ::ng-deep .filter-tokens {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.sheet-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 8px;
+  min-width: 0;
+}

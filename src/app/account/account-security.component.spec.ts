@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of, throwError } from 'rxjs';
@@ -110,6 +111,49 @@ describe('Account management screens', () => {
     api.signOutAll.and.returnValue(throwError(() => new Error('offline')));
     fixture.componentInstance.signOutAll();
     expect(fixture.componentInstance.error()).toContain('could not be saved');
+    fixture.destroy();
+  });
+  const refused = (detail: string) =>
+    throwError(() => new HttpErrorResponse({ status: 400, error: { detail } }));
+  it('names the field each refused change was about', () => {
+    const fixture = TestBed.createComponent(AccountSecurityComponent);
+    const page = fixture.componentInstance;
+    fixture.detectChanges();
+    page.password = 'old';
+    api.changePassword.and.returnValue(refused('Current password is incorrect.'));
+    page.changePassword();
+    expect(page.faults.text('current-password')).toBe('Current password is incorrect.');
+    expect(page.error()).withContext('not also above the page').toBe('');
+    api.changeEmail.and.returnValue(refused('That email address is already in use.'));
+    page.changeEmail();
+    expect(page.faults.text('new-email')).toBe('That email address is already in use.');
+    expect(page.faults.text('current-password')).toBe('');
+    api.changeEmail.and.returnValue(refused('Current password is incorrect.'));
+    page.changeEmail();
+    expect(page.faults.text('current-password')).toBe('Current password is incorrect.');
+    page.deletePassword = 'old';
+    page.deleteConfirmation = 'Nissa';
+    api.delete.and.returnValue(refused('Current password is incorrect.'));
+    page.deleteAccount();
+    expect(page.faults.text('delete-password')).toBe('Current password is incorrect.');
+    api.signOutAll.and.returnValue(refused('No.'));
+    page.signOutAll();
+    expect(page.faults.text('delete-password')).withContext('cleared').toBe('');
+    fixture.destroy();
+  });
+  it('names the field each refused recovery step was about', () => {
+    const fixture = TestBed.createComponent(AccountRecoveryComponent);
+    const page = fixture.componentInstance;
+    api.forgot.and.returnValue(refused('Enter a valid address.'));
+    page.send();
+    expect(page.faults.text('recovery-email')).toBe('Enter a valid address.');
+    api.reset.and.returnValue(refused('That code is incorrect or expired.'));
+    page.save();
+    expect(page.faults.text('reset-code')).toBe('That code is incorrect or expired.');
+    api.reset.and.returnValue(refused('The password is too common.'));
+    page.save();
+    expect(page.faults.text('reset-password')).toBe('The password is too common.');
+    expect(page.faults.text('reset-code')).toBe('');
     fixture.destroy();
   });
   it('provides the non-enumerating recovery flow and clears the new password on success', () => {

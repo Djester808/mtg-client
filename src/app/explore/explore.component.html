@@ -5,7 +5,7 @@
       ><app-collection-undo [collectionId]="visit.deck()" />
     </div>
   }
-  <a routerLink="/community/explore" class="back-link">← Explore</a>
+  <a routerLink="/community/explore" class="back-link" [class.is-self]="isHome">← Explore</a>
   @if (page(); as p) {
     <header class="explore-hero">
       <app-tile-art framed [src]="p.subject.imageUriArtCrop" />
@@ -87,15 +87,17 @@
     <app-explore-insights [page]="p" (preview)="viewedCard.set($event)" />
     @if (p.kind === 'average' && p.hasPage) {
       @if (loggedIn()) {
-        <button (click)="copyAverage()" [disabled]="saving() || loading()">
+        <button class="copy-deck" (click)="copyAverage()" [disabled]="saving() || loading()">
           {{ saving() ? 'Copying…' : 'Copy to my decks' }}
         </button>
       } @else {
-        <a appSignInLink>Sign in to copy this deck</a>
+        <a appSignInLink class="copy-deck">Sign in to copy this deck</a>
       }
     }
     @if (p.commanders.length) {
-      <p>
+      <p
+        [class.repeats-title]="p.commanders.length === 1 && p.commanders[0].name === p.subject.name"
+      >
         Commanders:
         @for (c of p.commanders; track c.name) {
           <span>{{ c.name }} </span>
@@ -103,14 +105,14 @@
       </p>
     }
   } @else {
-    <header>
+    <header class="explore-intro">
       <p class="eyebrow">Discover your next deck</p>
       <h1>Explore</h1>
       <p>Commander recommendations, card insights, and average decks from EDHREC.</p>
     </header>
     <form class="explore-search fields" (ngSubmit)="search()">
-      <div class="field">
-        Search for
+      <div class="field kind-field">
+        <span class="caption">Search for</span>
         <app-select-menu
           [fitOptions]="true"
           ariaLabel="Search for"
@@ -130,7 +132,7 @@
           (keydown.arrowup)="moveSuggestion($event, -1)"
           (focusout)="leaveSearch($event)"
         >
-          Card name
+          <span class="caption">Card name</span>
           <app-search-input
             class="is-field"
             ariaLabel="Card name"
@@ -220,47 +222,38 @@
     <p role="status" class="notice">{{ notice() }}</p>
   }
   @if (!loading() && !error() && (!page() || page()?.hasPage)) {
-    <div class="explore-filters fields">
-      <div class="field name-field">
-        Filter cards
-        <app-search-input
-          class="is-field"
-          ariaLabel="Filter cards"
-          placeholder="Search…"
-          [value]="query()"
-          (valueChange)="changeState('q', $event)"
-        />
-      </div>
-      @if (page()) {
-        <div class="field">
-          Section
-          <app-select-menu
-            [fitOptions]="true"
-            ariaLabel="Section"
-            [options]="sections()"
-            [value]="section()"
-            [placeholder]="section()"
-            (valueChange)="changeState('section', $event)"
-          />
-        </div>
-      }
+    <ng-template #searchBox>
+      <app-search-input
+        class="is-field"
+        [ariaLabel]="isHome && compact() ? 'Filter this list' : 'Filter cards'"
+        [placeholder]="isHome && compact() ? 'Filter this list…' : 'Search…'"
+        [value]="query()"
+        (valueChange)="changeState('q', $event)"
+      />
+    </ng-template>
+    <ng-template #sectionField>
       <div class="field">
-        Sort
+        Section
         <app-select-menu
           [fitOptions]="true"
-          ariaLabel="Sort"
-          [options]="[
-            { value: 'decks', label: 'Deck count' },
-            { value: 'name', label: 'Name' },
-            { value: 'inclusion', label: 'Inclusion' },
-            { value: 'synergy', label: 'Synergy' },
-            { value: 'price', label: 'Price (USD)' },
-            { value: 'mv', label: 'Mana value' },
-          ]"
-          [value]="sort()"
-          (valueChange)="changeState('sort', $event)"
+          ariaLabel="Section"
+          [options]="sections()"
+          [value]="section()"
+          [placeholder]="section()"
+          (valueChange)="changeState('section', $event)"
         />
       </div>
+    </ng-template>
+    <ng-template #sortMenu>
+      <app-select-menu
+        [fitOptions]="true"
+        ariaLabel="Sort"
+        [options]="sortOptions()"
+        [value]="sort()"
+        (valueChange)="changeState('sort', $event)"
+      />
+    </ng-template>
+    <ng-template #directionField>
       <div class="field">
         Direction
         <app-select-menu
@@ -274,6 +267,8 @@
           (valueChange)="changeState('dir', $event)"
         />
       </div>
+    </ng-template>
+    <ng-template #viewFields>
       <div class="field">
         View
         <app-select-menu
@@ -302,6 +297,8 @@
           (valueChange)="changeState('group', $event)"
         />
       </div>
+    </ng-template>
+    <ng-template #cardFields>
       <div class="field">
         Color identity
         <app-select-menu
@@ -374,7 +371,44 @@
         /></label>
         <span id="card-filter-hint">Names or oracle IDs, separated by commas</span>
       </div>
-    </div>
+    </ng-template>
+    @if (compact()) {
+      <div class="sheet-tools">
+        <div class="sheet-search">
+          <ng-container *ngTemplateOutlet="searchBox" />
+        </div>
+        <div class="sheet-sort">
+          <ng-container *ngTemplateOutlet="sortMenu" />
+        </div>
+        <app-collection-filters [host]="sheet()">
+          <div cfSheet class="sheet-fields">
+            @if (page()) {
+              <ng-container *ngTemplateOutlet="sectionField" />
+            }
+            <ng-container *ngTemplateOutlet="cardFields" />
+            <ng-container *ngTemplateOutlet="directionField" />
+            <ng-container *ngTemplateOutlet="viewFields" />
+          </div>
+        </app-collection-filters>
+      </div>
+    } @else {
+      <div class="explore-filters fields">
+        <div class="field name-field">
+          Filter cards
+          <ng-container *ngTemplateOutlet="searchBox" />
+        </div>
+        @if (page()) {
+          <ng-container *ngTemplateOutlet="sectionField" />
+        }
+        <div class="field">
+          Sort
+          <ng-container *ngTemplateOutlet="sortMenu" />
+        </div>
+        <ng-container *ngTemplateOutlet="directionField" />
+        <ng-container *ngTemplateOutlet="viewFields" />
+        <ng-container *ngTemplateOutlet="cardFields" />
+      </div>
+    }
     @for (s of visibleSections(); track s.tag) {
       <section class="explore-section">
         <h2>

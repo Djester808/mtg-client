@@ -4,6 +4,7 @@ import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl } from '@
 import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { AuthActions } from '../../store/auth/auth.actions';
+import { HeldWhilePressed } from '../../utils/held-while-pressed';
 import { selectAuthLoading, selectAuthError } from '../../store/auth/auth.selectors';
 
 @Component({
@@ -46,9 +47,20 @@ export class RegisterComponent {
     return length < 8 ? 'Too short' : length < 10 ? 'Weak' : length < 14 ? 'Okay' : 'Strong';
   }
 
+  private readonly sentences = new HeldWhilePressed();
+
   /** Confirm password has been left and the two passwords differ. */
   get showMismatch(): boolean {
-    return this.form.controls.confirmPassword.touched && this.form.hasError('passwordMismatch');
+    return this.sentences.see(
+      'confirmPassword',
+      this.form.controls.confirmPassword.touched && this.form.hasError('passwordMismatch'),
+    );
+  }
+
+  /** Something was typed, the field has been left, and what was typed will not do. */
+  wrong(field: 'username' | 'email' | 'password'): boolean {
+    const control = this.form.controls[field];
+    return this.sentences.see(field, control.touched && control.invalid && !!control.value);
   }
 
   loading$ = this.store.select(selectAuthLoading);

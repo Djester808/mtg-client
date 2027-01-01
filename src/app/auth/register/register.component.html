@@ -1,10 +1,10 @@
-<div class="flex items-center justify-center h-full bg-void">
+<div class="flex justify-center min-h-full bg-void">
   <div
-    class="w-full max-w-[400px] px-10 py-12 bg-surface border border-solid border-dim rounded-2xl animate-fade-up"
+    class="my-auto h-fit w-full max-w-[calc(400px*var(--text-scale,1))] px-4 min-[640px]:px-10 py-12 bg-surface border border-solid border-dim rounded-2xl animate-fade-up"
   >
     <img class="compleat-auth-logo" src="assets/brand/logo.png" alt="Compleat" />
     <h1
-      class="font-display text-[length:calc(28px*var(--text-scale,1))] font-bold tracking-[0.1em] uppercase text-parchment text-center mb-2"
+      class="font-display text-[length:min(calc(28px*var(--text-scale,1)),11vw)] font-bold tracking-[0.1em] uppercase text-parchment text-center mb-2"
     >
       Create Account
     </h1>
@@ -12,7 +12,12 @@
       Join Compleat
     </p>
 
-    <form [formGroup]="form" (ngSubmit)="submit()" class="auth-form flex flex-col gap-5">
+    <form
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+      class="auth-form flex flex-col gap-5"
+      *ngIf="{ error: error$ | async } as server"
+    >
       <div class="field-group">
         <label class="field-label" for="username">
           Username
@@ -20,24 +25,39 @@
         </label>
         <input
           id="username"
-          class="field-input"
+          class="auth-field"
           type="text"
           formControlName="username"
           autocomplete="username"
-          placeholder="choose a username"
+          [attr.aria-invalid]="wrong('username') ? 'true' : null"
+          [attr.aria-describedby]="
+            wrong('username') ? 'username-error' : server.error ? 'register-error' : null
+          "
         />
+        <p class="field-error" id="username-error" role="alert" *ngIf="wrong('username')">
+          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+          <span>Use 3–32 letters, numbers or underscores.</span>
+        </p>
       </div>
 
       <div class="field-group">
         <label class="field-label" for="email">Email</label>
         <input
           id="email"
-          class="field-input"
+          class="auth-field"
           type="email"
           formControlName="email"
           autocomplete="email"
           placeholder="you@example.com"
+          [attr.aria-invalid]="wrong('email') ? 'true' : null"
+          [attr.aria-describedby]="
+            wrong('email') ? 'email-error' : server.error ? 'register-error' : null
+          "
         />
+        <p class="field-error" id="email-error" role="alert" *ngIf="wrong('email')">
+          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+          <span>Enter a full email address, like you&#64;example.com.</span>
+        </p>
       </div>
 
       <div class="field-group">
@@ -47,12 +67,17 @@
         </label>
         <input
           id="password"
-          class="field-input"
+          class="auth-field"
           type="password"
           formControlName="password"
           autocomplete="new-password"
-          placeholder="••••••••"
+          [attr.aria-invalid]="wrong('password') ? 'true' : null"
+          [attr.aria-describedby]="wrong('password') ? 'password-error' : null"
         />
+        <p class="field-error" id="password-error" role="alert" *ngIf="wrong('password')">
+          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+          <span>Use 8 to 128 characters.</span>
+        </p>
         <p class="field-hint" aria-live="polite">Password strength: {{ passwordStrength }}</p>
       </div>
 
@@ -60,7 +85,7 @@
         <label class="field-label" for="confirmPassword">Confirm password</label>
         <input
           id="confirmPassword"
-          class="field-input"
+          class="auth-field"
           type="password"
           formControlName="confirmPassword"
           autocomplete="new-password"
@@ -73,7 +98,8 @@
           role="alert"
           *ngIf="showMismatch"
         >
-          Passwords must match.
+          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+          <span>Passwords must match.</span>
         </p>
       </div>
       <details class="auth-terms">
@@ -88,8 +114,9 @@
       <label class="terms-choice"
         ><input type="checkbox" formControlName="acceptedTerms" /> I accept the terms of use</label
       >
-      <p class="auth-error field-error text-center" role="alert" *ngIf="error$ | async as error">
-        {{ error }}
+      <p class="auth-error field-error" id="register-error" role="alert" *ngIf="server.error">
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        <span>{{ server.error }}</span>
       </p>
 
       <button

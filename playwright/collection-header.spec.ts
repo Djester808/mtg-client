@@ -1110,11 +1110,13 @@ test.describe('binder header block (MtgEngine#1022)', () => {
     expect(b.eye.mid - hit / 2 - (full.y + full.height)).toBeGreaterThanOrEqual(0);
   });
 
-  // The plain binder: no description and every copy priced. Either one adds a line that
-  // nothing knows about until the answer arrives, so the loading header keeps no room for it.
+  // The plain binder: no description and every copy priced, opened with nothing known of it.
+  // Either one adds a line, so the loading header keeps no room for it. The list answers
+  // empty: since MtgEngine#1194 the loading header draws what a list row says.
   test('keeps the binder name and board in place while loading', async ({ page, context }) => {
     const { pageData } = JSON.parse(detail);
     const { valuation } = pageData;
+    await page.route('**/api/collections', (r) => r.fulfill({ json: [] }));
     await binderWith(page, {
       description: null,
       pageData: { ...pageData, valuation: { ...valuation, priced: valuation.copies } },

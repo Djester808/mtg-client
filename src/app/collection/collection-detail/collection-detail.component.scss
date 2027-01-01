@@ -109,17 +109,6 @@
   @include title-box;
 }
 
-.loading-meta {
-  height: var(--meta-line);
-}
-
-.header-right[aria-hidden] .header-actions {
-  gap: var(--space-2);
-  > span {
-    min-height: var(--ctl-h);
-  }
-}
-
 .header-name {
   @include name-clamp(3);
   @include workspace-name;

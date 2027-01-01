@@ -9,18 +9,25 @@
        then every action, labelled, in one order: Insights, Import, Export ▾, Scan, Add cards.
        app-collection-tools draws the meta line and its own three actions around what is
        projected here. -->
-  <header class="detail-header">
+  <!-- While the binder is on its way the same header draws its stand-in, so nothing moves when
+       it arrives (MtgEngine#1194): what the list knows is shown, the rest keeps its room unseen. -->
+  <header
+    *ngIf="{ load: load$ | async } as head"
+    class="detail-header"
+    [class.is-awaited]="!collection()"
+  >
     <!-- Below $bp-phone the arrow stands alone, 44 px square; the word stays in the name. -->
     <button type="button" class="back-btn" (click)="goBack()">
       <i class="bi bi-arrow-left" aria-hidden="true"></i> <span class="back-word">Collections</span>
     </button>
 
-    <ng-container *ngIf="collection() as col; else loadingHeader">
+    <ng-container *ngIf="headerCollection(!!head.load?.failure) as col">
       <button
         type="button"
         class="header-cover"
         appNeedsConnection
         (click)="openDetailCoverPicker()"
+        [attr.inert]="isAwaited(col) ? '' : null"
         [attr.aria-label]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
         [title]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
       >
@@ -34,7 +41,12 @@
       >
         <!-- Three lines at most; a longer name offers itself in full (MtgEngine#431). -->
         <div class="header-title" toolsTitle appNameClamp=".header-name" #titleClamp="appNameClamp">
-          <h1 class="header-name">{{ col.name }}</h1>
+          <!-- "Loading…" is its own heading: the name that replaces it takes the focus. -->
+          @if (isAwaited(col) && col.name === 'Loading…') {
+            <h1 class="header-name is-loading">{{ col.name }}</h1>
+          } @else {
+            <h1 class="header-name">{{ col.name }}</h1>
+          }
           <app-name-clamp-toggle *ngIf="titleClamp.clamped()" [clamp]="titleClamp" />
         </div>
         <!-- On a short landscape screen the filter bar sits in the rail under the name, so
@@ -85,30 +97,6 @@
         </button>
       </app-collection-tools>
     </ng-container>
-
-    <!-- Only while it is actually loading. Once the load has failed there is no name to show,
-         and "Loading…" over an error panel says the opposite of the truth. -->
-    <ng-template #loadingHeader>
-      @if (load$ | async; as load) {
-        @if (load.loading && !load.failure) {
-          <span class="header-cover" aria-hidden="true"></span>
-          <!-- No line is kept for a description: most binders have none. -->
-          <div class="header-center">
-            <div class="tools-lead">
-              <div class="header-title"><h1 class="header-name is-loading">Loading…</h1></div>
-              <div class="loading-meta" aria-hidden="true"></div>
-            </div>
-          </div>
-          <div class="header-right" aria-hidden="true">
-            <div class="header-actions">
-              @for (slot of [1, 2, 3, 4, 5]; track slot) {
-                <span></span>
-              }
-            </div>
-          </div>
-        }
-      }
-    </ng-template>
   </header>
 
   <ng-container *ngIf="showInsights">
