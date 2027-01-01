@@ -49,6 +49,7 @@ async function start(page: Page, context: BrowserContext, count = 65) {
   await routeFixtures(page);
   const deck = wideDeck(count);
   await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  await page.route('**/api/cards/by-name**', (r) => r.fulfill({ json: deck.cards[1].cardDetails }));
   await page.addInitScript(() => localStorage.setItem('deck-show-prices', 'true'));
   await openRoute(page, context, {
     id: 'deck-detail',
@@ -288,3 +289,86 @@ test('below 900 px there is no Wide', async ({ page, context }, info) => {
   await expect(page.locator('app-deck-insights .summary')).toBeVisible();
   await expect(page.locator(button)).toHaveCount(0);
 });
+
+// The approved mock-up's details. Both faces: GitHub draws "system" as a wide one.
+for (const face of ['system', 'dejavu'] as const)
+  test('the wide drawer is drawn as the mock-up, ' + face, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await start(page, context);
+    await fonts(page, face);
+    await page.mouse.move(0, 0);
+    const paint = () =>
+      page.locator(button).evaluate((b) => {
+        const s = getComputedStyle(b);
+        return [s.backgroundColor, s.borderColor, s.boxShadow, s.color];
+      });
+    const resting = await paint();
+    await press(page);
+    await page.mouse.move(0, 0);
+    await page.locator(button).evaluate((b) => (b as HTMLElement).blur());
+    await expect.poll(paint, 'Narrow is not painted as on').toEqual(resting);
+
+    const got = await page.evaluate(() => {
+      const all = (selector: string) =>
+        Array.from(document.querySelectorAll<HTMLElement>(selector), (e) =>
+          e.getBoundingClientRect(),
+        );
+      const tabs = all('.side-panel .panel-tabs > button');
+      const ring = all('[data-section="colorBalance"] app-pie-chart')[0];
+      const table = all('[data-section="colorBalance"] table')[0];
+      const price = document.querySelector('[data-section="priceByGroup"] app-view-menu')!;
+      const word = price.querySelector('button span')!;
+      const rows = new Map<number, number[]>();
+      for (const card of all('app-insight-cards article'))
+        rows.set(Math.round(card.top), [
+          ...(rows.get(Math.round(card.top)) ?? []),
+          Math.round(card.bottom),
+        ]);
+      return {
+        gaps: tabs.slice(1).map((tab, i) => Math.round(tab.left - tabs[i].right)),
+        beside: table.left >= ring.right && table.top < ring.bottom,
+        room: price.querySelector('.frame')!.clientWidth,
+        word: getComputedStyle(word).display !== 'none',
+        key: all('[data-section="deckRarity"] .key span').map((r) => [
+          Math.round(r.left),
+          Math.round(r.top),
+          Math.round(r.height),
+        ]),
+        token: Math.round(all('[data-section="tokens"] app-tile-art')[0].width),
+        uneven: Array.from(rows.values()).filter((bottoms) => new Set(bottoms).size > 1),
+      };
+    });
+    expect(got.gaps).toEqual([32, 32]);
+    expect(got.beside, 'the ring stands beside its key').toBe(true);
+    // The word needs about 100 px; a wide face leaves less, and then the icon stands alone.
+    expect(got.word).toBe(got.room >= 91);
+    const [a, b, c, d] = got.key;
+    expect([a[1], c[1], a[0], b[0]]).toEqual([b[1], d[1], c[0], d[0]]);
+    expect(new Set(got.key.map((k) => k[2])).size).toBe(1);
+    expect(got.token).toBe(140);
+    expect(got.uneven).toEqual([]);
+
+    await page.getByRole('radio', { name: 'Mana', exact: true }).click();
+    await expect(page.locator('.mana-body .mana-section').first()).toBeVisible();
+    await settleLayout(page);
+    const mana = await page.locator('.mana-body .mana-section').evaluateAll((all) =>
+      all.map((section) => {
+        const box = section.getBoundingClientRect();
+        return {
+          top: Math.round(box.top),
+          height: Math.round(box.height),
+          radius: parseFloat(getComputedStyle(section).borderTopLeftRadius),
+          words: section.querySelector('.mana-heading, .mana-meta-label')!.textContent!.trim(),
+          text: section.textContent!.replace(/\s+/g, ' ').trim(),
+        };
+      }),
+    );
+    expect(mana.filter((s) => s.radius === 0)).toEqual([]);
+    for (const section of mana)
+      expect(mana.filter((s) => s.top === section.top).map((s) => s.height)).toEqual(
+        mana.filter((s) => s.top === section.top).map(() => section.height),
+      );
+    const ai = mana.find((s) => s.words.startsWith('AI insight'))!;
+    expect(ai.text.length, 'AI insight says something').toBeGreaterThan('AI insight'.length);
+  });

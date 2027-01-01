@@ -39,7 +39,7 @@
   span {
     display: flex;
     min-height: var(--balance-row, var(--ctl-h));
-    padding-inline: calc(var(--space-2) + 2px);
+    padding-inline: var(--key-pad, calc(var(--space-2) + 2px));
     align-items: center;
     gap: 8px;
     min-width: 0;
