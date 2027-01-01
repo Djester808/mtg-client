@@ -49,7 +49,14 @@ const id = (base: string, i: number) => base.slice(0, -6) + String(i + 1).padSta
 const count = { empty: 0, normal: 100, full: 250 };
 const tileCount = { empty: 0, normal: 1, full: 200 };
 
-export async function pageData(page: Page, size: Size, variant: Name = 'words', tagged = true) {
+export async function pageData(
+  page: Page,
+  size: Size,
+  variant: Name = 'words',
+  tagged = true,
+  // One full copy in ten has no price; false prices them all.
+  unpriced = true,
+) {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   await sweepFixtures(page, 'deck-detail');
@@ -198,7 +205,7 @@ export async function pageData(page: Page, size: Size, variant: Name = 'words', 
     const current = Math.min(Math.max(1, Math.ceil(total / pageSize)), requested);
     const first = (current - 1) * pageSize;
     const copies = full ? total : 3 * total;
-    const priced = full ? copies - copies / 10 : copies;
+    const priced = full && unpriced ? copies - copies / 10 : copies;
     const json: CollectionDetailDto = {
       ...binder,
       name,

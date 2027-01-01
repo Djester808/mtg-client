@@ -1773,7 +1773,20 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
   @include empty-state(var(--gold-dim));
 }
 
-// Keep the loading label readable and the reserved cover inert until the answer arrives.
+// The deck's board is a row: its loading line takes the whole of it, centred like the binder's.
+app-deck-detail .detail-body > .loading-state {
+  flex: 1;
+}
+
+// A binder on its way: its stand-in keeps the room of all it will say, unseen and out of Tab
+// order (MtgEngine#1194). The name, the description and a known cover are real already.
+app-collection-detail .detail-header.is-awaited {
+  :is(.tools-meta, .header-actions, app-card-grid-filters) {
+    visibility: hidden;
+  }
+}
+
+// Keep the loading label readable.
 :is(app-deck-detail, app-collection-detail) .detail-header {
   .header-name.is-loading {
     animation: none;
@@ -1781,9 +1794,6 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
   // A fallback glyph can be narrower while the icon font is still in flight.
   .back-btn > .bi {
     width: 1em;
-  }
-  .header-cover[aria-hidden] {
-    pointer-events: none;
   }
 }
 

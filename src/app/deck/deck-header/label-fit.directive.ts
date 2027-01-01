@@ -27,7 +27,8 @@ export class LabelFitDirective implements AfterContentInit, OnDestroy {
     this.sizes.observe(this.icon.nativeElement);
     const changes = { subtree: true, childList: true, characterData: true };
     this.words.observe(this.slot.nativeElement, changes);
-    const name = header.querySelector('.header-name');
+    // The box around the name, not the heading: "Loading…" and the name are two headings.
+    const name = header.querySelector('.header-name')?.parentElement;
     if (name) this.words.observe(name, changes);
     document.fonts.addEventListener('loadingdone', this.fit);
   }
