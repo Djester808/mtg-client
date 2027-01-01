@@ -139,9 +139,6 @@ button.filters {
   min-width: 0;
 }
 @include from($bp-nav) {
-  .tools app-select-menu {
-    --asm-button-max: max(240px, 11em);
-  }
   :host-context(html[data-large-text]) .tools {
     @include upto($bp-wide) {
       app-search-input {
