@@ -58,8 +58,10 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   open = false;
   /** The names that start with the text, as the server answers. None if the text is the only one. */
   rows: readonly string[] = [];
-  /** What the list says when it has no row. */
+  /** What the list says when it has no row. It stays when the field is left. */
   line = '';
+  /** Names were asked for by typing or Arrow Down, and nothing has dismissed that since. */
+  private asked = false;
   /** The marked row's name: an answer may move the rows, and Enter must take what was marked. */
   private marked: string | null = null;
   /** The marked row went with an answer: the Enter meant for it must not save the text. */
@@ -74,6 +76,11 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     document.addEventListener('scroll', this.refit, true);
     this.fit();
     if (ref.nativeElement.isConnected) ref.nativeElement.showPopover();
+  }
+
+  /** A short window scrolls its body, and the line must not arrive under its buttons. */
+  @ViewChild('note') set note(ref: ElementRef<HTMLElement> | undefined) {
+    ref?.nativeElement.scrollIntoView({ block: 'nearest' });
   }
 
   private readonly refit = (event?: Event) => {
@@ -99,15 +106,14 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   /** Builds the rows and the line again: after the text, the answer or `open` changed. */
   private refresh(): void {
     const typed = this.value.trim().toLowerCase();
-    const found = this.open
-      ? this.known.filter((row) => row.toLowerCase().startsWith(typed))
-      : [];
-    this.rows = found.length === 1 && found[0].toLowerCase() === typed ? [] : found;
+    const found = this.known.filter((row) => row.toLowerCase().startsWith(typed));
+    const only = found.length === 1 && found[0].toLowerCase() === typed;
+    this.rows = this.open && !only ? found : [];
     // A name that is found, even the typed one alone, needs no line.
-    this.line =
-      this.open && typed && !found.length
-        ? this.problem || (this.loading ? this.loadingText : this.emptyText)
-        : '';
+    const missing = this.asked && typed && !found.length;
+    this.line = this.rows.length
+      ? ''
+      : this.problem || (missing ? (this.loading ? this.loadingText : this.emptyText) : '');
   }
 
   get active(): number {
@@ -118,7 +124,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     this.value = value;
     this.marked = null;
     this.lost = false;
-    this.open = !!value.trim();
+    this.open = this.asked = !!value.trim();
     this.refresh();
     this.valueChange.emit(value);
   }
@@ -128,7 +134,14 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     this.close();
   }
 
+  /** Shuts the list and dismisses the line. */
   close(): void {
+    this.asked = false;
+    this.leave();
+  }
+
+  /** Shuts the list; the line stays, so a button under it does not move while it is pressed. */
+  leave(): void {
     this.open = false;
     this.marked = null;
     this.lost = false;
@@ -139,8 +152,9 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     if (event.isComposing) return;
     const rows = this.rows;
     if (event.key === 'Escape') {
-      // A list or line on screen, or one still on its way, spends the key: the dialog stays.
-      if (rows.length || this.line || (this.open && this.loading)) {
+      // A list or a line it can dismiss, or a list still on its way, spends the key: the
+      // dialog round it stays.
+      if (rows.length || (this.line && !this.problem) || (this.open && this.loading)) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -155,7 +169,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
       }
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      this.open = true;
+      this.open = this.asked = true;
       this.lost = false;
       this.refresh();
       const shown = this.rows;

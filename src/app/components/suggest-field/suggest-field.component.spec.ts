@@ -160,10 +160,14 @@ describe('SuggestFieldComponent', () => {
     expect(rows()).toEqual(['Ramp', 'Rat']);
   });
 
-  const line = () => fixture.nativeElement.querySelector('.suggestions .line')?.textContent ?? null;
+  const line = () => fixture.nativeElement.querySelector('.line')?.textContent ?? null;
+  const blur = () => {
+    field().dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+  };
   const said = () => fixture.nativeElement.querySelector('[role=status]').textContent;
 
-  it('says in the list that it is loading, that nothing matches, or why it failed', () => {
+  it('says in one line that it is loading, that nothing matches, or why it failed', () => {
     set({ options: [], loading: true, loadingText: 'Loading tags…' });
     type('zo');
     expect(line()).toBe('Loading tags…');
@@ -173,25 +177,33 @@ describe('SuggestFieldComponent', () => {
     expect(line()).toBe('No saved tag. Add tag makes it.');
     set({ failed: 'Could not load tags.' });
     expect(line()).toBe('Could not load tags.');
-    // Escape spends itself on the line, and Enter is the form's: the tag is made.
+    // Enter is the form's: the tag is made. A failed line is not Escape's to take.
     expect(press('Enter')).toBeFalse();
-    expect(line()).toBeNull();
+    expect(press('Escape')).toBeFalse();
+    set({ failed: '' });
     type('zor');
     expect(press('Escape')).toBeTrue();
     expect(line()).toBeNull();
     expect(said()).toBe('');
+    expect(press('Escape')).toBeFalse();
   });
 
-  it('says nothing when the only saved name is the one typed, or when it is not open', () => {
+  it('keeps the line when the field is left, so the button under it does not move', () => {
+    set({ options: [], emptyText: 'No saved tag.' });
+    type('zz');
+    blur();
+    expect(line()).toBe('No saved tag.');
+  });
+
+  it('says nothing when the only saved name is the one typed, or when nothing is asked', () => {
     set({ emptyText: 'No saved tag.' });
     expect(line()).toBeNull();
     type('ramp');
     expect(line()).toBeNull();
     type('   ');
     expect(line()).toBeNull();
-    type('zz');
-    field().dispatchEvent(new Event('blur'));
-    fixture.detectChanges();
+    // A value the host set was not asked for.
+    set({ value: 'zz' });
     expect(line()).toBeNull();
   });
 
