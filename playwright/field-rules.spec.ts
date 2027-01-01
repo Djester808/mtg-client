@@ -424,9 +424,10 @@ test('New Collection and rename follow the field rules', async ({ page, context 
   await page.getByRole('menuitem', { name: 'Rename' }).click();
   const rename = page.locator('.rename-input');
   const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
-  // The field takes the name's place: its line ends at the tile's menu button, under 260 px at 1280.
-  const beside = await line(rename);
-  expect(await wide(rename)).toBe(phone ? beside : Math.min(260, beside));
+  // The field takes the name's place and stops 4 px short of the tile's menu button, at 1280 too,
+  // where that is under 260 px.
+  const menu = await rect(page.locator('.menu-btn').first());
+  expect(menu.left - (await rect(rename)).right).toBe(4);
   const { kind, rules } = await look(rename, height);
   expect([kind, ...rules]).toEqual(['input']);
 });

@@ -110,7 +110,7 @@ async function checkPhoneHeader(page: Page, count: number, scale: number, where:
   const header = page.locator('.list-header');
   const title = header.locator('.header-title');
   await expect(title.locator('span')).toBeVisible();
-  await expect(title.locator('span')).toHaveText(String(count));
+  await expect(title.locator('span')).toHaveText(count.toLocaleString('en-US'));
   const buttons = await header.locator('.header-actions > *').evaluateAll((nodes) =>
     nodes.map((n) => {
       const { y, width, height } = n.getBoundingClientRect();

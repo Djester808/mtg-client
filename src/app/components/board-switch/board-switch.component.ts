@@ -1,4 +1,4 @@
-import { NgFor } from '@angular/common';
+import { DecimalPipe, NgFor } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
@@ -35,7 +35,7 @@ const BOARDS: readonly Board[] = [
 @Component({
   selector: 'app-board-switch',
   standalone: true,
-  imports: [NgFor, TabKeysDirective],
+  imports: [DecimalPipe, NgFor, TabKeysDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -61,7 +61,7 @@ const BOARDS: readonly Board[] = [
         <span class="board-tab-name"
           >{{ board.short
           }}<span class="board-tab-suffix">{{ shortNames ? '' : board.suffix }}</span></span
-        >&ngsp;<span class="board-tab-count">({{ counts[board.key] }})</span>
+        >&ngsp;<span class="board-tab-count">({{ counts[board.key] | number }})</span>
       </button>
     </div>
   `,

@@ -1,3 +1,4 @@
+import { formatCount } from '../utils/format-count';
 import { moveThroughSuggestions, placeSuggestions, suggestionRows } from './explore-suggestions';
 import { exploreSheet, exploreSorts } from './explore-sheet';
 import { readExploreAddress } from './explore-address';
@@ -122,7 +123,7 @@ export class ExploreComponent {
   readonly variants = computed(() =>
     (this.page()?.variants ?? []).map((v) => ({
       value: v.key,
-      label: v.decks === null ? v.label : v.label + ' · ' + v.decks + ' decks',
+      label: v.decks === null ? v.label : v.label + ' · ' + formatCount(v.decks) + ' decks',
     })),
   );
   readonly sections = computed(() => [

@@ -54,6 +54,17 @@ describe('CollectionBulkToolsComponent', () => {
     clearAuth();
   });
 
+  it('groups the count of selected cards in the sheet title', () => {
+    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    fixture.componentInstance.open = true;
+    fixture.componentInstance.selectedIds = new Set(Array.from({ length: 1234 }, (_, i) => `${i}`));
+    fixture.detectChanges();
+    expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe(
+      'Edit 1,234 selected cards',
+    );
+    fixture.destroy();
+  });
+
   it('hands the page what a bulk remove changed and takes the copies off the owned count', () => {
     const tools = open('tag');
     tools.confirmRemove();

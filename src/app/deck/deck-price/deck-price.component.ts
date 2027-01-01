@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CurrencyPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular/core';
 
@@ -31,7 +32,7 @@ export class DeckPriceComponent {
 
   private get missing(): string | null {
     const n = this.unpriced;
-    return n ? `${n} ${n === 1 ? 'card' : 'cards'} without a price` : null;
+    return n ? `${formatCount(n)} ${n === 1 ? 'card' : 'cards'} without a price` : null;
   }
 
   @HostBinding('attr.title') get title(): string {

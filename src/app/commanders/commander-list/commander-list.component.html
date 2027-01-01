@@ -99,7 +99,7 @@
     </div>
 
     <span class="clf-result-count"
-      >{{ filteredCommanders.length }} commander{{
+      >{{ filteredCommanders.length | number }} commander{{
         filteredCommanders.length === 1 ? '' : 's'
       }}</span
     >
@@ -160,13 +160,13 @@
         <!-- The rank leads the name below the art, never over it: every corner of a printed
              card holds card text, and the top-left one is the name (MtgEngine#696). -->
         <div class="commander-title">
-          <span class="commander-rank">#{{ cmd.rank }}</span>
+          <span class="commander-rank">#{{ cmd.rank | number }}</span>
           <span class="commander-name">{{ cmd.name }}</span>
         </div>
         <div class="commander-meta">
           <span class="deck-count">
             <i class="bi bi-stack" aria-hidden="true"></i>
-            {{ cmd.deckCount }} deck{{ cmd.deckCount === 1 ? '' : 's' }}
+            {{ cmd.deckCount | number }} deck{{ cmd.deckCount === 1 ? '' : 's' }}
           </span>
           <div
             class="commander-mana"

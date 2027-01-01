@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CollectionCardDto } from '../../models/card.models';
 import {
   CardLegalityIssue,
@@ -100,7 +101,8 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
   const count = problems.length;
   const state =
     count > 0 || !verdict.isLegal ? 'fix' : verdict.isComplete === false ? 'unchecked' : 'legal';
-  const label = state === 'fix' ? `${count} to fix` : state === 'legal' ? 'Legal' : 'Not checked';
+  const label =
+    state === 'fix' ? `${formatCount(count)} to fix` : state === 'legal' ? 'Legal' : 'Not checked';
   return { state, count, label, problems, checks: checks(deck), uncheckedNote: note };
 }
 
@@ -137,7 +139,7 @@ function deckProblem(issue: DeckLegalityIssue, deck: DeckDetailDto, format: stri
     return {
       ...base,
       title: 'Card count',
-      note: `${cardCount} cards. ${format} needs ${need}.`,
+      note: `${formatCount(cardCount)} cards. ${format} needs ${need}.`,
       fixes: min != null && cardCount < min ? ['add'] : [],
     };
   }
@@ -161,9 +163,9 @@ function cardNote(
 ): string {
   switch (issue) {
     case 'TooManyCopies':
-      return `${copies} copies. The limit is ${max}.`;
+      return `${formatCount(copies)} copies. The limit is ${max}.`;
     case 'Restricted':
-      return `${copies} copies. Restricted to 1 in ${format}.`;
+      return `${formatCount(copies)} copies. Restricted to 1 in ${format}.`;
     case 'ColorIdentity':
       return `Outside your commander's colors: ${colors}.`;
     case 'Banned':

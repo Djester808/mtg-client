@@ -265,13 +265,13 @@ for (const screen of Object.keys(screens) as Screen[]) {
     test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
     await fonts(page, 'dejavu');
     const artDir = process.env['PICTURE_ART'];
-    // Alternate the starting side so a single picture (e.g. the Rules row) is refused.
-    let online = false,
-      requests = ['commander', 'rules', 'suggest', 'tools', 'list'].includes(screen) ? 1 : 0;
+    // Every picture is refused until the line is back: refusing only some, by the order they
+    // were asked for, left it to loading which one failed (#1204).
+    let online = false;
     const refused = new Set<string>();
     await page.route('https://cards.scryfall.io/**', (r) => {
       const url = r.request().url();
-      if (!online && ++requests % 2 === 1) {
+      if (!online) {
         refused.add(url);
         return r.abort('internetdisconnected');
       }

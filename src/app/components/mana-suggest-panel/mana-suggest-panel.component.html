@@ -20,7 +20,7 @@
       <h3 class="mana-heading">Land count</h3>
       <div class="mana-land-row">
         <div>
-          <span class="mana-land-num">{{ analysis.currentLands }}</span>
+          <span class="mana-land-num">{{ analysis.currentLands | number }}</span>
           <span class="mana-land-caption">Current</span>
         </div>
         <i class="bi bi-arrow-right" aria-hidden="true"></i>
@@ -73,7 +73,7 @@
     </div>
 
     <!-- AI insight (auto) -->
-    <div class="mana-section">
+    <div class="mana-section mana-ai">
       <h3 #aiHeader class="mana-heading mana-ai-header">
         <i class="bi bi-stars" aria-hidden="true"></i>
         <span>AI insight</span>
@@ -83,6 +83,10 @@
           *ngIf="fineTuneState === 'loading'"
         ></i>
       </h3>
+
+      <p class="mana-ai-wait" *ngIf="fineTuneState === 'idle'">
+        Reads the deck a moment after your last change.
+      </p>
 
       <!-- Loading skeleton -->
       <ng-container *ngIf="fineTuneState === 'loading'">

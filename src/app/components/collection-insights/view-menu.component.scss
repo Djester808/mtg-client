@@ -50,6 +50,13 @@
     @include compact-trigger;
   }
 }
+// "Tiles" is short enough to stand beside a long title. A host with the room for it sets
+// --tiles-word; elsewhere the icon stands alone as the other views do (MtgEngine#1159).
+@container available (6.7em <= width < 10em) {
+  .trigger[data-view='tiles'] > span {
+    display: var(--tiles-word, none);
+  }
+}
 // Classes, not roles: the leaving copy drops its roles and must keep its look.
 .menu {
   position: fixed;

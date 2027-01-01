@@ -1,6 +1,14 @@
 import { NgFor } from '@angular/common';
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  HostBinding,
+  Input,
+  Output,
+} from '@angular/core';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { PanelWidthButtonComponent } from './panel-width-button.component';
 
 export type InsightsTab = 'stats' | 'mana';
 
@@ -10,7 +18,7 @@ export type InsightsTab = 'stats' | 'mana';
 @Component({
   selector: 'app-deck-insights-tabs',
   standalone: true,
-  imports: [NgFor, TabKeysDirective],
+  imports: [NgFor, TabKeysDirective, PanelWidthButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="insights-tabs" role="radiogroup" aria-label="Insights" appTabKeys>
@@ -28,12 +36,24 @@ export type InsightsTab = 'stats' | 'mana';
         {{ t.label }}
       </button>
     </div>
+    <!-- Mana has no summary row, so Wide stands beside the switch (MtgEngine#1159). -->
+    @if (widthButton !== null) {
+      <app-panel-width-button [wide]="widthButton" (toggle)="widen.emit()" />
+    }
   `,
   styleUrls: ['./deck-insights-tabs.component.scss'],
 })
 export class DeckInsightsTabsComponent {
+  @HostBinding('class.with-width') get withWidth() {
+    return this.widthButton !== null;
+  }
   @Input({ required: true }) active!: InsightsTab;
+  /** The drawer is drawn wide. */
+  @Input() @HostBinding('class.wide') wide = false;
+  /** What the Wide button says, or null where the head has none. */
+  @Input() widthButton: boolean | null = null;
   @Output() readonly pick = new EventEmitter<InsightsTab>();
+  @Output() readonly widen = new EventEmitter<void>();
 
   readonly tabs: { id: InsightsTab; label: string }[] = [
     { id: 'stats', label: 'Stats' },

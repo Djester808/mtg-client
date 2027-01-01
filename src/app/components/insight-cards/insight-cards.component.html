@@ -38,7 +38,7 @@
           [options]="card.views"
           [title]="card.title"
           [current]="current(card)"
-          [reason]="card.key === 'sets' ? tileReason() : ''"
+          [reason]="card.tiles ? tileReason() : ''"
           (choose)="viewChanged.emit({ key: card.key, view: $event, article: article })"
         />
       }
@@ -70,16 +70,10 @@
           }
         </div>
       }
-      @if (
-        section.title !== 'Sets' &&
-        card.view === 'table' &&
-        (section.slices || section.points.length)
-      ) {
+      @if (!card.tiles && card.view === 'table' && (section.slices || section.points.length)) {
         <app-insight-table [appChart]="section" [actions]="actions()" [rows]="section.rows()" />
       } @else if (
-        card.view === 'bars' &&
-        section.title !== 'Sets' &&
-        (section.slices || section.points.length)
+        !card.tiles && card.view === 'bars' && (section.slices || section.points.length)
       ) {
         <app-stats-chart
           [appChart]="section"
@@ -110,7 +104,7 @@
               No cards added in the last 12 months.
             }
             @default {
-              No recorded data available.
+              {{ section.empty ?? 'No recorded data available.' }}
             }
           }
         </p>
@@ -132,11 +126,11 @@
           [actions]="actions()"
           [slices]="section.segments()"
         />
-      } @else if (section.title === 'Sets') {
+      } @else if (card.tiles) {
         <app-set-tiles
           [rows]="section.rows()"
           [view]="card.view"
-          [model]="sets()!"
+          [model]="card.tiles"
           [appChart]="section"
           [actions]="actions()"
           [copies]="copies()"
@@ -174,7 +168,7 @@
       @if (section.points.length && section.title === 'Mana curve' && section.lands != null) {
         <p>0 includes {{ section.lands | number }} {{ section.lands === 1 ? 'land' : 'lands' }}</p>
       }
-      @if (section.points.length && section.title === 'Types') {
+      @if (section.twoTypes) {
         <p>A card with two types counts in both.</p>
       }
     }

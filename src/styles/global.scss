@@ -4935,6 +4935,39 @@ app-deck-detail {
     }
   }
 
+  // Wide (MtgEngine#1159): the Insights drawer grows over the board and leaves one stack of
+  // cards in view. Only the drawer changes; the board keeps the room it had.
+  .side-panel.is-wide {
+    width: min(1180px, 100% - 232px);
+
+    // The tabs stand at the left at their own width, not spread over the drawer.
+    .panel-tabs {
+      gap: 32px;
+      > button {
+        flex: 0 0 auto;
+      }
+    }
+
+    .side-panel-body.insights-body {
+      display: grid;
+      grid-template-columns: minmax(0, min(40%, 364px * var(--text-scale, 1))) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      overflow: hidden;
+
+      > app-deck-insights-tabs {
+        position: static;
+        grid-area: 1 / 1;
+        // On Mana the head is the switch and Narrow alone.
+        &.with-width {
+          grid-column: 1 / -1;
+        }
+      }
+      > app-mana-suggest-panel {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
   .side-panel-header {
     @include drawer-header;
     padding: 8px;

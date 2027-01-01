@@ -705,3 +705,39 @@ test('a scrolled deck keeps the drawer just below its pinned tools', async ({ pa
   expect(drawer!.height).toBeGreaterThan(500);
   expect(await area.evaluate((el) => el.scrollTop)).toBe(960);
 });
+
+// MtgEngine#1159: the wide drawer grows over the board, so nothing outside it may move.
+test('the deck holds still as Insights goes wide and narrow', async ({ page }, info) => {
+  test.skip(!['desktop-1280', 'desktop-1920'].includes(info.project.name));
+  await arrive(page, 'deck');
+  await openDeckDrawer(page, 'stats');
+  await settleLayout(page);
+  for (const name of ['wide', 'narrow']) {
+    const moved = await page.evaluate(async () => {
+      const watched = [
+        '.detail-header',
+        '.cgf-row',
+        '.filters-trigger',
+        '.view-trigger',
+        '.groups-list .group-header',
+        '.groups-list .visual-card',
+      ];
+      const boxes = () =>
+        watched.map((s) => JSON.stringify(document.querySelector(s)!.getBoundingClientRect()));
+      const area = document.querySelector('.groups-area')!;
+      const before = [...boxes(), String(area.scrollWidth)];
+      const moved = new Set<string>();
+      document.querySelector<HTMLElement>('app-panel-width-button button')!.click();
+      const end = performance.now() + 600;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        [...boxes(), String(area.scrollWidth)].forEach((box, i) => {
+          if (box !== before[i]) moved.add(watched[i] ?? 'the scroll width of the board');
+        });
+      }
+      return [...moved];
+    });
+    expect(moved, 'going ' + name).toEqual([]);
+    await expect(page.locator('.side-panel.is-wide')).toHaveCount(name === 'wide' ? 1 : 0);
+  }
+});

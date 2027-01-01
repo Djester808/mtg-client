@@ -14,7 +14,7 @@
 //
 // Fills grow out of the baseline one after another — the same staggered reveal the
 // suggestion lists use, on the app's shared ease. Replays whenever a chart (re)mounts
-// (opening the panel, switching bar/vbar/pie); the width/height transitions below
+// (opening the panel, switching bar/vbar); the width/height transitions below
 // still handle in-place data edits. `--i` is the row/column index set by the template.
 
 @keyframes sc-grow-x {
@@ -260,12 +260,6 @@ $sc-stagger: 45ms;
   }
 }
 
-// ── Pie chart ─────────────────────────────────────────
-
-.sc-pie {
-  padding: 2px 0 8px;
-}
-
 // ── Empty state ───────────────────────────────────────
 
 .sc-empty {
@@ -376,7 +370,7 @@ $sc-stagger: 45ms;
   }
 }
 .insight-mark {
-  min-height: 28px;
+  min-height: var(--mark-h, 28px);
   @include upto($bp-phone) {
     min-height: $tap-min;
   }

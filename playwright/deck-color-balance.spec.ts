@@ -10,8 +10,10 @@ import {
   fonts,
   noCutText,
   noOverlappingText,
+  wideFace,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
+import { brokenWords, partedShares } from './support/insights';
 import fixture from './fixtures/deck-detail.json';
 
 const panel = 'app-deck-insights';
@@ -63,27 +65,14 @@ function halves(deck: typeof fixture) {
   deck.cards[0].quantity = 1;
 }
 
-/** Linux draws the system stack as DejaVu Sans, so a face's name does not say how wide it is. */
-const wideFace = (page: Page) =>
-  page.evaluate(() => {
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const width = (font: string) => ((ctx.font = '40px ' + font), ctx.measureText('mmWil').width);
-    return width(getComputedStyle(document.body).fontFamily) >= width("'DejaVu Sans'");
-  });
-
-/** Every amount broken by chance. A narrow card sets the share under its count on purpose. */
-const broken = (page: Page) =>
-  page.locator(card + ' tbody tr:not(.rest) td').evaluateAll((cells) =>
-    cells
-      .filter((cell) => {
-        const count = cell.querySelector('b')!.getBoundingClientRect();
-        const under = cell.querySelector('span')!;
-        const share = under.getBoundingClientRect();
-        if (getComputedStyle(under).display === 'block') return false;
-        return count.bottom <= share.top || share.bottom <= count.top;
-      })
-      .map((cell) => cell.textContent!.trim()),
-  );
+/**
+ * Every amount set wrong: a number or a share broken inside, or the two on two lines with room
+ * for one. A column too narrow for both sets the share under its count.
+ */
+const broken = async (page: Page) => {
+  const cells = page.locator(card + ' tbody tr:not(.rest) td');
+  return [...(await brokenWords(cells)), ...(await partedShares(cells))];
+};
 
 for (const [face, deck, prepare] of [
   ['system', 'whole counts', colors],

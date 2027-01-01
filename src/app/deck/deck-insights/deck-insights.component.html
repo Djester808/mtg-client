@@ -13,8 +13,8 @@
         {{ size().text === '1' ? 'card' : 'cards' }}
       </strong>
       <span class="stat-label"
-        >{{ stats().lands }} {{ stats().lands === 1 ? 'land' : 'lands' }} · average mana value
-        {{ stats().avgCmc }}</span
+        >{{ stats().lands | number }} {{ stats().lands === 1 ? 'land' : 'lands' }} · average mana
+        value {{ stats().avgCmc }}</span
       >
     </div>
     @if (label()) {
@@ -29,8 +29,9 @@
         <button type="button" class="show" (click)="showCards.emit()">Show cards</button>
       </div>
     }
+    <app-panel-width-button class="width" [wide]="expanded()" (toggle)="widthToggle.emit()" />
   </div>
-  <div class="cards">
+  <div class="cards" [class.tall-second]="cards()[1]?.key === 'colorBalance'">
     <app-insight-cards
       [compact]="true"
       [cards]="cards()"
@@ -94,12 +95,12 @@
                   aria-hidden="true"
                   [style.background-color]="row.color"
                 ></i
-                >{{ row.label }}</span
+                ><bdi class="color-name">{{ row.label }}</bdi></span
               >
             </th>
             @for (amount of [row.needed, row.made]; track $index) {
               <td role="cell">
-                <b>{{ amount.count }}</b> <span>{{ amount.share }}</span>
+                <b>{{ amount.count | number }}</b> <span>{{ amount.share }}</span>
               </td>
             }
           </tr>
@@ -115,7 +116,7 @@
                   [style.background-color]="row.color"
                 ></i>
               }
-              <span>{{ colors().rest[0].made.count }} each made</span>
+              <span>{{ colors().rest[0].made.count | number }} each made</span>
             </td>
           </tr>
         }

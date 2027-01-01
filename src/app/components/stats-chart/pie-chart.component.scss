@@ -47,7 +47,7 @@
 :host(.rings) {
   flex: none;
   .pc-wrap {
-    width: 116px;
+    width: var(--ring-size, 116px);
   }
   [role='tooltip'] {
     // Below the ring: above it is the card's title.

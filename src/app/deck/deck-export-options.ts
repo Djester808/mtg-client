@@ -1,3 +1,4 @@
+import { formatCount } from '../utils/format-count';
 import { ExportOption } from '../components/export-dialog/export-dialog.component';
 import { DeckExportFormat } from '../services/deck-api.service';
 
@@ -57,7 +58,7 @@ const DECK_EXPORT_OPTIONS: readonly DeckExportOption[] = [
 export function deckExportOptions(maybeboardCount: number): ExportOption<DeckExportFormat>[] {
   const note =
     maybeboardCount > 0
-      ? `Leaves out the maybeboard (${maybeboardCount} ${maybeboardCount === 1 ? 'card' : 'cards'}).`
+      ? `Leaves out the maybeboard (${formatCount(maybeboardCount)} ${maybeboardCount === 1 ? 'card' : 'cards'}).`
       : undefined;
   return DECK_EXPORT_OPTIONS.map(({ noMaybeboard, ...option }) =>
     noMaybeboard && note ? { ...option, notes: [note] } : option,

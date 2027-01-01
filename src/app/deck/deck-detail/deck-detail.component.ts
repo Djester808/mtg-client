@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { BoardOverlayDirective } from '../../directives/board-overlay.directive';
 import { CardActionsComponent } from '../../components/card-actions/card-actions.component';
@@ -51,9 +52,11 @@ import {
   afterNextRender,
   afterRender,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
+import { PanelWidth } from './panel-width';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DeckInsightsComponent } from '../deck-insights/deck-insights.component';
@@ -615,8 +618,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** The header's count: "95/100" where the format has one size, else the count alone. */
   countText(deck: DeckDetailDto): string {
     const { minCards: min, maxCards: max } = deck.legality ?? {};
-    const total = this.totalCount(deck);
-    return min != null && min === max ? `${total}/${min}` : `${total}`;
+    const total = formatCount(this.totalCount(deck));
+    return min != null && min === max ? `${total}/${min}` : total;
   }
 
   /** The count line's word, when a phone does not draw it: beside a target it is only read. */
@@ -951,6 +954,37 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
+    this.panelWidth = new PanelWidth(host.nativeElement.ownerDocument, () => {
+      cdr.markForCheck();
+      cdr.detectChanges();
+    });
+    // A window with no room for Wide: narrow, and it stays narrow when the window grows back.
+    effect(() => {
+      if (this.breakpoints.isNavCollapsed()) {
+        // The button leaves with this change; a keyboard on it goes to Close.
+        const focused = host.nativeElement.ownerDocument.activeElement;
+        if (focused?.closest('app-panel-width-button')) this.focusDrawerClose();
+        this.panelWidth.reset();
+        cdr.markForCheck();
+      }
+    });
+    // A deck that loses its last main-board card has no Wide: narrow, focus kept in the drawer.
+    this.store
+      .select(selectActiveDeck)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((deck) => {
+        if (!deck || !this.panelWidth.wide || this.hasMainCards(deck)) return;
+        this.panelWidth.reset();
+        cdr.markForCheck();
+        // The pressed control and the button leave in the coming render.
+        afterNextRender(
+          () => {
+            const doc = host.nativeElement.ownerDocument;
+            if (doc.activeElement === doc.body) this.focusDrawerClose();
+          },
+          { injector: this.injector },
+        );
+      });
     sessionChanges(inject(ActionsSubject))
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
@@ -1183,6 +1217,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
+    this.panelWidth.reset();
     this.stopEdgeScroll();
     this.cardProbeSize?.disconnect();
     if (this.boardBumpTimer) clearTimeout(this.boardBumpTimer);
@@ -1671,7 +1706,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       cards,
       slots,
       hidden: hidden
-        ? hidden + (hidden === 1 ? ' card' : ' cards') + ' hidden by the filter or on another board'
+        ? formatCount(hidden) +
+          (hidden === 1 ? ' card' : ' cards') +
+          ' hidden by the filter or on another board'
         : '',
     };
     this.columnMemo.set(col.cardIds, result);
@@ -3443,6 +3480,23 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (hadFocus) returnFocusFromDrawer(host, drawer);
   }
 
+  /** The Insights drawer's Wide / Narrow (MtgEngine#1159). */
+  readonly panelWidth: PanelWidth;
+
+  togglePanelWidth(): void {
+    const panel = this.host.nativeElement.querySelector<HTMLElement>('.side-panel');
+    if (panel) this.panelWidth.set(panel, !this.panelWidth.expanded);
+  }
+
+  /** A card the keyboard reached is under the wide drawer (WCAG 2.4.11). */
+  narrowPanel(): void {
+    if (this.panelWidth.expanded) this.togglePanelWidth();
+  }
+
+  hasMainCards(deck: DeckDetailDto): boolean {
+    return deck.cards.some((c) => (c.board ?? 'main') === 'main');
+  }
+
   /**
    * Escape inside a drawer closes it, unless something inside it owns the key. The drawer marks
    * the key used, so the board's own Escape (free view's selection) leaves it be.
@@ -3459,6 +3513,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       return this.closeCommanderSearch();
     }
     event.preventDefault();
+    // The first Escape takes a wide drawer back to narrow, the second closes it.
+    if (this.panelWidth.expanded && (drawer === 'stats' || drawer === 'mana')) {
+      this.togglePanelWidth();
+      this.host.nativeElement
+        .querySelector<HTMLElement>('.side-panel app-panel-width-button button')
+        ?.focus({ preventScroll: true });
+      return;
+    }
     this.closeDrawer(drawer);
   }
 
@@ -3476,6 +3538,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.showManaSuggestPanel = false;
     this.showSuggestionsPanel = false;
     this.showRefinePanel = false;
+    // Every opening, and every other tab, starts narrow.
+    this.panelWidth.reset();
     this.sideTab = tab;
     this.focusCommanderId = null;
     const body = this.host.nativeElement.querySelector('.side-panel-body');

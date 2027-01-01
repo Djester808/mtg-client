@@ -67,8 +67,8 @@
           >
             <strong>{{ sourceNames[p.source] }}{{ p.source === 'text' ? '' : ' export' }}.</strong>
             <ng-container *ngIf="tally().ready">
-              {{ tally().ready }} {{ tally().ready === 1 ? 'row' : 'rows' }} ready ({{
-                tally().copies
+              {{ tally().ready | number }} {{ tally().ready === 1 ? 'row' : 'rows' }} ready ({{
+                tally().copies | number
               }}
               {{ tally().copies === 1 ? 'card' : 'cards' }}).
               {{ assumedNote() }}
@@ -80,7 +80,7 @@
           <p class="import-hint import-locations" *ngIf="newLocations().length">
             <i class="bi bi-box-seam" aria-hidden="true"></i>
             <span
-              >Creates {{ newLocations().length }} new
+              >Creates {{ newLocations().length | number }} new
               {{ newLocations().length === 1 ? 'location' : 'locations' }}:
               <bdi>{{ newLocations().join(', ') }}</bdi
               >.</span
@@ -97,7 +97,7 @@
           >
             <summary class="disclosure-row">
               <h3>
-                Copy counts <span>{{ comparisons().length }}</span>
+                Copy counts <span>{{ comparisons().length | number }}</span>
               </h3>
               <i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
             </summary>
@@ -126,7 +126,7 @@
           </details>
           <section class="import-group" *ngIf="toChoose().length" aria-labelledby="import-choose">
             <h3 tabindex="-1" id="import-choose">
-              Choose a printing <span>{{ toChoose().length }}</span>
+              Choose a printing <span>{{ toChoose().length | number }}</span>
             </h3>
             <ul [attr.inert]="busy() ? '' : null">
               <li
@@ -172,7 +172,7 @@
             aria-labelledby="import-unavailable"
           >
             <h3 id="import-unavailable">
-              Printings didn't load <span>{{ count }}</span>
+              Printings didn't load <span>{{ count | number }}</span>
             </h3>
             <div class="import-hint import-retry">
               <span
@@ -218,7 +218,7 @@
 
           <section class="import-group" *ngIf="notFound().length" aria-labelledby="import-missing">
             <h3 tabindex="-1" id="import-missing">
-              Not found <span>{{ notFound().length }}</span>
+              Not found <span>{{ notFound().length | number }}</span>
             </h3>
             <ul [attr.inert]="busy() ? '' : null">
               <li
@@ -309,7 +309,7 @@
 
           <section class="import-group" *ngIf="invalid().length" aria-labelledby="import-bad">
             <h3 tabindex="-1" id="import-bad">
-              Bad rows <span>{{ invalid().length }}</span>
+              Bad rows <span>{{ invalid().length | number }}</span>
             </h3>
             <p class="import-hint">
               These rows are skipped. Correct them in the file and import it again to add them.
@@ -332,7 +332,7 @@
           >
             <summary class="disclosure-row">
               <h3>
-                Ready to import <span>{{ matchedCount() }}</span>
+                Ready to import <span>{{ matchedCount() | number }}</span>
               </h3>
               <i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
             </summary>
@@ -367,7 +367,7 @@
               </li>
             </ul>
             <p class="import-hint" *ngIf="readyHidden()">
-              And {{ readyHidden() }} more {{ readyHidden() === 1 ? 'row' : 'rows' }}.
+              And {{ readyHidden() | number }} more {{ readyHidden() === 1 ? 'row' : 'rows' }}.
             </p>
           </details>
         </ng-container>
@@ -378,18 +378,18 @@
             <p class="import-lead" role="status" tabindex="-1" data-step-focus>
               <!-- Import replaces each listed finish's count, so "Imported 6" read as 6 added (MtgEngine#416). -->
               <ng-container *ngIf="!undone(); else undoneText"
-                >Saved {{ r.copies }} {{ r.copies === 1 ? 'card' : 'cards' }} into
+                >Saved {{ r.copies | number }} {{ r.copies === 1 ? 'card' : 'cards' }} into
                 <strong>{{ collectionName }}</strong
                 >.
                 <ng-container *ngIf="totals() as t; else noTotals"
-                  >Copies of these printings: {{ t.before }} before,
-                  {{ t.after }} now.</ng-container
+                  >Copies of these printings: {{ t.before | number }} before,
+                  {{ t.after | number }} now.</ng-container
                 >
                 <ng-template #noTotals
                   >Each listed finish now holds the count from the file.</ng-template
                 >
                 <ng-container *ngIf="retry.copies(unavailable()) as count"
-                  >{{ ' ' }}Left out {{ count }}
+                  >{{ ' ' }}Left out {{ count | number }}
                   {{ count === 1 ? 'card because its' : 'cards because their' }} printings didn't
                   load.
                 </ng-container>
@@ -402,15 +402,15 @@
             <dl class="import-result" *ngIf="!undone()">
               <div>
                 <dt>New rows</dt>
-                <dd>{{ r.created }}</dd>
+                <dd>{{ r.created | number }}</dd>
               </div>
               <div>
                 <dt>Updated</dt>
-                <dd>{{ r.updated }}</dd>
+                <dd>{{ r.updated | number }}</dd>
               </div>
               <div>
                 <dt>Already up to date</dt>
-                <dd>{{ r.unchanged }}</dd>
+                <dd>{{ r.unchanged | number }}</dd>
               </div>
             </dl>
           </ng-container>
@@ -477,7 +477,7 @@
         >
           <!-- One span: the button is a flex box, which would drop the space before "cards". -->
           <span
-            >{{ busy() ? 'Importing…' : 'Import ' + tally().copies
+            >{{ busy() ? 'Importing…' : 'Import ' + (tally().copies | number)
             }}<span class="import-noun" *ngIf="!busy()">{{
               tally().copies === 1 ? ' card' : ' cards'
             }}</span></span

@@ -515,6 +515,11 @@ export class CardGridFilterService {
     return value;
   }
 
+  /** The same cut for other cards than the grid's, which must not take the grid's memo. */
+  cut(cards: CollectionCardDto[], mode: CardGroupMode): CardSection[] {
+    return this.computeSections(cards, mode);
+  }
+
   private computeSections(cards: CollectionCardDto[], mode: CardGroupMode): CardSection[] {
     switch (mode) {
       case 'none':

@@ -47,10 +47,12 @@ async function openCards(page: Page, entries = cards) {
     entries.map((c) => `${c.inclusionPercent}%`),
   );
   await expect(page.locator('.cd-deck-count')).toHaveText(
-    cards.map((c) => `${c.deckCount}/${totalDecks}`),
+    cards.map(
+      (c) => `${c.deckCount.toLocaleString('en-US')}/${totalDecks.toLocaleString('en-US')}`,
+    ),
   );
   await expect(page.locator('.cd-card-row').first()).toHaveAccessibleName(
-    /Kitchen Finks.*Creature.*1 generic, green or white, green or white.*100%.*1234\/1234.*Game Changer$/,
+    /Kitchen Finks.*Creature.*1 generic, green or white, green or white.*100%.*1,234\/1,234.*Game Changer$/,
   );
 }
 

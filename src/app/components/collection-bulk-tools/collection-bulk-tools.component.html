@@ -11,7 +11,7 @@
   >
     <header class="bulk-header">
       <h2 id="bulk-title">
-        Edit {{ cardCount }} selected {{ cardCount === 1 ? 'card' : 'cards' }}
+        Edit {{ cardCount | number }} selected {{ cardCount === 1 ? 'card' : 'cards' }}
       </h2>
       <button
         type="button"

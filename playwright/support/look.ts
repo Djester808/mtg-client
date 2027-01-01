@@ -136,3 +136,11 @@ export async function setLook(page: Page, { font, scale }: Look): Promise<void> 
   }, font);
   await textScale(page, scale as TextScale);
 }
+
+/** Linux draws the system stack as DejaVu Sans, so a face's name does not say how wide it is. */
+export const wideFace = (page: Page) =>
+  page.evaluate(() => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const width = (font: string) => ((ctx.font = '40px ' + font), ctx.measureText('mmWil').width);
+    return width(getComputedStyle(document.body).fontFamily) >= width("'DejaVu Sans'");
+  });

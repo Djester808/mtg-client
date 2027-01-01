@@ -24,6 +24,10 @@ export async function openRoute(
   if (route.signedIn) await signIn(context, FIXTURE_USER);
   await page.clock.setFixedTime(NOW);
 
+  // A `goto` to the same address keeps `history.state`, and the app then opens a sheet left
+  // there again, over what the kit clicks next (MtgEngine#1203).
+  if (page.url() !== 'about:blank') await page.evaluate(() => history.replaceState(null, ''));
+
   await page.goto(route.path);
   // The intro plays on every load; its own Skip button is how the app leaves it. Pressed
   // from the keyboard, because a click leaves the pointer parked over whatever the intro

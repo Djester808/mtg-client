@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CardActionsComponent } from '../card-actions/card-actions.component';
 import { TileArtComponent } from '../tile-art/tile-art.component';
 import { loadFailure } from '../../utils/http-error.utils';
@@ -890,7 +891,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   removalLabel(s: SuggestedCardDto): string {
     const row = this.suggestionRow(s);
     const copies = row ? row.quantity + row.quantityFoil + (row.quantityEtched ?? 0) : 0;
-    return copies > 1 ? `Remove all ${copies}` : 'Remove from Deck';
+    return copies > 1 ? `Remove all ${formatCount(copies)}` : 'Remove from Deck';
   }
 
   private suggestionRow(s: SuggestedCardDto) {

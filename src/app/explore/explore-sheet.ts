@@ -6,6 +6,7 @@ import {
   QueriedExploreSection,
 } from '../services/explore-query.service';
 import { ExploreSection } from '../services/explore-api.service';
+import { formatCount } from '../utils/format-count';
 import { EXPLORE_FILTER_KEYS, exploreTokens } from './explore-tokens';
 
 /** The list's sort menu; on a phone the button says it is the sort, having no caption. */
@@ -43,11 +44,11 @@ export function exploreSheet(input: ExploreSheetInput): HostSheet {
   const all = tokens.length
     ? total(input.rules.run(input.source, { ...input.query, ...none }))
     : shown;
-  const count = `${all} ${input.noun}${all === 1 ? '' : 's'}`;
+  const count = `${formatCount(all)} ${input.noun}${all === 1 ? '' : 's'}`;
   return {
     key: 'explore',
     tokens,
-    count: tokens.length ? `${shown} of ${count}` : count,
+    count: tokens.length ? `${formatCount(shown)} of ${count}` : count,
     clear: () => input.write(Object.fromEntries(EXPLORE_FILTER_KEYS.map((k) => [k, null]))),
     keepAddress: input.keepAddress,
   };

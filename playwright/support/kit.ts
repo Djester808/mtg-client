@@ -49,7 +49,7 @@ export {
   noSmallText,
 } from './layout-checks';
 export { LIFE_TABLE, seedTable, type TableOptions } from './life-table';
-export { ctlHeight, fonts, textScale, type Face, type TextScale } from './look';
+export { ctlHeight, fonts, textScale, wideFace, type Face, type TextScale } from './look';
 export { openRoute } from './open-route';
 export { routeFixtures, sweepFixtures, WORST_CASE } from './route-fixtures';
 export { settle, settleLayout } from './settle';

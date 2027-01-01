@@ -26,8 +26,108 @@
   padding: 12px;
   color: var(--text-primary);
 }
+// On a phone held sideways two cards share a row. Color balance is far taller than the curve,
+// so it takes two rows and the next card stands under the curve (MtgEngine#1159).
+@include short-landscape {
+  @container panel (min-width: 600px) and (max-width: 879px) {
+    :host(:not(.wide)) .cards.tall-second {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
+      ::ng-deep {
+        article[data-section='colorBalance'] {
+          grid-row: span 2;
+        }
+        // Two cells for one card: an even count leaves the last card alone on its row.
+        article:last-of-type:nth-of-type(even) {
+          grid-column: 1 / -1;
+        }
+      }
+    }
+  }
+}
+// Wide (MtgEngine#1159): the host gives its box to the drawer's grid, so the switch, the
+// summary and Narrow make one row, and the cards scroll under it.
+:host(.wide) {
+  display: contents;
+  .summary {
+    grid-area: 1 / 2;
+    position: static;
+  }
+  .cards {
+    grid-area: 2 / 1 / auto / -1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: flex-start;
+    // The card grid's own queries ask for a `panel`, which the host no longer is.
+    container-name: insights panel;
+    // At large text the minimum gives way to two a row, while each card keeps 400 px.
+    --insight-basis: min(270px * var(--text-scale, 1), max(400px, 50% - 6px));
+    // Two rows of cards stand at 1600 x 900: less air, and chart rows at the 24 px
+    // pointer minimum (WCAG 2.5.8). Touch keeps its own larger targets.
+    gap: 8px;
+    padding: 8px 12px;
+    --insight-pad: 12px;
+    --insight-gap: 8px;
+    --ring-size: 88px;
+    --key-display: grid;
+    --key-gap: 4px 8px;
+    --key-pad: 4px;
+    --tiles-word: block;
+    --top-art: 56px;
+    --rank-gap: 4px;
+    --tree-money: 140px;
+    // A finger keeps the full rows; only a mouse or a pen gets the short ones.
+    @media (pointer: fine) {
+      --mark-h: 24px;
+      --balance-row: 28px;
+    }
+  }
+}
+// The ring stands beside its key wherever the three columns' own words fit there.
+:host(.wide) {
+  .balance.donut {
+    gap: 12px 8px;
+    table {
+      flex: 1 1 0;
+    }
+  }
+  th,
+  td {
+    padding-inline: 2px;
+  }
+  // In a card this narrow the mana symbol names the color; the name stays for a screen reader.
+  @container insight-card (width < 22em) {
+    .color-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  // One token has the card to itself: its picture large, its words beside it.
+  .stats-extra-row:only-child {
+    align-items: flex-start;
+    padding: 0;
+    border-color: transparent;
+    app-tile-art {
+      flex: none;
+      width: 140px;
+      height: auto;
+      aspect-ratio: 63 / 88;
+    }
+  }
+}
+.width {
+  grid-area: 1 / 2;
+}
 .summary {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
   align-items: center;
   padding: 6px 12px;
   border-bottom: 1px solid var(--border-dim);
@@ -51,7 +151,7 @@
 }
 .overview,
 .selection {
-  grid-area: 1/1;
+  grid-area: 1 / 1;
   min-width: 0;
   min-height: var(--ctl-h);
   display: flex;
@@ -150,7 +250,7 @@ tbody th,
 td {
   border-top: 1px solid var(--border-dim);
   padding-block: 0;
-  height: var(--ctl-h);
+  height: var(--balance-row, var(--ctl-h));
 }
 // A count and its share are one amount: the table moves under the ring before they part.
 td {
@@ -172,7 +272,7 @@ tbody th span {
   width: fit-content;
   align-items: center;
   gap: 4px;
-  min-height: var(--ctl-h);
+  min-height: var(--balance-row, var(--ctl-h));
   margin-top: -1px;
   // Room between the chosen outline and the name, outside the column's own edge.
   padding-inline: 6px;
@@ -234,18 +334,28 @@ tbody th span {
     grid-column: 1 / -1;
     height: auto;
   }
+  // The share stays beside its count and drops under it only where both do not fit.
   td {
     height: auto;
     border-top: 0;
     text-align: left;
+    white-space: normal;
   }
   thead th:not(:first-child) {
     text-align: left;
   }
   td span {
-    display: block;
     min-width: 0;
     margin: 0;
+  }
+  // The room trails the count, so a share that drops under it starts at the edge.
+  td b {
+    margin-inline-end: 0.4em;
+  }
+  // The folded colors' count is a Made amount: it stands under that heading.
+  .rest td > span:last-child {
+    display: block;
+    margin-inline-start: 50%;
   }
 }
 .stats-extra-row {

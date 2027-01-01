@@ -18,10 +18,10 @@ import { motionReduced } from '../../shared/reorder-motion.directive';
 import { View } from '../../services/chart-views';
 import {
   insightRows,
-  setBreakdown,
   splitSegments,
   InsightChart,
   InsightPoint,
+  TileModel,
 } from '../../services/collection-insights.service';
 import { ChartGroupDirective, MarkActions } from '../collection-insights/chart-actions';
 import { insightPosition } from './insight-position';
@@ -45,6 +45,8 @@ export interface InsightCard {
   body?: TemplateRef<{ $implicit: View }>;
   /** Draw the Art view as one row per card, for a narrow panel. */
   artRows?: boolean;
+  /** Draw the card's section as a map of tiles, with its bars and table. */
+  tiles?: TileModel;
   /** One line under the card's sections, in every view. */
   note?: string;
 }
@@ -137,6 +139,11 @@ export class InsightCardsComponent implements DoCheck {
         ...section,
         segments: computed(() => splitSegments(section, copies)),
         rows: computed(() => insightRows(section, copies, setName)),
+        // Each card adds to every type it has: only a sum above the cards shows one with two.
+        twoTypes:
+          section.title === 'Types' &&
+          copies !== undefined &&
+          section.points.reduce((sum, p) => sum + p.value, 0) > copies,
         selectedLabel: computed(
           () => section.slices?.find((p) => this.chosen()?.(section, p))?.label,
         ),
@@ -161,12 +168,9 @@ export class InsightCardsComponent implements DoCheck {
     ),
   );
   private readonly setTiles = viewChild(SetTilesComponent);
-  readonly sets = computed(() => {
-    const card = this.cards().find((c) => c.key === 'sets');
-    return card && setBreakdown(card.sections[0], this.copies(), this.setName());
-  });
   readonly tileReason = computed(() => {
-    if (this.sets()?.bars) return 'Too many sets';
+    // Sets have their own limit; any other map lacks room when no drawing of it names every tile.
+    if (this.cards().some((c) => c.tiles?.bars)) return 'Too many sets';
     const tiles = this.setTiles();
     return tiles?.layouts().length && tiles.selected() < 0 ? 'Too little room' : '';
   });

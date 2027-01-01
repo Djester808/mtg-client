@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -126,9 +127,9 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   /** "2", "1 foil", or "2 + 1 foil" — never "0", which no event should carry. */
   static copies(qty: number, foil: number, etched = 0): string {
     const parts: string[] = [];
-    if (qty) parts.push(`${qty}`);
-    if (foil) parts.push(`${foil} foil`);
-    if (etched) parts.push(`${etched} etched`);
+    if (qty) parts.push(formatCount(qty));
+    if (foil) parts.push(`${formatCount(foil)} foil`);
+    if (etched) parts.push(`${formatCount(etched)} etched`);
     return parts.join(' + ') || '0';
   }
 
