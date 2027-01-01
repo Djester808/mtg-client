@@ -152,12 +152,14 @@ describe('thousands in display text', () => {
     expect(balanceCard(stats, new Set()).needed[0].name).toBe('Green, 1,234 needed, 100%');
   });
 
-  it('groups the page size in Select all', () => {
+  it('groups the page size in Select all and the count of selected tiles', () => {
     const fixture = TestBed.createComponent(CollectionSelectBarComponent);
-    fixture.componentRef.setInput('count', 0);
-    fixture.componentRef.setInput('total', 1234);
+    fixture.componentRef.setInput('count', 1234);
+    fixture.componentRef.setInput('total', 2345);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Select all 1,234');
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('Select all 2,345');
+    expect(text).toContain('1,234 selected');
     fixture.destroy();
   });
 });

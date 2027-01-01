@@ -25,7 +25,7 @@
 </div>
 <div class="selection-controls" role="group" aria-label="Selection actions">
   <span class="select-count" role="status" aria-atomic="true">{{
-    count ? count + ' selected' : 'Click cards to select'
+    count ? (count | number) + ' selected' : 'Click cards to select'
   }}</span>
   <button
     type="button"

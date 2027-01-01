@@ -358,7 +358,7 @@
                     class="import-secondary"
                     (click)="leaveOut(row)"
                     [attr.aria-label]="
-                      'Leave out line ' + (row.line | number) + ', ' + (row.match?.name ?? row.name)
+                      'Leave out line ' + row.line + ', ' + (row.match?.name ?? row.name)
                     "
                   >
                     Leave out

@@ -296,6 +296,11 @@ describe('collection import rows', () => {
     );
     expect(importRowMeta(rows[3])).toBe('Line 5');
   });
+
+  // A line is a place in the reader's file, and editors show it plain; the copies are a count.
+  it('leaves a line number plain beside a grouped copy count', () => {
+    expect(importRowMeta(importRow({ line: 1234, quantity: 1234 }))).toBe('Line 1234 · 1,234×');
+  });
 });
 
 describe('collection import file checks', () => {

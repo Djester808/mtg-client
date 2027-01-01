@@ -321,7 +321,7 @@
                 >{{ entry.inclusionPercent }}%</span
               >
             </div>
-            <span class="cd-deck-count" [attr.data-total]="entry.totalDecks"
+            <span class="cd-deck-count" [attr.data-total]="entry.totalDecks | number"
               >{{ entry.deckCount | number }}/{{ entry.totalDecks | number }}</span
             >
           </div>

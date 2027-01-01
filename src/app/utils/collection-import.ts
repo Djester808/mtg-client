@@ -266,8 +266,8 @@ export function importRefusalNote({ lines, unlisted }: ImportRefusal): string {
     return `Nothing imported. ${formatCount(total)} more ${rows} a change. Import again to see ${them}.`;
   }
   return lines.size === 1
-    ? `Nothing imported. See line ${formatCount(first)}.`
-    : `Nothing imported. ${formatCount(lines.size)} rows need a change, from line ${formatCount(first)}.`;
+    ? `Nothing imported. See line ${first}.`
+    : `Nothing imported. ${formatCount(lines.size)} rows need a change, from line ${first}.`;
 }
 
 /** What one press of "Leave out all" took. */
@@ -329,7 +329,7 @@ export function importRowMeta(
       ? row.setCode.toUpperCase() + (row.collectorNumber ? ' #' + row.collectorNumber : '')
       : '';
   return [
-    'Line ' + formatCount(row.line),
+    'Line ' + row.line,
     row.status === 'invalid' ? '' : copies,
     row.language === 'en' ? '' : row.language.toUpperCase(),
     set,
