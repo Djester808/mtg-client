@@ -32,6 +32,16 @@ describe('CollectionInsightsComponent', () => {
     fixture.componentRef.setInput('copies', copies);
     fixture.detectChanges();
   }
+  // MtgEngine#1159: each card adds to every type it has, so only a sum above the cards counted
+  // shows that one of them has two.
+  it('explains a card counted twice only where the types add up to more than the cards', () => {
+    const note = 'A card with two types counts in both.';
+    render([chart('Types', ['Creature', 'Artifact'])], 4);
+    expect(el().querySelector('[data-section=types]')).not.toBeNull();
+    expect(el().textContent).not.toContain(note);
+    render([chart('Types', ['Creature', 'Artifact'])], 3);
+    expect(el().textContent).toContain(note);
+  });
   beforeEach(() => {
     phone.set(false);
     localStorage.clear();

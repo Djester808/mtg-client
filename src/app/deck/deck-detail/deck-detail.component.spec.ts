@@ -2362,6 +2362,19 @@ describe('DeckDetailComponent — side panel', () => {
       quantity,
       cardDetails: makeCard({ cardTypes, manaValue: 0, manaCost: '{0}' }),
     });
+  it('explains a card counted twice under Types only where a card has two types', async () => {
+    const { component, fixture, store, panel } = await insights();
+    const types = (cardTypes: CardType[]) => {
+      const deck = makeDeck([zero('one', cardTypes, 1)]);
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+      component.onFiltersChanged();
+      fixture.detectChanges();
+      return panel.querySelector('[data-section=types]')!.textContent!;
+    };
+    const note = 'A card with two types counts in both.';
+    expect(types([CardType.Artifact])).not.toContain(note);
+    expect(types([CardType.Artifact, CardType.Creature])).toContain(note);
+  });
   it('leaves lands out of mana value 0, as the curve and the Lands group do', async () => {
     const { component, fixture, store, panel, card } = await insights();
     const deck = makeDeck([

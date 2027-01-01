@@ -139,6 +139,11 @@ export class InsightCardsComponent implements DoCheck {
         ...section,
         segments: computed(() => splitSegments(section, copies)),
         rows: computed(() => insightRows(section, copies, setName)),
+        // Each card adds to every type it has: only a sum above the cards shows one with two.
+        twoTypes:
+          section.title === 'Types' &&
+          copies !== undefined &&
+          section.points.reduce((sum, p) => sum + p.value, 0) > copies,
         selectedLabel: computed(
           () => section.slices?.find((p) => this.chosen()?.(section, p))?.label,
         ),

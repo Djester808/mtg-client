@@ -1014,16 +1014,19 @@ async function captureLandscape(page: Page, card: (key: string) => Locator): Pro
   }
 }
 
-// The note stands under the last tile, and each view button fits its word.
+// The note, where a card has two types, stands under the last tile; each view button fits its word.
 async function checkSpacing(
   panel: Locator,
   types: Locator,
   tiles: Locator,
   where: string,
+  twoTypes: boolean,
 ): Promise<void> {
-  const note = (await types.locator('p').boundingBox())!;
-  const last = (await tiles.last().boundingBox())!;
-  expect.soft(note.y - last.y - last.height, where + ' note gap').toBeCloseTo(12, 0);
+  if (twoTypes) {
+    const note = (await types.locator('p').boundingBox())!;
+    const last = (await tiles.last().boundingBox())!;
+    expect.soft(note.y - last.y - last.height, where + ' note gap').toBeCloseTo(12, 0);
+  } else await expect(types.locator('p')).toHaveCount(0);
   const gaps = await panel.locator('app-view-menu .current').evaluateAll((labels) =>
     labels
       .filter((l) => l.getClientRects().length)
@@ -1424,7 +1427,8 @@ for (const copies of [1, 3, 5, 12345]) {
             expect.soft(gap, where + ' donut gap').toBeLessThanOrEqual(48);
           }
           await checkPairs(panel, tiles, large, copies, where);
-          await checkSpacing(panel, card('types'), tiles, where);
+          // One card has one type here: nothing is counted twice.
+          await checkSpacing(panel, card('types'), tiles, where, copies > 1);
         }
         if (
           (large && width !== 667 && (scale === 1 || width === 375)) ||

@@ -168,7 +168,7 @@
       @if (section.points.length && section.title === 'Mana curve' && section.lands != null) {
         <p>0 includes {{ section.lands | number }} {{ section.lands === 1 ? 'land' : 'lands' }}</p>
       }
-      @if (section.points.length && section.title === 'Types') {
+      @if (section.twoTypes) {
         <p>A card with two types counts in both.</p>
       }
     }
