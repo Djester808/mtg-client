@@ -250,7 +250,8 @@ const pictures = [
   { host: '.chip-thumb', layer: ':scope', grey: 255 },
 ];
 
-test.use({ trace: 'off' });
+// A blocked click fails with the control's name, not the bare 60 s test limit (MtgEngine#1203).
+test.use({ trace: 'off', actionTimeout: 15_000 });
 test.describe('main screen sweep', () => {
   test.skip(({}) => !sizes[test.info().project.name], 'one phone and one desktop');
 
