@@ -7,11 +7,10 @@
 
 app-select-menu {
   display: flex;
-  --asm-button-max: calc(240px * var(--text-scale, 1));
 }
 
-// "Commander" and "Oathbreaker" must not break inside the word: the dropdown's 240 px cap grows
-// with the text, and in a dialog too narrow for them (320 px at 200%) the letters shrink to fit.
+// "Commander" and "Oathbreaker" must not break inside the word: in a dialog too narrow for them
+// (320 px at 200%) the letters shrink to fit.
 // The ceiling is the text field's own size (ctl-field), so a narrow column never makes the
 // dropdown read larger than the field beside it.
 @container (max-width: 280px) {

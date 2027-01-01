@@ -30,6 +30,8 @@ $bp-phone: 640px;
 $bp-nav: 900px;
 $bp-wide: 1200px;
 $bp-short: 540px;
+// A height too: under this a dialog's fields and stacked actions no longer fit together.
+$bp-dialog-short: 600px;
 
 // The smallest comfortable touch target. 44px is Apple's HIG floor and near enough to
 // Android's 48dp to serve as one number for both.
@@ -101,6 +103,13 @@ $finish-step-width: 30px;
 /// Styles that apply above a breakpoint (desktop-up).
 @mixin from($bp) {
   @media (min-width: $bp) {
+    @content;
+  }
+}
+
+/// `upto` for the height: a window shorter than `$h`.
+@mixin height-upto($h) {
+  @media (max-height: #{$h - 0.02px}) {
     @content;
   }
 }

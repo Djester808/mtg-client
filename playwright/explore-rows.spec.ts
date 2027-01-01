@@ -281,6 +281,20 @@ test('Add card is the one main button of the dialog', async ({ page, context }) 
     .toEqual([]);
 });
 
+// CLAUDE.md "The button fits the chosen text up to 240 px, then wraps": at 200% text too.
+test('the Add dialog keeps its deck dropdown within 240 px at 200% text', async ({
+  page,
+  context,
+}) => {
+  await open(page, context, true);
+  await page.route('**/api/decks', (r) => r.fulfill({ json: decks }));
+  await textScale(page, 2);
+  await page.getByRole('button', { name: 'Add Sol Ring to a deck' }).click();
+  const button = page.locator('.explore-dialog').getByRole('combobox', { name: /^Destination:/ });
+  await settleLayout(page);
+  expect((await button.boundingBox())!.width).toBeLessThanOrEqual(240.5);
+});
+
 /** Boxes of the card rows of the first group: left, top, and the reach to the button. */
 const cardRows = (page: Page) =>
   page.locator('.explore-entry').evaluateAll((rows) =>

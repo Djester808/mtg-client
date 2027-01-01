@@ -15,7 +15,7 @@
   [value]="value"
   (input)="edit(field.value)"
   (keydown)="key($event)"
-  (blur)="close()"
+  (blur)="leave()"
 />
 <!-- A press in the list must not take focus from the field, which would close it. -->
 <div
@@ -34,7 +34,7 @@
     type="button"
     role="option"
     tabindex="-1"
-    *ngFor="let row of rows; let i = index"
+    *ngFor="let row of rows; let i = index; trackBy: trackByName"
     [id]="listId + '-' + i"
     [class.is-key-active]="active === i"
     [attr.aria-selected]="active === i"
@@ -43,4 +43,7 @@
     <span class="name">{{ row }}</span>
   </button>
 </div>
-<p class="failed" role="status" *ngIf="problem">{{ problem }}</p>
+<!-- The list's one line stands in the page: floating, it lay over the window's buttons. -->
+<p #note class="line" aria-hidden="true" *ngIf="line">{{ line }}</p>
+<!-- Always there, so a screen reader hears the line as it changes. -->
+<span class="sr-only" role="status">{{ line }}</span>

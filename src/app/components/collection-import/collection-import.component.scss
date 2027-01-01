@@ -3,6 +3,7 @@
 @use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 @use '../../../styles/dialog' as *;
+@use '../../../styles/form-controls' as *;
 
 // The sheet wears the bulk editor's geometry (centred under the bar, full screen on a phone)
 // and the dialog vocabulary's header and action buttons.
@@ -297,7 +298,7 @@ app-select-menu {
   // Wrap between the set code and collector number, never inside either (MtgEngine#998).
   app-select-menu {
     flex: 0 1 auto;
-    max-width: var(--asm-button-max);
+    max-width: $select-fit-max;
     --asm-label-min-width: min-content;
     --asm-label-wrap: break-word;
   }

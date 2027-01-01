@@ -60,6 +60,8 @@
               [options]="choices.tags()"
               [loading]="choices.loading()"
               [failed]="choices.unavailable() ? choices.tagStatus() : ''"
+              loadingText="Loading tags…"
+              emptyText="No saved tag. Add tag makes it."
               (valueChange)="tag = $event; choices.prefix($event)"
             />
           </div>
@@ -86,7 +88,7 @@
             </div>
           </ng-container>
           <div class="bulk-field" *ngIf="action === 'condition'">
-            <span aria-hidden="true">Condition{{ condition ? ' · ' + condition : '' }}</span>
+            <span aria-hidden="true">Condition</span>
             <app-select-menu
               ariaLabel="Condition"
               [options]="conditions"
