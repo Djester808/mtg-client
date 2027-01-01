@@ -219,10 +219,8 @@
           <span class="deck-count" [class.is-over]="countOver(deck)">
             <!-- A phone has no room for the word beside a target and a high price (#1191): "98/100"
                  says it is a count of cards, and the word is still read. -->
-            {{ countText(deck) }}
-            <span [class.sr-only]="isPhone && countText(deck).includes('/')">{{
-              totalCount(deck) === 1 ? 'card' : 'cards'
-            }}</span
+            {{ countLine(deck)
+            }}<span class="sr-only" *ngIf="unseenWord(deck) as word"> {{ word }}</span
             ><span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
               >, wrong deck size</span
             >

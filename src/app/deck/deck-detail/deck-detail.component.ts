@@ -618,6 +618,21 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return min != null && min === max ? `${total}/${min}` : `${total}`;
   }
 
+  /** The count line's word, when a phone does not draw it: beside a target it is only read. */
+  unseenWord(deck: DeckDetailDto): string | null {
+    return this.isPhone && this.countText(deck).includes('/') ? this.countWord(deck) : null;
+  }
+
+  /** What the count line draws, as one run of text. */
+  countLine(deck: DeckDetailDto): string {
+    const count = this.countText(deck);
+    return this.unseenWord(deck) ? count : `${count} ${this.countWord(deck)}`;
+  }
+
+  private countWord(deck: DeckDetailDto): string {
+    return this.totalCount(deck) === 1 ? 'card' : 'cards';
+  }
+
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   // Like collection Insights, refresh the OnPush bar even if every visible card matched.
   onInsightFilter(): void {
