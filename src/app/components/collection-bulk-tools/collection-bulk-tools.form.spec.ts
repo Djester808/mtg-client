@@ -104,7 +104,8 @@ describe('CollectionBulkToolsComponent form', () => {
     const input = fixture.nativeElement.querySelector('input[name=tag]');
     expect(input.value).toBe('Tra');
     expect(input.maxLength).toBe(64);
-    expect(input.list.options[0].value).toBe('Trade');
+    const offered = fixture.nativeElement.querySelector('[role=option]');
+    expect(offered.textContent.trim()).toBe('Trade');
     await choose('untag');
     expect(fixture.nativeElement.textContent).toContain('The selected cards have no tags.');
     expect(submit().disabled).toBeTrue();
@@ -150,7 +151,7 @@ describe('CollectionBulkToolsComponent form', () => {
     await choose('condition');
     page.condition = 'HP';
     const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
-    fixture.nativeElement.querySelector('select').dispatchEvent(escape);
+    fixture.nativeElement.querySelector('.asm-btn').dispatchEvent(escape);
     expect(escape.defaultPrevented).toBeTrue();
     expect(closed).toHaveBeenCalledTimes(1);
     expect(applied).not.toHaveBeenCalled();

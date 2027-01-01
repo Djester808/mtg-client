@@ -894,3 +894,66 @@ test('a long Move window searches with the shared field', async ({ page, context
   await dialog.locator('.picker-cancel').click();
   await expect(dialog).toBeHidden();
 });
+
+// MtgEngine#889, second slice: the import window's card name and its dropdowns.
+test('the import window follows the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = (set: string, number: string, setName: string) => ({
+    scryfallId: `${set}-${number}`,
+    oracleId: 'bolt',
+    name: 'Lightning Bolt',
+    setCode: set,
+    setName,
+    collectorNumber: number,
+    imageUriSmall: null,
+    finishes: ['nonfoil', 'foil'],
+    owned: { nonfoil: 0, foil: 0, etched: 0 },
+  });
+  const printings = [card('m11', '149', 'Magic 2011'), card('sld', '84', 'Secret Lair Drop')];
+  const row = (line: number, name: string, status: string, candidates: object[]) => ({
+    line,
+    status,
+    reason: 'Choose which printing.',
+    name,
+    finish: 'nonfoil',
+    quantity: 1,
+    language: 'en',
+    oracleId: status === 'unmatched' ? null : 'bolt',
+    match: null,
+    candidates,
+    board: 'main',
+  });
+  const rows = [
+    row(1, 'Lightning Bolt', 'ambiguous', printings),
+    row(2, 'Lightnig Bolt', 'unmatched', []),
+  ];
+  await page.route(/\/api\/collections\/[^/]+\/import\/preview/, (r) =>
+    r.fulfill({ json: { source: 'text', rows, newLocations: [] } }),
+  );
+  await page.route(/\/api\/cards\/by-name/, (r) =>
+    r.fulfill({ json: { oracleId: 'bolt', name: 'Lightning Bolt' } }),
+  );
+  await page.route(/\/api\/cards\/bolt\/printings/, (r) => r.fulfill({ json: printings }));
+
+  const dialog = await openDialog(page, 'Import cards');
+  await dialog
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('1 Bolt') });
+  await dialog.getByRole('button', { name: 'Preview import' }).click();
+  await dialog.getByRole('button', { name: 'Fix Lightnig Bolt' }).click();
+  const name = dialog.getByLabel('Card name');
+  await settle(page);
+  const phone = page.viewportSize()!.width < 640;
+  const found = await measure(page, dialog, info);
+  expect(found.found).toEqual([]);
+  expect(found.seen).toBe(2);
+  if (phone) expect(await wide(name)).toBe(await line(name));
+  else expect(await wide(name)).toBe(260);
+  // Enter looks the typed name up, as before, and its printings arrive under it.
+  await name.fill('Lightning Bolt');
+  await name.press('Enter');
+  await expect(dialog.getByRole('combobox', { name: /^Printing/ })).toHaveCount(2);
+  await settle(page);
+  expect((await measure(page, dialog, info)).found).toEqual([]);
+});

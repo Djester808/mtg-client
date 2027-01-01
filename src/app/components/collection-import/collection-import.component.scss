@@ -129,15 +129,10 @@
   min-width: 0;
 
   input {
+    @include ctl-field;
+    width: 100%;
+    height: auto;
     min-height: var(--ctl-h);
-    padding: 0 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--bg-raised);
-    color: var(--text-primary);
-    // 16px at the smallest keeps iOS from zooming the page on focus; it grows with the text.
-    font: calc(16px * var(--text-scale, 1)) var(--font-body);
-    max-width: 100%;
   }
 }
 
@@ -319,6 +314,11 @@ app-select-menu {
 .import-fix .import-field {
   margin-top: 0;
   flex-basis: 16ch;
+
+  // A name field is 260 px on a desktop; a phone fills the line (MtgEngine#889).
+  @include from($bp-phone) {
+    flex: 0 1 calc(260px * var(--text-scale, 1));
+  }
 }
 
 .import-row-error,

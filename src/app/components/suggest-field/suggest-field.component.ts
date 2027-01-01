@@ -71,7 +71,8 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   }
 
   ngOnChanges(): void {
-    if (this.options.length || !this.loading) this.known = this.options;
+    // A list that has not arrived holds nothing.
+    if (this.options?.length || !this.loading) this.known = this.options ?? [];
     if (this.disabled) this.close();
   }
 

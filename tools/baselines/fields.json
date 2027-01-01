@@ -45,9 +45,6 @@
     "src/app/components/card-search-panel/card-search-panel.component.html": {
       "input aria-label=Search sets": 1
     },
-    "src/app/components/collection-import/collection-import.component.html": {
-      "input [ngmodel]=fix.name": 1
-    },
     "src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html": {
       "input app-search-input placeholder=Search by name, creature type or rules text…": 1
     },

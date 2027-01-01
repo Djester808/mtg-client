@@ -48,9 +48,9 @@
         <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
         <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
           <div class="bulk-field" *ngIf="action === 'tag'">
-            <label for="bulk-tag">Tag name</label>
+            <label for="bulk-tag-name">Tag name</label>
             <app-suggest-field
-              inputId="bulk-tag"
+              inputId="bulk-tag-name"
               name="tag"
               listName="Saved tags"
               placeholder="e.g. Trade"
