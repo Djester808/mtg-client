@@ -20,13 +20,35 @@ export class SignInReturn {
   private readonly location = inject(Location);
   /** The words going back with the reader; a step back in history carries no navigation state. */
   private returning?: SearchTrip;
+  /** The note of the ended account, also where storage refused it. */
+  private ended: string | null = null;
 
   /**
    * Notes whose session ran out, until somebody signs in. `account` is the name the refused
    * request was signed with: storage is shared with other tabs, and may name another by now.
    */
   sessionEnded(account: string | null | undefined = storedAuth('auth_username')): void {
-    if (account) sessionStorage.setItem(ENDED, account);
+    if (!account) return;
+    this.ended = account;
+    // A full or refused storage must not stop the sign-out that follows.
+    try {
+      sessionStorage.setItem(ENDED, account);
+    } catch {
+      // Kept in memory: only a reload of the sign-in page forgets it.
+    }
+  }
+
+  /** A sign-out by hand ends the note, and so does the sign-in that reads it. */
+  forgetEnded(): string | null {
+    let ended = this.ended;
+    this.ended = null;
+    try {
+      ended ??= sessionStorage.getItem(ENDED);
+      sessionStorage.removeItem(ENDED);
+    } catch {
+      // Storage that cannot be read holds no note.
+    }
+    return ended;
   }
 
   /** Sample just the live search controls at the press, never rows or account data.
@@ -64,9 +86,8 @@ export class SignInReturn {
   /** Call once the new session is in storage. */
   finish(): void {
     // Another account gets neither the last one's words nor its address.
-    const ended = sessionStorage.getItem(ENDED);
+    const ended = this.forgetEnded();
     const another = !!ended && ended !== storedAuth('auth_username');
-    sessionStorage.removeItem(ENDED);
     const route = this.router.routerState.snapshot.root;
     const url = route.queryParamMap.get('returnUrl');
     // Accept only a single rooted app path. Angular handles the query and fragment.

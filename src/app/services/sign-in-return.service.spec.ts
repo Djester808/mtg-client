@@ -109,6 +109,15 @@ describe('SignInReturn', () => {
     expect(landing('/login?returnUrl=%2Fkb')).toBe('/kb');
   }));
 
+  it('remembers the ended account where the browser refuses to store it', fakeAsync(() => {
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    // Auth effects clear the session after this call: it must not throw.
+    expect(() => service.sessionEnded('reader')).not.toThrow();
+    (Storage.prototype.setItem as jasmine.Spy).and.callThrough();
+    signedInAs('other');
+    expect(landing('/login?returnUrl=%2Fkb')).toBe('/');
+  }));
+
   it('steps back to the page it left, in place of standing it in the history twice', fakeAsync(() => {
     const location = TestBed.inject(Location);
     const back = spyOn(location, 'back');
