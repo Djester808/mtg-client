@@ -860,6 +860,108 @@ test('the Move Card window follows the field rules', async ({ page, context }, i
   await expect(name).toHaveAttribute('placeholder', /^e\.g\. /);
 });
 
+/** The widths a count or a condition is looked at: a phone's two, or a desktop. */
+const narrowWidths = (info: TestInfo) => (info.project.name === 'se-375' ? [375, 320] : [1280]);
+
+/** One line of text, measured on the words themselves. */
+const textLines = (target: Locator) =>
+  target.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size;
+  });
+
+test('the Move Card window keeps each count and its total on one line', async ({
+  page,
+  context,
+}, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.locator('.modal-title-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Move Card' });
+  await expect(dialog).toBeVisible();
+  const held = (quantity: number, quantityFoil: number) =>
+    dialog.evaluate(
+      (el, counts) => {
+        const ng = (
+          window as unknown as {
+            ng: {
+              getOwningComponent(el: Element): Record<string, unknown>;
+              applyChanges(c: object): void;
+            };
+          }
+        ).ng;
+        const c = ng.getOwningComponent(el);
+        Object.assign(c, { quantities: counts, normal: counts.quantity, foil: counts.quantityFoil });
+        ng.applyChanges(c);
+      },
+      { quantity, quantityFoil },
+    );
+
+  await held(12, 3);
+  for (const width of narrowWidths(info)) {
+    for (const scale of [1, 2] as const) {
+      const where = `${width} at ${scale * 100}%`;
+      await page.setViewportSize({ width, height: 700 });
+      await textScale(page, scale);
+      await settle(page);
+      const blocks: { left: number; top: number }[] = [];
+      for (const [finish, count] of [
+        ['Regular', 12],
+        ['Foil', 3],
+      ] as const) {
+        const name = `${finish}, ${count} available`;
+        const field = dialog.getByRole('spinbutton', { name });
+        await expect(field, where).toBeVisible();
+        const label = dialog.locator('.picker-count', {
+          has: page.getByRole('spinbutton', { name }),
+        });
+        expect(await textLines(label.locator('.picker-count-name')), where).toBe(1);
+        const total = label.locator('.picker-count-total');
+        await expect(total, where).toHaveText(`of ${count}`);
+        const [f, t] = [await rect(field), await rect(total)];
+        expect(t.left - f.right, where).toBe(8);
+        expect(Math.abs(t.top + t.bottom - f.top - f.bottom), where).toBeLessThanOrEqual(2);
+        blocks.push(await rect(label));
+      }
+      // Side by side, or one under the other: never staggered.
+      const [a, b] = blocks;
+      expect(a.top === b.top || a.left === b.left, where).toBe(true);
+    }
+  }
+
+  // No foil copy to move: no foil field, as with etched.
+  await held(12, 0);
+  await expect(dialog.getByRole('spinbutton', { name: /^Foil/ })).toHaveCount(0);
+  await expect(dialog.getByRole('spinbutton', { name: 'Regular, 12 available' })).toBeVisible();
+});
+
+test('the condition dropdown says its words on one line where the row has room', async ({
+  page,
+  context,
+}, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  const dialog = page.locator('.bulk-panel');
+  await dialog.getByRole('tab', { name: 'Set condition' }).click();
+  const button = dialog.getByRole('combobox', { name: /^Condition/ });
+  for (const width of info.project.name === 'se-375' ? [375] : [1280]) {
+    for (const scale of [1, 2] as const) {
+      await page.setViewportSize({ width, height: 667 });
+      await textScale(page, scale);
+      await settle(page);
+      expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(1);
+      expect((await rect(button)).right, `${scale}`).toBeLessThanOrEqual(
+        (await rect(dialog.locator('.bulk-field, [role=tabpanel]').first())).right,
+      );
+    }
+  }
+});
+
 test('a long Move window searches with the shared field', async ({ page, context }, info) => {
   await fonts(page, 'dejavu');
   await openScreen(page, context, 'binder');

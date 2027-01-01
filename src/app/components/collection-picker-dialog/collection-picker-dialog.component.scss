@@ -185,14 +185,24 @@
     min-height: var(--ctl-h);
   }
 }
+// Each finish is a name over its number and "of N". Side by side where they fit, else one under
+// the other from the same edge.
 .picker-quantities {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  // A label that wraps ("Regular (12 available)" at a phone width or large text) must not
-  // push its input below its neighbour's: the inputs share one bottom edge.
-  .picker-field {
-    justify-content: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 12px 0;
+  .picker-count {
+    margin: 0;
+  }
+}
+.picker-count-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  input {
+    align-self: center;
   }
 }
 .picker-error {
