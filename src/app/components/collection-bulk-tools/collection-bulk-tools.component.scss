@@ -2,6 +2,7 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/form-controls' as *;
+@use '../../../styles/layers';
 
 // The page's dialog frame (styles/_dialog.scss), the one the Move picker wears beside it.
 :host {
@@ -59,11 +60,10 @@
 
 // The form scrolls under the title bar; the pair of buttons stays at its foot (MtgEngine#709).
 .bulk-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  @include dialog-form;
+  // The body and the footer keep their own spacing.
+  gap: 0;
+  padding: 0;
 }
 
 .bulk-body {
@@ -193,7 +193,7 @@ p {
 .bulk-actions {
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: layers.local(1);
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -260,7 +260,7 @@ p {
 @mixin stacked-pair {
   position: sticky;
   bottom: 0;
-  z-index: 1;
+  z-index: layers.local(1);
   flex: none;
   margin: 0;
   padding: var(--gap);

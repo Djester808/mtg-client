@@ -68,6 +68,7 @@ const UNFILED_TABS = TABS.filter((t) => t.id !== 'location');
 const asOptions = (tabs: readonly Tab[]) => tabs.map((t) => ({ value: t.id, label: t.label }));
 const TAB_OPTIONS = asOptions(TABS);
 const UNFILED_OPTIONS = asOptions(UNFILED_TABS);
+const TAB_LABELS = new Map(TABS.map((t) => [t.id, t.label]));
 
 /** "2 foil copies". */
 function finishCopies(n: number, finish: FinishInfo): string {
@@ -230,7 +231,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   }
 
   get tabLabel(): string {
-    return TABS.find((t) => t.id === this.action)!.label;
+    return TAB_LABELS.get(this.action)!;
   }
 
   readonly tabId = (_: number, tab: Tab) => tab.id;

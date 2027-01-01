@@ -298,7 +298,8 @@ describe('CollectionBulkToolsComponent', () => {
     fixture.componentInstance.condition = 'NM';
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    el.querySelector<HTMLButtonElement>('app-select-menu button')!.click();
+    // The field's dropdown: the hidden "Edit action" one stands before it.
+    el.querySelector<HTMLButtonElement>('.bulk-field app-select-menu button')!.click();
     fixture.detectChanges();
     const options = Array.from(document.querySelectorAll<HTMLElement>('[role=option]'));
     expect(options.map((o) => o.textContent!.trim())).toEqual([
@@ -314,7 +315,7 @@ describe('CollectionBulkToolsComponent', () => {
       document.querySelectorAll<HTMLElement>('[role=option]')[index].click();
       fixture.detectChanges();
       chosen.push(fixture.componentInstance.condition);
-      el.querySelector<HTMLButtonElement>('app-select-menu button')!.click();
+      el.querySelector<HTMLButtonElement>('.bulk-field app-select-menu button')!.click();
       fixture.detectChanges();
     }
     expect(chosen).toEqual(['LP', 'MP', 'HP', 'DMG', '']);
