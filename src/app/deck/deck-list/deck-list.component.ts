@@ -33,13 +33,13 @@ import { toldRename } from '../../store/pending-save';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
-  selectDeckListAdvice,
-  selectDeckListKind,
+  selectDeckListFailure,
   selectDeckListLoadFailed,
   selectDeckLoading,
   selectDeletingDeckIds,
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { LoadFailure } from '../../utils/http-error.utils';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { DeckDto } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
@@ -97,8 +97,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   /** Decks whose delete is in flight: their tiles are pending and cannot be opened. */
   readonly deleting: Signal<ReadonlySet<string>>;
   /** The list did not load and none is on screen: the error panel, not "No decks yet". */
-  readonly listAdvice: Signal<string | undefined>;
-  readonly listKind: Signal<'sign-in' | undefined>;
+  readonly listFailure: Signal<LoadFailure | undefined>;
   readonly listLoadFailed: Signal<boolean>;
 
   showCreateForm = false;
@@ -140,8 +139,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   ) {
     this.loading$ = this.store.select(selectDeckLoading);
     this.deleting = this.store.selectSignal(selectDeletingDeckIds);
-    this.listAdvice = this.store.selectSignal(selectDeckListAdvice);
-    this.listKind = this.store.selectSignal(selectDeckListKind);
+    this.listFailure = this.store.selectSignal(selectDeckListFailure);
     this.listLoadFailed = this.store.selectSignal(selectDeckListLoadFailed);
     this.createForm = this.fb.group({
       name: ['', nameValidators],

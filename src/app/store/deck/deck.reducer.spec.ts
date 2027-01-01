@@ -185,8 +185,8 @@ describe('deckReducer', () => {
             DeckActions.loadDeckFailure({ id: 'a', status, error: 'advice' }),
           );
 
-          expect(list.listAdvice).toBe(advice);
-          expect(open.failedDeck?.message).toBe(advice);
+          expect(list.listFailure?.message).toBe(advice);
+          expect(open.failedDeck?.failure?.message).toBe(advice);
         },
       );
     }

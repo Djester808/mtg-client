@@ -54,6 +54,26 @@ async function offered(page: Page, info: TestInfo, words: string, name: string) 
   }
 }
 
+// The refresh answers for the account a second tab signed in, so the read keeps its 401.
+for (const [name, path] of [
+  ['the decks list', '/deck'],
+  ['a deck page', '/deck/d0000000-0000-4000-8000-000000000001'],
+]) {
+  test(name + ' says to sign in, not to check the connection', async ({ page, context }, info) => {
+    await page.route('**/api/auth/refresh', (r) =>
+      r.fulfill({ json: { token: fixtureToken(OTHER), username: OTHER } }),
+    );
+    await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+    await page.route('**/api/collections/owned-oracle-ids', (r) => r.fulfill({ json: [] }));
+    await page.route(/\/api\/decks(\/d[0-9a-f-]+)?$/, (r) => r.fulfill({ status: 401 }));
+    await openRoute(page, context, { id: name, path, ready: 'app-load-error', signedIn: true });
+    const panel = page.locator('app-load-error:visible');
+    await expect(panel.locator('.empty-title')).toHaveText('Sign in to see this');
+    await expect(panel.locator('button')).toHaveText(['Sign in']);
+    await capture(page, (path === '/deck' ? 'decks' : 'deck') + '-' + info.project.name);
+  });
+}
+
 for (const face of ['dejavu', 'system'] as const) {
   test(
     'adding a card from Explore offers Sign in (' + face + ')',

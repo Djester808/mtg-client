@@ -133,8 +133,10 @@
     <app-load-error
       *ngIf="listLoadFailed(); else listStates"
       heading="Your decks didn't load"
-      [message]="listAdvice() || 'Check your connection and try again. Your decks are safe.'"
-      [failure]="{ kind: listKind() }"
+      [message]="
+        listFailure()?.message || 'Check your connection and try again. Your decks are safe.'
+      "
+      [failure]="listFailure()"
       [busy]="(loading$ | async) === true"
       (action)="retry()"
     />

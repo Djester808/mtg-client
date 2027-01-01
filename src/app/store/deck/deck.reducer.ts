@@ -4,7 +4,7 @@ import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
-import { saysMore } from '../../utils/http-error.utils';
+import { LoadFailure, saysMore } from '../../utils/http-error.utils';
 import { changesVerdict, unjudged } from './deck-check';
 
 type MetaEdit = Omit<ReturnType<typeof DeckActions.updateDeckMeta>, 'type'>;
@@ -33,11 +33,9 @@ export interface DeckState {
   deletingIds?: string[];
   /** The list did not load and none is on screen: not the same as having no decks. */
   listLoadFailed?: boolean;
-  listAdvice?: string;
-  /** Present when the list needs a session: its panel offers Sign in. */
-  listKind?: 'sign-in';
+  listFailure?: LoadFailure;
   /** The deck that did not load, so its page says so instead of "Loading…" for ever. */
-  failedDeck?: { id: string; status: number; message?: string; kind?: 'sign-in' } | null;
+  failedDeck?: { id: string; status: number; failure?: LoadFailure } | null;
 }
 
 /** The fields a patch actually sets: undefined means "not sent", never "clear". */
@@ -147,6 +145,13 @@ function failCheck(
 }
 
 const signInKind = (status: number) => (status === 401 ? ('sign-in' as const) : undefined);
+
+/** Why a read did not load, where its words say more than the panel's own advice. */
+function readFailure(status: number | undefined, message: string): LoadFailure | undefined {
+  if (status === 401) return { kind: 'sign-in', message };
+  if (saysMore(status)) return { kind: status === 0 ? 'offline' : 'server', message };
+  return undefined;
+}
 
 /** An answer counts only for the deck as it is on screen, with nothing still being saved. */
 function answers(state: DeckState, deckId: string): boolean {
@@ -312,7 +317,7 @@ export const deckReducer = createReducer(
     ...state,
     loading: false,
     listLoadFailed: false,
-    listAdvice: undefined,
+    listFailure: undefined,
     decks,
   })),
   // Recorded only with nothing on screen, as for collections: a failed refresh over a loaded
@@ -322,8 +327,7 @@ export const deckReducer = createReducer(
     loading: false,
     error,
     listLoadFailed: !state.decks.length,
-    listAdvice: saysMore(status) ? error : undefined,
-    listKind: signInKind(status ?? 0),
+    listFailure: readFailure(status, error),
   })),
 
   // A retry of the deck that failed keeps its failure until it settles, so the error panel
@@ -356,12 +360,7 @@ export const deckReducer = createReducer(
       error,
       failedDeck: state.activeDeck
         ? state.failedDeck
-        : {
-            id,
-            status,
-            ...(saysMore(status) && { message: error }),
-            ...(status === 401 && { kind: 'sign-in' as const }),
-          },
+        : { id, status, failure: readFailure(status, error) },
     };
     if (!next.activeDeck?.legalityCheck) return next;
     // A failed card write is counted as out until a read brings the deck back. This read failed,
