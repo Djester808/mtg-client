@@ -407,3 +407,13 @@ for (const face of ['system', 'dejavu'] as const)
       ).toHaveAttribute('data-fit', /full|label|short/);
     }
   });
+
+test('a narrow mana value tile says MV and its number on one line', async ({ page, context }) => {
+  const spread = [27.38, 27.19, 24.67, 10.71, 8.9, 4.5, 0.88];
+  const values = [7, 3, 1, 4, 2, 5, 6];
+  const rows: Row[] = values.map((mv, i) => ['Card ' + i, mv, 'Creature', spread[i]]);
+  await start(page, context, cards([...rows, ['Land card', 0, 'Land', 6.7]]));
+  await openInsights(page);
+  const narrow = page.locator(tiles + '[aria-label^="Mana value 4,"] .caption');
+  await expect(narrow).toHaveAttribute('data-fit', 'short');
+});
