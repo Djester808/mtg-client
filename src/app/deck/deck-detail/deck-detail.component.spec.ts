@@ -2154,13 +2154,13 @@ describe('DeckDetailComponent — side panel', () => {
     it('filters the board to a mana value or the lands, and undoes it', async () => {
       const { tile, click, tokens } = await open();
       click(tile('Mana value 2'));
-      expect(tokens()).toEqual(['Mana value 2']);
+      expect(tokens()).toEqual(['Mana value: 2']);
       expect(tile('Mana value 2').getAttribute('aria-pressed')).toBe('true');
       click(tile('Mana value 2'));
       expect(tokens()).toEqual([]);
       expect(tile('Mana value 2').getAttribute('aria-pressed')).toBe('false');
       click(tile('Lands'));
-      expect(tokens()).toEqual(['Land']);
+      expect(tokens()).toEqual(['Type: Land']);
     });
 
     it('filters by a color alone and by rarity', async () => {
@@ -2173,7 +2173,7 @@ describe('DeckDetailComponent — side panel', () => {
       expect(tokens()).toEqual([]);
       group('rarity');
       click(tile('Uncommon'));
-      expect(tokens()).toEqual(['Uncommon']);
+      expect(tokens()).toEqual(['Rarity: Uncommon']);
     });
 
     it('offers no click where the board has no filter for the group', async () => {

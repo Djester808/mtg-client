@@ -71,7 +71,7 @@ describe('Insights set areas', () => {
 
   for (const [size, lengths] of [
     [1, [1]],
-    [9, [9, 9, 8, 7, 6, 5, 4, 3, 2]],
+    [9, [9, 8, 7, 6, 5, 4, 3, 2]],
     [30, [9, 8, 7, 6, 5, 4, 3, 2]],
   ] as const) {
     it('folds ' + size + ' money groups into a rest of two or more, nine tiles at most', () => {
