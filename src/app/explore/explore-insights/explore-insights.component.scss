@@ -6,6 +6,13 @@
   padding: 14px;
   color: var(--text-primary);
 }
+// A phone's first screen belongs to the cards (MtgEngine#1195): closed, the box is its one row.
+@include upto($bp-phone) {
+  .community-charts:not([open]) {
+    margin: 4px 0;
+    padding: 0 12px;
+  }
+}
 h2 {
   font-size: calc(16px * var(--text-scale, 1));
   margin: 10px 0;

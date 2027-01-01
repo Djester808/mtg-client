@@ -1,18 +1,25 @@
 import { By } from '@angular/platform-browser';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
-import { fakeAsync, tick, TestBed } from '@angular/core/testing';
+import { fakeAsync, tick, flush, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { CommanderDirectoryComponent } from './commander-directory.component';
 import { makeCard } from '../../testing/test-factories';
 describe('Commander directory screen', () => {
-  beforeEach(() =>
+  beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [CommanderDirectoryComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
-    }),
-  );
+    });
+    // The row of controls is the wide screen's; Karma's own window is not one to rely on.
+    Object.assign(TestBed.inject(BreakpointsService), {
+      isPhone: signal(false),
+      isShortLandscape: signal(false),
+    });
+  });
   afterEach(() => TestBed.inject(HttpTestingController).verify());
   it('renders server totals and rows, sends filter changes and offers retry after failures', () => {
     const f = TestBed.createComponent(CommanderDirectoryComponent),
@@ -184,4 +191,45 @@ describe('Commander directory screen', () => {
     expect(page.failed()).toBe('Sign in to search');
     f.destroy();
   });
+
+  it('puts the search, Sort and one Filters sheet above a phone list', fakeAsync(() => {
+    for (const [phone, sideways] of [
+      [true, false],
+      [false, true],
+    ]) {
+      Object.assign(TestBed.inject(BreakpointsService), {
+        isPhone: signal(phone),
+        isShortLandscape: signal(sideways),
+      });
+      const router = TestBed.inject(Router);
+      router.navigate([], { queryParams: { d_identity: 'R', d_mode: 'exact' } });
+      tick();
+      const f = TestBed.createComponent(CommanderDirectoryComponent);
+      const page = f.componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      f.detectChanges();
+      expect(page.sheet().count).toBe('… commanders');
+      http
+        .expectOne((r) => r.url === '/api/explore/directory')
+        .flush({ commanders: [], total: 1, page: 1, pageSize: 40 });
+      f.detectChanges();
+      expect(page.sheet().key).toBe('directory');
+      expect(page.sheet().count).toBe('1 commander');
+      expect(page.sheet().tokens.map((t) => t.name)).toEqual([
+        'Color: Red',
+        'Exactly these colors',
+      ]);
+      expect(page.sortOptions()[0].buttonPrefix).toBe('Sort');
+      expect(f.nativeElement.querySelector('.sheet-tools .filters-trigger')).not.toBeNull();
+      expect(f.nativeElement.querySelector('.directory-controls.fields.ordering')).toBeNull();
+      page.sheet().clear();
+      tick();
+      expect(router.url).toBe('/');
+      http
+        .expectOne('/api/explore/directory')
+        .flush({ commanders: [], total: 0, page: 1, pageSize: 40 });
+      f.destroy();
+      flush();
+    }
+  }));
 });

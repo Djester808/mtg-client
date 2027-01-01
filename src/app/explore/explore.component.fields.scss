@@ -26,3 +26,35 @@
     width: 100%;
   }
 }
+
+// A phone's tools: the search on its own line, then Sort and the shared Filters button, with
+// the chips (`.filter-tokens`, the sheet's) under them.
+.sheet-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'search search'
+    'sort facets';
+  align-items: start;
+  gap: 8px;
+  margin: 12px 0;
+}
+.sheet-search {
+  grid-area: search;
+  min-width: 0;
+}
+.sheet-sort {
+  grid-area: sort;
+  min-width: 0;
+  app-select-menu {
+    --asm-button-max: calc(240px * var(--text-scale, 1));
+    --asm-gap: 6px;
+  }
+}
+.sheet-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 8px;
+  min-width: 0;
+}
