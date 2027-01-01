@@ -1,15 +1,16 @@
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
 /**
- * The line kept free under a field (MtgEngine#1200): its hint, or what is wrong in the same
- * place, so that nothing below moves when an error comes. The field names this element in
- * `aria-describedby`. The alert box stays in the page, so a screen reader hears the sentence
- * as it arrives; the hint is outside it.
+ * What stands under a field (MtgEngine#1200): its hint, or what is wrong in the same place.
+ * With neither it takes no room: no empty row is kept for a message that may come. The field
+ * names this element in `aria-describedby`. The alert box stays in the page, so a screen
+ * reader hears the sentence as it arrives; the hint is outside it.
  */
 @Component({
   selector: 'app-field-note',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.is-empty]': '!error && !hint' },
   template: `<div role="alert">
       @if (error) {
         <p class="field-error auth-error">
@@ -23,7 +24,10 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   styles: `
     :host {
       display: block;
-      min-height: calc(20px * var(--text-scale, 1));
+    }
+    /* Out of the column, so that it adds no gap while there is nothing to say. */
+    :host(.is-empty) {
+      position: absolute;
     }
     p {
       line-height: 1.5;

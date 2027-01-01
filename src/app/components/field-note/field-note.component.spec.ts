@@ -23,11 +23,18 @@ describe('FieldNoteComponent', () => {
     expect(note.querySelector('.field-hint')).toBeNull();
   });
 
-  it('keeps a line free under a field with neither', () => {
+  it('takes no room in the column while it has neither, and room once it does', () => {
+    const column = document.createElement('div');
+    column.style.cssText = 'display:flex;flex-direction:column;gap:8px';
+    document.body.append(column);
     const note = render({});
-    document.body.append(note);
-    expect(note.getBoundingClientRect().height).toBe(20);
-    note.remove();
+    column.append(note);
+    expect(column.getBoundingClientRect().height).toBe(0);
+    column.append(render({ hint: 'a' }));
+    expect(column.getBoundingClientRect().height)
+      .withContext('one hint, no gap for the empty note')
+      .toBe(column.lastElementChild!.getBoundingClientRect().height);
+    column.remove();
   });
 
   it('reads out only a hint that is marked live', () => {

@@ -104,35 +104,43 @@ test('sign in: the button is on the first screen, also with the keyboard up and 
   }
 });
 
-test('sign in: nothing moves when an error comes', async ({ page, context }) => {
+/** The height of the space between the bottom of one part and the top of the next. */
+const gap = async (page: Page, above: string, below: string) => {
+  const a = await boxOf(page, above);
+  return Math.round((await boxOf(page, below)).y - (a.y + a.height));
+};
+
+test('sign in: no empty row, a message stands 8 px under its field', async ({ page, context }) => {
   await openRoute(page, context, route('login'));
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   await refuseLogin(page);
-  const before = await places(page, signInParts);
+  const step = page.viewportSize()!.height <= 540 ? 12 : 16;
+  const nextLabel = 'label[for="password"]';
+  expect(await gap(page, '#username', nextLabel), 'field to field').toBe(step);
+  expect(await gap(page, '#password', '.auth-split'), 'field to the next row').toBe(8);
+  expect(await gap(page, '.auth-split', 'app-login .submit-btn'), 'row to button').toBe(8);
   await page.locator('app-login .submit-btn').click();
   await expect(page.locator('#username-note')).toHaveText('Enter your email or username.');
   await expect(page.locator('#password-note')).toHaveText('Enter your password.');
   await expect(page.locator('#username'), 'focus goes to the first one').toBeFocused();
   await expect(page.locator('#username')).toHaveAttribute('aria-invalid', 'true');
-  expect(await places(page, signInParts), 'after an empty press').toEqual(before);
+  expect(await gap(page, '#username', '#username-note'), 'field to message').toBe(8);
+  expect(await gap(page, '#username-note', nextLabel), 'message to the next field').toBe(step);
   await page.locator('#username').fill('nissa_revane');
   await page.locator('#password').fill('fixture-only-1');
   await page.locator('#password').press('Enter');
   await expect(page.locator('#password-note')).toHaveText('That username or password is wrong.');
   await expect(page.locator('#password')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('#password')).toHaveAttribute('aria-describedby', 'password-note');
-  expect(await places(page, signInParts), 'after the server said no').toEqual(before);
+  expect(await gap(page, '#password', '#password-note'), 'field to message').toBe(8);
 });
 
-test('create account: nothing moves when the errors come', async ({ page, context }) => {
+test('create account: an error takes its hint’s row, so the fields under it stay', async ({
+  page,
+  context,
+}) => {
   await openRoute(page, context, route('register'));
-  const parts = [
-    '#username',
-    '#email',
-    '#password',
-    '#confirmPassword',
-    'app-register .terms-choice',
-    'app-register .submit-btn',
-  ];
+  const parts = ['#username', '#email', '#password', '#confirmPassword'];
   // The place under the heading, so that focus scrolling the page moves nothing here.
   const inPage = () =>
     page.evaluate((list) => {

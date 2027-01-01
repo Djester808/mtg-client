@@ -24,6 +24,6 @@ a.submit-btn {
   overflow-wrap: anywhere;
 
   &:not(:empty) {
-    margin: 12px 0;
+    margin: var(--step) 0;
   }
 }
