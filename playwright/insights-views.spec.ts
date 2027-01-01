@@ -1518,7 +1518,7 @@ test('Deck Rarity offers the shared donut and its legend', async ({ page, contex
   const drawer = page.locator('.side-panel');
   await drawer.getByRole('button', { name: 'Rarity view, Split bar' }).click();
   await page.getByRole('menuitemradio', { name: 'Donut' }).click();
-  const pie = drawer.locator('app-pie-chart').first();
+  const pie = drawer.locator('[data-section="deckRarity"] app-pie-chart');
   await expect(pie.locator('svg circle')).toHaveCount(1);
   await expect(pie.locator('svg')).toBeVisible();
   await expect(pie.locator('.pc-label').first()).toBeVisible();

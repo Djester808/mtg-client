@@ -2008,8 +2008,8 @@ describe('DeckDetailComponent — side panel', () => {
     read(held, true);
     expect(panel.querySelector('[data-section=manaCurve]')).toBe(curve);
   });
-  async function insights() {
-    const { component, fixture, store } = await setup();
+  async function insights(providers: Provider[] = []) {
+    const { component, fixture, store } = await setup(providers);
     const card = makeDeckCard({
       cardDetails: makeCard({
         cardTypes: [CardType.Creature],
@@ -2067,7 +2067,9 @@ describe('DeckDetailComponent — side panel', () => {
       'Icons',
     );
     expect(panel.querySelector('[data-section=subtypes] [role=button]')).toBeNull();
-    expect(panel.querySelector('[data-section=colorBalance] app-view-menu')).toBeNull();
+    expect(panel.querySelector('[data-section=colorBalance] app-view-menu')?.textContent).toContain(
+      'Donut',
+    );
     component.setShowPrices(false);
     fixture.detectChanges();
     expect(panel.querySelector('[data-section=mostValuable]')).toBeNull();
@@ -2153,6 +2155,173 @@ describe('DeckDetailComponent — side panel', () => {
     green().click();
     expect(component.filters.cmc).toBeNull();
     expect(component.filters.colors.size).toBe(0);
+  });
+  // Chromium drops focus from a box that stopped being focusable at the next frame.
+  const nextFrame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  // The curve as a table: columns redraw as bars when a narrow test window squeezes them.
+  async function curveTable() {
+    const prefs = jasmine.createSpyObj<PreferencesApiService>('prefs', ['load', 'save'], {
+      insightViews: { manaCurve: 'table' },
+    });
+    prefs.load.and.returnValue(of({ deckLayout: 'visual' }));
+    const made = await insights([{ provide: PreferencesApiService, useValue: prefs }]);
+    const mark = (value: number) =>
+      made.panel.querySelectorAll<HTMLElement>(
+        '[data-section=manaCurve] tbody [tabindex], [data-section=manaCurve] tbody .chart-empty',
+      )[value];
+    return { ...made, mark };
+  }
+
+  it('keeps focus on a chosen empty mark undone by the Enter key', async () => {
+    const { component, fixture, mark } = await curveTable();
+    component.filters.toggleCmc('1');
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    const row = mark(1);
+    row.focus();
+    expect(document.activeElement).toBe(row);
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    await nextFrame();
+    expect(component.filters.cmc).toBeNull();
+    expect(document.activeElement).toBe(row);
+    expect(row.getAttribute('tabindex')).toBe('-1');
+  });
+  it('keeps focus on a mark that emptied while chosen when Clear undoes it', async () => {
+    const { component, fixture, store, panel, card, mark } = await curveTable();
+    const row = mark(3);
+    row.click();
+    fixture.detectChanges();
+    const moved = { ...card, cardDetails: { ...card.cardDetails!, manaValue: 2 } };
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([moved]) },
+    });
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    panel.querySelector<HTMLElement>('.selection .clear')!.click();
+    fixture.detectChanges();
+    await nextFrame();
+    expect(component.filters.cmc).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+  /** One Color balance card over the given deck cards, in a saved view or the first one. */
+  async function balance(cards: CollectionCardDto[], view?: string) {
+    localStorage.clear();
+    const prefs = jasmine.createSpyObj<PreferencesApiService>('prefs', ['load', 'save'], {
+      insightViews: view ? { colorBalance: view } : {},
+    });
+    prefs.load.and.returnValue(of({ deckLayout: 'visual' }));
+    const made = await insights([{ provide: PreferencesApiService, useValue: prefs }]);
+    made.store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck(cards) },
+    });
+    made.component.onFiltersChanged();
+    made.fixture.detectChanges();
+    const card = made.panel.querySelector<HTMLElement>('[data-section=colorBalance]')!;
+    const all = (selector: string) => Array.from(card.querySelectorAll<HTMLElement>(selector));
+    const text = (selector: string) =>
+      all(selector).map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+    return { ...made, card, all, text };
+  }
+  const mana = (id: string, manaCost: string, producedMana: string[], quantity = 1) => {
+    const details = makeCard({ cardTypes: [CardType.Creature], manaValue: 1, manaCost });
+    Object.assign(details, { producedMana });
+    return makeDeckCard({ id, oracleId: id, quantity, cardDetails: details });
+  };
+  const strokes = (marks: HTMLElement[]) => marks.map((m) => m.getAttribute('stroke'));
+
+  it('draws what is needed as a ring around what is made, and names both', async () => {
+    const { card, all, text } = await balance([mana('a', '{R}', ['G'])]);
+    expect(card.querySelector('app-view-menu')!.textContent).toContain('Donut');
+    expect(strokes(all('circle.outer'))).toEqual(['var(--chart-r)']);
+    expect(strokes(all('circle.inner'))).toEqual(['var(--chart-g)']);
+    expect(+all('circle.outer')[0].getAttribute('r')!).toBeGreaterThan(
+      +all('circle.inner')[0].getAttribute('r')!,
+    );
+    expect(text('.rings-note')).toEqual(['Outer ring needed, inner ring made.']);
+    expect(all('.pc-legend-row').length).toBe(0);
+    expect(text('tbody th')).toEqual(['Red', 'Green']);
+  });
+  it('folds made-only colors with one count into one row that still names each', async () => {
+    const { all, text } = await balance([mana('a', '{R}', ['W', 'U', 'B'])]);
+    expect(text('tbody th')).toEqual(['Red']);
+    expect(text('tbody tr.rest')).toEqual(['White, Blue, Black: none needed, 1 each made']);
+    expect(all('tbody tr.rest .ms').length).toBe(3);
+    expect(all('tbody tr.rest [role=button]').length).toBe(0);
+  });
+  it('gives made-only colors their own rows when their counts differ', async () => {
+    const { all, text } = await balance([mana('a', '{R}', ['W']), mana('b', '{R}', ['U'], 2)]);
+    expect(text('tbody th')).toEqual(['White', 'Blue', 'Red']);
+    expect(all('tbody tr.rest').length).toBe(0);
+  });
+  it('keeps the row and the focus of a once-chosen color that only the deck makes', async () => {
+    const { component, fixture, all, text } = await balance([mana('a', '{R}', ['W', 'U', 'B'])]);
+    component.filters.toggleColor('W');
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    const white = all('tbody th [role=button]')[0];
+    expect(white.textContent).toContain('White');
+    white.focus();
+    white.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    await nextFrame();
+    expect(component.filters.colors.size).toBe(0);
+    expect(text('tbody th')).toEqual(['White', 'Red']);
+    expect(document.activeElement).toBe(white);
+  });
+  it('filters from a needed slice and offers nothing on a made one', async () => {
+    const { component, fixture, all } = await balance([mana('a', '{R}', ['G'])]);
+    const inner = all('circle.inner')[0];
+    expect(inner.classList).not.toContain('chart-action');
+    inner.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(component.filters.colors.size).toBe(0);
+    const outer = all('circle.outer')[0];
+    expect(outer.classList).toContain('chart-action');
+    outer.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    fixture.detectChanges();
+    expect(Array.from(component.filters.colors)).toEqual(['R']);
+    expect(all('circle.outer')[0].classList).toContain('chart-selected');
+    expect(all('tbody th [role=button]')[0].getAttribute('aria-pressed')).toBe('true');
+  });
+  it('draws the saved split bar as two named bars, only the needed one pressable', async () => {
+    const { component, fixture, all, text } = await balance([mana('a', '{R}', ['G'])], 'splitBar');
+    expect(text('.bar h4')).toEqual(['Needed', 'Made']);
+    expect(all('circle').length).toBe(0);
+    const [needed, made] = all('app-split-bar');
+    expect(needed.querySelector('.key')).toBeNull();
+    const segment = (bar: HTMLElement) => bar.querySelector<HTMLElement>('.stack > div')!;
+    expect(segment(needed).style.background).toBe('var(--chart-r)');
+    expect(segment(made).style.background).toBe('var(--chart-g)');
+    segment(made).click();
+    expect(component.filters.colors.size).toBe(0);
+    expect(segment(made).classList).not.toContain('chart-action');
+    segment(needed).click();
+    fixture.detectChanges();
+    expect(Array.from(component.filters.colors)).toEqual(['R']);
+    expect(text('tbody th')).toEqual(['Red', 'Green']);
+  });
+  it('keeps the table view whole: every color a row, and no drawing', async () => {
+    const { all, text } = await balance([mana('a', '{R}', ['W', 'U', 'B'])], 'table');
+    expect(text('tbody th')).toEqual(['White', 'Blue', 'Black', 'Red']);
+    expect(all('circle, app-split-bar, tr.rest').length).toBe(0);
+  });
+  it('draws one ring and says why when nothing is made', async () => {
+    const { all, text } = await balance([mana('a', '{R}', [])]);
+    expect(all('circle.outer, circle.inner').length).toBe(1);
+    expect(text('.rings-note')).toEqual(['The ring shows mana needed. No card here makes mana.']);
+  });
+  it('draws one ring and says why when no cost has a color', async () => {
+    const { all, text } = await balance([mana('a', '{3}', ['G'])]);
+    expect(all('circle.outer, circle.inner').length).toBe(1);
+    expect(text('.rings-note')).toEqual([
+      'The ring shows mana made. No cost here has a mana symbol.',
+    ]);
+  });
+  it('writes a share under one percent as <1%', async () => {
+    const { all } = await balance([mana('a', '{R}', []), mana('b', '{G}', [], 200)]);
+    expect(all('tbody tr:first-child td span')[0].textContent).toBe('<1%');
   });
   for (const [section, facet, value] of [
     ['types', 'types', 'Creature'],

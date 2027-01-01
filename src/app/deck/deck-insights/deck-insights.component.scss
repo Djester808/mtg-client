@@ -97,6 +97,37 @@
 p {
   margin: 8px 12px 0;
 }
+// The drawing and its key: side by side where the key fits, else one under the other.
+.balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 8px;
+  &.donut {
+    justify-content: center;
+    // Beside the ring while its own words fit there, under it when they do not.
+    table {
+      flex: 1 1 11em;
+    }
+  }
+  p,
+  .bar {
+    flex-basis: 100%;
+  }
+  p {
+    margin: 0;
+    color: var(--text-secondary);
+  }
+  h4 {
+    margin: 0 0 4px;
+    font: inherit;
+    color: var(--text-secondary);
+  }
+}
+i.ms {
+  color: var(--bg-surface);
+  forced-color-adjust: none;
+}
 table {
   // A word is never broken; a narrow card stacks the row instead.
   overflow-wrap: normal;
@@ -121,9 +152,15 @@ td {
   padding-block: 0;
   height: var(--ctl-h);
 }
+// A count and its share are one amount: the table moves under the ring before they part.
+td {
+  white-space: nowrap;
+}
+.rest td {
+  white-space: normal;
+}
 td b {
   color: var(--text-primary);
-  white-space: nowrap;
 }
 td span {
   display: inline-block;
@@ -163,6 +200,18 @@ tbody th span {
     &.chart-selected {
       outline-color: Highlight;
     }
+  }
+}
+// The colors only made, on one line.
+.rest td {
+  grid-column: 1 / -1;
+  text-align: left;
+  padding-block: 4px;
+  i {
+    margin-inline-end: 4px;
+  }
+  span {
+    min-width: 0;
   }
 }
 // Too narrow for three columns of whole words: the color takes a line of its own, and its two

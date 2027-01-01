@@ -203,7 +203,11 @@ export class ChartMarkDirective {
     return this.role();
   }
   @HostBinding('attr.tabindex') get tabIndex() {
-    return this.tab();
+    // A mark undone while it has nothing in it is no stop any more, but keeps the focus it holds.
+    const held = this.skipped() && this.button === document.activeElement;
+    // Chrome makes an SVG shape with a focus listener a tab stop of its own; a drawing's key is not one.
+    const drawn = this.proxy() && this.button instanceof SVGElement;
+    return this.tab() ?? (held || drawn ? -1 : null);
   }
   @HostBinding('attr.aria-pressed') get state() {
     return this.proxy() ? null : this.selected();
@@ -224,7 +228,10 @@ export class ChartMarkDirective {
   @HostListener('click') activate() {
     if (!this.actions()) return;
     if (this.proxy()) {
-      const legend = this.group!.host.querySelectorAll<HTMLElement>('.pc-legend-row')[this.index()];
+      // The drawing's key: its legend rows, or a host's own rows named after their marks.
+      const legend =
+        this.group!.host.querySelector<HTMLElement>(`[data-mark-key="${this.point().label}"]`) ??
+        this.group!.host.querySelectorAll<HTMLElement>('.pc-legend-row')[this.index()];
       legend.focus({ preventScroll: true });
       legend.click();
       return;
@@ -255,7 +262,9 @@ export class ChartMarkDirective {
     if (!step) return;
     event.preventDefault();
     const marks = Array.from(
-      this.group!.host.querySelectorAll<HTMLElement>('[tabindex]:not([inert] *):not(.key *)'),
+      this.group!.host.querySelectorAll<HTMLElement>(
+        '[tabindex]:not([inert] *):not(.key *):not(.pc-wrap *)',
+      ),
     );
     // Skipped marks have no stop, so there the place in the list is not the index.
     const i = this.group!.actions()?.skipEmpty ? marks.indexOf(this.button) : this.index();
@@ -277,7 +286,8 @@ export function insightRowFocus() {
     if (!before || before === rows) return;
     const mark = document.activeElement;
     if (!(mark instanceof HTMLElement) || !host.contains(mark)) return;
-    const old = before[Array.from(host.querySelectorAll('[tabindex], .chart-empty')).indexOf(mark)];
+    const stops = host.querySelectorAll('[tabindex]:not(.pc-wrap *), .chart-empty');
+    const old = before[Array.from(stops).indexOf(mark)];
     if (!old) return;
     const index = rows.findIndex((row) => (row.key ?? row.label) === (old.key ?? old.label));
     if (index < 0) return;

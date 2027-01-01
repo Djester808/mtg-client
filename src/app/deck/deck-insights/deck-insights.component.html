@@ -44,35 +44,88 @@
     />
   </div>
 }
-<ng-template #balance>
-  <div [appChart]="colors()" [actions]="actions()">
+<ng-template #balance let-view>
+  <div
+    class="balance {{ view }}"
+    [appChart]="view === 'table' ? colors().whole : colors().keyed"
+    [actions]="actions()"
+  >
+    @if (view === 'donut') {
+      <app-pie-chart [slices]="colors().needed" [inner]="colors().made" />
+    } @else if (view === 'splitBar') {
+      @for (bar of colors().bars; track bar.name) {
+        <!-- The table says both numbers, so the drawings are for the eye only. -->
+        @if (bar.name === 'Needed') {
+          <div class="bar" aria-hidden="true">
+            <h4>{{ bar.name }}</h4>
+            <app-split-bar [section]="colors().whole" [slices]="bar.slices" />
+          </div>
+        } @else {
+          <!-- A chart of its own with no actions: a mana source cannot be chosen. -->
+          <div class="bar" aria-hidden="true" [appChart]="colors().whole">
+            <h4>{{ bar.name }}</h4>
+            <app-split-bar [section]="colors().whole" [slices]="bar.slices" />
+          </div>
+        }
+      }
+    }
     <!-- The roles keep it a table where a narrow card lays the rows out as grids. -->
     <table role="table" aria-label="Mana symbols and sources">
       <thead role="rowgroup">
         <tr role="row">
-          <th role="columnheader" scope="col">Color</th>
+          <th role="columnheader" scope="col">
+            <span [class.sr-only]="view !== 'table'">Color</span>
+          </th>
           <th role="columnheader" scope="col">Needed</th>
           <th role="columnheader" scope="col">Made</th>
         </tr>
       </thead>
       <tbody role="rowgroup">
-        @for (row of colors().points; track row.label) {
+        @for (row of (view === 'table' ? colors().whole : colors().keyed).points; track row.label) {
           <tr role="row">
             <th role="rowheader" scope="row">
-              <span [appMark]="row" [index]="$index" [attr.aria-label]="row.label"
-                ><i class="ms ms-cost ms-{{ row.symbol }}" aria-hidden="true"></i
+              <span
+                [appMark]="row"
+                [index]="$index"
+                [attr.aria-label]="row.label"
+                [attr.data-mark-key]="row.label"
+                ><i
+                  class="ms ms-cost ms-{{ row.symbol }}"
+                  aria-hidden="true"
+                  [style.background-color]="row.color"
+                ></i
                 >{{ row.label }}</span
               >
             </th>
             @for (amount of [row.needed, row.made]; track $index) {
               <td role="cell">
-                <b>{{ amount.count }}</b> <span>{{ amount.share }}%</span>
+                <b>{{ amount.count }}</b> <span>{{ amount.share }}</span>
               </td>
             }
           </tr>
         }
+        @if (view !== 'table' && colors().rest.length) {
+          <tr role="row" class="rest">
+            <td role="cell" colspan="3">
+              <span class="sr-only">{{ colors().restNames + ': none needed, ' }}</span>
+              @for (row of colors().rest; track row.label) {
+                <i
+                  class="ms ms-cost ms-{{ row.symbol }}"
+                  aria-hidden="true"
+                  [style.background-color]="row.color"
+                ></i>
+              }
+              <span>{{ colors().rest[0].made.count }} each made</span>
+            </td>
+          </tr>
+        }
       </tbody>
     </table>
+    @if (view === 'donut') {
+      <p class="rings-note">{{ colors().note }}</p>
+    } @else if (view === 'splitBar' && colors().missing) {
+      <p class="rings-note">{{ colors().missing }}</p>
+    }
   </div>
 </ng-template>
 <ng-template #tokens>

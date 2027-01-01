@@ -5,6 +5,7 @@ import {
   COLOR_CHIPS,
   RARITY_CHIPS,
 } from '../../components/filter-chips/filter-chip-sets';
+import { markText } from '../../components/stats-chart/chart-mark';
 import { CardFilters } from '../../models/card-filters';
 import {
   displayChart,
@@ -38,8 +39,9 @@ export function deckCards(
     ['columns', 'line', 'table'],
     [{ title: 'Mana curve', points: s.curve }],
   );
+  const [, ...balanceViews] = sections.colorBalance;
   if (s.manaPips.length || s.manaProduction.length)
-    add('colorBalance', 'Color balance', ['table'], [{ title: 'Color balance', points: [] }], {
+    add('colorBalance', 'Color balance', balanceViews, [{ title: 'Color balance', points: [] }], {
       body: balance,
     });
   const types = {
@@ -105,23 +107,67 @@ export function deckCards(
   return cards;
 }
 
-export function balanceRows(s: DeckStats) {
+function balanceRows(s: DeckStats) {
   const amounts = (values: DeckStats['manaPips']) => {
     const sum = values.reduce((n, p) => n + p.count, 0);
     return (code: string) => {
       const count = values.find((p) => p.color === code)?.count ?? 0;
-      return { count, share: sum ? Math.round((count * 100) / sum) : 0 };
+      return { count, share: markText('', count, sum).shareText };
     };
   };
   const needed = amounts(s.manaPips);
   const made = amounts(s.manaProduction);
   return COLOR_CHIPS.map((c) => ({
     label: c.title!,
+    code: c.code,
     value: needed(c.code).count,
     symbol: c.symbol,
+    color: 'var(--chart-' + c.code.toLowerCase() + ')',
     needed: needed(c.code),
     made: made(c.code),
   })).filter((p) => p.value || p.made.count);
+}
+
+/**
+ * What the Color balance card draws. `whole` has a row for every color needed or made. In
+ * `keyed`, colors only made, all with one count, are folded into `rest`; a color in `kept`
+ * keeps its own row.
+ */
+export function balanceCard(s: DeckStats, kept: ReadonlySet<string>) {
+  const points = balanceRows(s);
+  let rest = points.filter((p) => !p.value && !kept.has(p.code));
+  if (rest.length < 2 || rest.some((p) => p.made.count !== rest[0].made.count)) rest = [];
+  const ring = (side: 'needed' | 'made') =>
+    points.map((p) => ({
+      label: p.label,
+      value: p[side].count,
+      color: p.color,
+      name: `${p.label}, ${p[side].count} ${side}, ${p[side].share}`,
+    }));
+  const needed = ring('needed');
+  const made = ring('made');
+  const bars = [
+    { name: 'Needed', slices: needed },
+    { name: 'Made', slices: made },
+  ].filter((bar) => bar.slices.some((slice) => slice.value));
+  const missing = !points.some((p) => p.value)
+    ? 'No cost here has a mana symbol.'
+    : !points.some((p) => p.made.count)
+      ? 'No card here makes mana.'
+      : '';
+  return {
+    whole: { title: 'Color balance', points },
+    keyed: { title: 'Color balance', points: points.filter((p) => !rest.includes(p)) },
+    rest,
+    restNames: rest.map((p) => p.label).join(', '),
+    needed,
+    made,
+    bars,
+    missing,
+    note: missing
+      ? `The ring shows mana ${bars[0]?.name.toLowerCase()}. ${missing}`
+      : 'Outer ring needed, inner ring made.',
+  };
 }
 
 /** Only filters the deck bar offers. A mana source alone says nothing about a card's cost. */
