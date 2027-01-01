@@ -14,10 +14,8 @@ import {
   OnChanges,
   OnDestroy,
   Output,
-  QueryList,
   SimpleChanges,
   ViewChild,
-  ViewChildren,
   afterNextRender,
   inject,
   computed,
@@ -42,7 +40,7 @@ import { RetryHoldDirective } from '../load-error/retry-hold';
 import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
-import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
+import { FilterToken, SEARCH_OPTIONS, filterTokens, HostSheet } from './filter-tokens';
 import { placeUnderTrigger } from '../../shared/menu-placement';
 import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
 import { CollectionChoices } from '../../services/collection-api.service';
@@ -84,7 +82,9 @@ const TAP_SLACK = 16;
 export class CollectionFiltersComponent
   implements AfterViewInit, AfterViewChecked, OnChanges, OnDestroy
 {
-  @Input({ required: true }) filters!: CardFilters;
+  /** The collection's and the deck's filters; a page with its own gives `host` instead. */
+  @Input() filters!: CardFilters;
+  @Input() host: HostSheet | null = null;
   @Input() variant: FilterVariant = 'binder';
   @Input() binderId = '';
   @Input() offline = false;
@@ -111,7 +111,7 @@ export class CollectionFiltersComponent
   @ViewChild('panel', { static: true }) private panel!: ElementRef<HTMLElement>;
   @ViewChild(HeaderFitDirective) private fit?: HeaderFitDirective;
   @ViewChild(BinderSearchComponent) private search?: BinderSearchComponent;
-  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly choices = inject(BinderChoices);
   readonly locations = inject(BinderLocations, { optional: true });
@@ -119,7 +119,7 @@ export class CollectionFiltersComponent
   readonly screen = inject(BreakpointsService);
   private readonly current = signal<CardFilters | null>(null, { equal: () => false });
   readonly rows = computed(() => {
-    if (this.choices.waiting()) return null;
+    if (this.host || this.choices.waiting()) return null;
     const filters = this.current()!;
     return filterRows(this.local?.choices ?? this.choices.data(), filters, this.variant, {
       sets: this.local?.choices.set?.map(({ code, name }) => setOption(code, name)) ?? this.sets,
@@ -150,9 +150,14 @@ export class CollectionFiltersComponent
   // The panel grows after it opens (type and tag choices arrive): the pair is looked at again,
   // and the panel stays where it is.
   private readonly resize = new ResizeObserver(() => this.alignPair());
-  @ViewChildren(SelectMenuComponent) private menus!: QueryList<SelectMenuComponent>;
+  /** The chip's place, held until the host has dropped its token. */
+  private refocus: number | null = null;
   /** Held on a phone or touch screen while the panel is open, for the system Back button. */
-  private readonly entry = new BackEntry('filtersPanel');
+  private backEntry?: BackEntry;
+  /** Made on first use: a host's own mark is an input. */
+  private get entry(): BackEntry {
+    return (this.backEntry ??= new BackEntry('filtersPanel', this.host?.key ?? true));
+  }
   private readonly intro = inject(IntroState).playing;
   private readonly injector = inject(Injector);
   /** A mouse window narrowed while the panel is open turns it into a sheet. */
@@ -178,7 +183,8 @@ export class CollectionFiltersComponent
     if (!this.expanded) return this.toggle();
     // A dropdown that is a sheet has an entry of its own. One that is a popover (a phone on
     // its side) has none: this Back is for it, and the panel takes its entry again.
-    const menu = this.menus.find((m) => m.open);
+    // Asked of the menus themselves: a host page's are its own, out of reach of a view query.
+    const menu = SelectMenuComponent.opened();
     if (!menu) return this.close(true);
     menu.dismiss();
     this.entry.push();
@@ -203,13 +209,20 @@ export class CollectionFiltersComponent
     );
   }
 
+  /** On its entry, but its page has not drawn it yet. */
+  private arriving = false;
+
   private openOnArrival(): void {
+    this.arriving = false;
     // A view taken down again by now has no popover to show.
     if (!this.panel.nativeElement.isConnected || !this.entry.waiting || this.expanded) return;
     // A reload with a dropdown open lands on its entry, above the panel's, and the dropdown
     // does not come back: step off it, and popped() opens the panel.
     if (history.state.dropdown !== undefined) return history.back();
-    this.toggle();
+    // The binder's header draws its tools unseen while it loads (MtgEngine#1194): a panel opened
+    // then takes no focus, the page's name takes it, and that closes the panel.
+    this.arriving = getComputedStyle(this.trigger.nativeElement).visibility === 'hidden';
+    if (!this.arriving) this.toggle();
   }
 
   /** Where the finger on the scrim came down. */
@@ -235,9 +248,18 @@ export class CollectionFiltersComponent
       }
     }
     this.refresh();
+    const index = this.refocus;
+    if (changes['host'] && index !== null) {
+      this.refocus = null;
+      queueMicrotask(() => this.focusToken(index));
+    }
   }
 
   private refresh(): void {
+    if (this.host) {
+      this.tokens = this.host.tokens;
+      return;
+    }
     this.current.set(this.filters);
     this.activeFinish = this.filters.activeAsSet(this.filters.finish || null);
     this.activeCondition = this.filters.activeAsSet(this.filters.condition || null);
@@ -401,7 +423,7 @@ export class CollectionFiltersComponent
   }
 
   private fieldLeft(): number {
-    const field = this.host.nativeElement.querySelector('app-binder-search input');
+    const field = this.element.nativeElement.querySelector('app-binder-search input');
     return (field ?? this.trigger.nativeElement).getBoundingClientRect().left;
   }
 
@@ -427,6 +449,8 @@ export class CollectionFiltersComponent
 
   /** New rows may not change the panel's size, so the pair is looked at again for them. */
   ngAfterViewChecked(): void {
+    // Out of the check, which opening would start again.
+    if (this.arriving) queueMicrotask(() => this.arriving && this.openOnArrival());
     if (!this.expanded || this.aligned === this.rows()) return;
     this.aligned = this.rows();
     this.alignPair();
@@ -450,14 +474,30 @@ export class CollectionFiltersComponent
     this.watchedPair = null;
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
-    this.entry.release();
+    this.releaseEntry();
     this.choices.close();
     if (focus) this.trigger.nativeElement.focus({ preventScroll: true });
     this.cdr.markForCheck();
   }
 
+  /**
+   * Giving the entry back lands on the address from before the panel, so a host that keeps its
+   * filters there writes them again, after the router has taken the old one (its own popstate
+   * work is queued a turn later). Back has already landed, and its router still holds the new one.
+   */
+  private releaseEntry(): void {
+    const restore = this.host?.keepAddress();
+    const landing = this.entry.held;
+    this.entry.release();
+    if (!restore) return;
+    const write = () => setTimeout(restore);
+    if (landing) addEventListener('popstate', write, { once: true });
+    else write();
+  }
+
   ngOnDestroy(): void {
-    if (this.expanded) this.entry.release();
+    // A turn of the phone takes the panel down while it is open: it gives back as a close does.
+    if (this.expanded && this.entry.held) this.releaseEntry();
     this.resize.disconnect();
     this.choices.close();
   }
@@ -485,11 +525,19 @@ export class CollectionFiltersComponent
 
   remove(token: FilterToken, index: number): void {
     token.remove();
+    if (this.host) {
+      this.refocus = index;
+      return;
+    }
     this.apply();
     this.cdr.detectChanges();
+    this.focusToken(index);
+  }
+
+  private focusToken(index: number): void {
     // The next chip might just have come out of overflow. Fit before choosing focus.
     this.fit?.fit();
-    const rest = this.host.nativeElement.querySelectorAll<HTMLButtonElement>(
+    const rest = this.element.nativeElement.querySelectorAll<HTMLButtonElement>(
       '.filter-token:not(.is-spare)',
     );
     const next = this.fit ? rest[index] : rest[Math.min(index, rest.length - 1)];
@@ -502,9 +550,12 @@ export class CollectionFiltersComponent
    * is not shown.
    */
   clear(toSearch = false): void {
-    this.filters.clearFilters();
-    this.choices.prefix('');
-    this.apply();
+    if (this.host) this.host.clear();
+    else {
+      this.filters.clearFilters();
+      this.choices.prefix('');
+      this.apply();
+    }
     if (toSearch && this.search) this.search.focus();
     else (this.expanded ? this.done : this.trigger).nativeElement.focus({ preventScroll: true });
   }

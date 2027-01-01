@@ -23,27 +23,60 @@
       <h2>Change password</h2>
       <p>Changing your password signs out every device, including this one.</p>
       <form #passwordForm="ngForm" (ngSubmit)="changePassword()">
-        <label for="current-password">Current password</label
-        ><input
-          id="current-password"
-          name="currentPassword"
-          type="password"
-          [(ngModel)]="password"
-          required
-          maxlength="128"
-          autocomplete="current-password"
-        />
-        <label for="new-password">New password</label
-        ><input
-          id="new-password"
-          name="newPassword"
-          type="password"
-          [(ngModel)]="newPassword"
-          required
-          minlength="8"
-          maxlength="128"
-          autocomplete="new-password"
-        />
+        <div class="field-group">
+          <label class="field-label" for="current-password">Current password</label>
+          <input
+            id="current-password"
+            name="currentPassword"
+            type="password"
+            [(ngModel)]="password"
+            (ngModelChange)="faults.changed('current-password')"
+            required
+            maxlength="128"
+            autocomplete="current-password"
+            [attr.aria-invalid]="faults.bad('current-password') || null"
+            [attr.aria-describedby]="
+              faults.text('current-password') ? 'current-password-error' : null
+            "
+          />
+          <p
+            class="field-error"
+            id="current-password-error"
+            role="alert"
+            *ngIf="faults.text('current-password') as text"
+          >
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
+          </p>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="new-password">New password</label>
+          <input
+            id="new-password"
+            name="newPassword"
+            type="password"
+            [(ngModel)]="newPassword"
+            (ngModelChange)="faults.changed('new-password')"
+            #newPasswordModel="ngModel"
+            required
+            minlength="8"
+            maxlength="128"
+            autocomplete="new-password"
+            [attr.aria-invalid]="faults.bad('new-password', newPasswordModel) || null"
+            [attr.aria-describedby]="
+              faults.text('new-password', newPasswordModel, 'x') ? 'new-password-error' : null
+            "
+          />
+          <p
+            class="field-error"
+            id="new-password-error"
+            role="alert"
+            *ngIf="
+              faults.text('new-password', newPasswordModel, 'Use at least 8 characters.') as text
+            "
+          >
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
+          </p>
+        </div>
         <button [disabled]="busy() || passwordForm.invalid">Change password</button>
       </form>
     </section>
@@ -51,17 +84,41 @@
       <h2>Change email</h2>
       <p>Confirm your current password above. You will sign in again and verify the new address.</p>
       <form #emailForm="ngForm" (ngSubmit)="changeEmail()">
-        <label for="new-email">New email address</label
-        ><input
-          id="new-email"
-          name="email"
-          type="email"
-          email
-          [(ngModel)]="email"
-          required
-          maxlength="254"
-          autocomplete="email"
-        /><button [disabled]="busy() || emailForm.invalid || !password">Change email</button>
+        <div class="field-group">
+          <label class="field-label" for="new-email">New email address</label>
+          <input
+            class="email-field"
+            id="new-email"
+            name="email"
+            type="email"
+            email
+            [(ngModel)]="email"
+            (ngModelChange)="faults.changed('new-email')"
+            #emailModel="ngModel"
+            required
+            maxlength="254"
+            autocomplete="email"
+            [attr.aria-invalid]="faults.bad('new-email', emailModel) || null"
+            [attr.aria-describedby]="
+              faults.text('new-email', emailModel, 'x') ? 'new-email-error' : null
+            "
+          />
+          <p
+            class="field-error"
+            id="new-email-error"
+            role="alert"
+            *ngIf="
+              faults.text(
+                'new-email',
+                emailModel,
+                'Enter a full email address, like you@example.com.'
+              ) as text
+            "
+          >
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
+          </p>
+        </div>
+        <button [disabled]="busy() || emailForm.invalid || !password">Change email</button>
       </form>
     </section>
     <section>
@@ -87,23 +144,68 @@
         game history may remain. This cannot be undone.
       </p>
       <form #deletion="ngForm" (ngSubmit)="deleteAccount()">
-        <label for="delete-password">Current password</label
-        ><input
-          id="delete-password"
-          name="deletePassword"
-          type="password"
-          [(ngModel)]="deletePassword"
-          required
-          maxlength="128"
-          autocomplete="current-password"
-        /><label for="delete-confirmation">Type {{ me.username }} to confirm</label
-        ><input
-          id="delete-confirmation"
-          name="deleteConfirmation"
-          [(ngModel)]="deleteConfirmation"
-          required
-          autocomplete="off"
-        /><button [disabled]="busy() || deletion.invalid || deleteConfirmation !== me.username">
+        <div class="field-group">
+          <label class="field-label" for="delete-password">Current password</label>
+          <input
+            id="delete-password"
+            name="deletePassword"
+            type="password"
+            [(ngModel)]="deletePassword"
+            (ngModelChange)="faults.changed('delete-password')"
+            required
+            maxlength="128"
+            autocomplete="current-password"
+            [attr.aria-invalid]="faults.bad('delete-password') || null"
+            [attr.aria-describedby]="
+              faults.text('delete-password') ? 'delete-password-error' : null
+            "
+          />
+          <p
+            class="field-error"
+            id="delete-password-error"
+            role="alert"
+            *ngIf="faults.text('delete-password') as text"
+          >
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
+          </p>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="delete-confirmation"
+            >Type {{ me.username }} to confirm</label
+          >
+          <input
+            id="delete-confirmation"
+            name="deleteConfirmation"
+            [(ngModel)]="deleteConfirmation"
+            #confirmationModel="ngModel"
+            required
+            autocomplete="off"
+            [attr.aria-invalid]="
+              faults.bad('delete-confirmation', confirmation(confirmationModel, me.username)) ||
+              null
+            "
+            [attr.aria-describedby]="
+              faults.text('delete-confirmation', confirmation(confirmationModel, me.username), 'x')
+                ? 'delete-confirmation-error'
+                : null
+            "
+          />
+          <p
+            class="field-error"
+            id="delete-confirmation-error"
+            role="alert"
+            *ngIf="
+              faults.text(
+                'delete-confirmation',
+                confirmation(confirmationModel, me.username),
+                'Type ' + me.username + ' exactly, capitals included.'
+              ) as text
+            "
+          >
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
+          </p>
+        </div>
+        <button [disabled]="busy() || deletion.invalid || deleteConfirmation !== me.username">
           Delete my account
         </button>
       </form>

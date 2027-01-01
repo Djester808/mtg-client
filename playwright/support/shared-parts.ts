@@ -94,6 +94,16 @@ export const sharedParts = {
       'Wraps the dialog both pages above open',
     ),
     omit(
+      'app-collection-filters',
+      'explore/explore',
+      'Brings its own fields to the dialog (MtgEngine#1195); explore-filter-sheet.spec.ts',
+    ),
+    omit(
+      'app-collection-filters',
+      'explore/commander-directory/commander-directory',
+      'Brings its own fields to the dialog (MtgEngine#1195); explore-filter-sheet.spec.ts',
+    ),
+    omit(
       'app-card-grid-filters',
       'forum/forum-detail/forum-detail',
       'Uses the inline facets below, not the Filters dialog',

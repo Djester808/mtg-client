@@ -281,27 +281,24 @@ async function deckName(page: Page, variant: Name) {
   }));
 }
 
+/** Without the boxes as wide as what they hold: the tag summary and the commander button. */
+function fixed(boxes: Record<string, number>) {
+  return Object.fromEntries(
+    Object.entries(boxes).filter(([k]) => !/(deck-tag-summary|tool-btn--cmdr) (x|width)$/.test(k)),
+  );
+}
+
 // Tags never add height. A long name may take more lines and push what is under it
 // down by that much, and no more (decided for MtgEngine#1163). It is never cut.
 test('deck header grows for a long name only, never for tags', async ({ page }) => {
   test.setTimeout(150000);
-  // The tag summary is as wide as its tags, and the commander button as its commander.
-  const fixed = (boxes: Record<string, number>) =>
-    Object.fromEntries(
-      Object.entries(boxes).filter(
-        ([k]) => !/(deck-tag-summary|tool-btn--cmdr) (x|width)$/.test(k),
-      ),
-    );
   const normal = await show(page, 'deck', 'normal');
   const plain = await show(page, 'deck', 'full', 'short', false);
   const tagged = await show(page, 'deck', 'full', 'short');
   // Under the same name: header height, button places and the first card, as on the lists.
-  // A phone has its own case below: a high price takes a line of its own there.
-  if (page.viewportSize()!.width >= 640) {
-    // The commander button is as wide as its name, or as its icon. In the wide header it
-    // stands first of the buttons at the right, so no other button moves with it.
-    compare(fixed(normal), fixed(tagged), 'deck normal to full');
-  }
+  // The commander button is as wide as its name, or as its icon. In the wide header it
+  // stands first of the buttons at the right, so no other button moves with it.
+  compare(fixed(normal), fixed(tagged), 'deck normal to full');
   compare(fixed(plain), fixed(tagged), 'deck 0 to 30 tags');
   const short = await deckName(page, 'short');
   for (const variant of variants) {
@@ -317,12 +314,15 @@ test('deck header grows for a long name only, never for tags', async ({ page }) 
   }
 });
 
-// On a phone "250/100 cards" and a six-figure price take two lines: the header is 12 px
-// higher than with normal data. A fault in the app, filed as MtgEngine#1191.
-test.fixme('deck header keeps its height on a phone with a high price', async ({ page }, info) => {
+// On a phone the count and a six-figure price stand on one line, so a full deck's header is
+// as high as a normal one's (MtgEngine#1191).
+test('deck header keeps its height on a phone with a high price', async ({ page }, info) => {
   test.skip(info.project.name !== 'se-375');
   const normal = await show(page, 'deck', 'normal');
-  compare(normal, await show(page, 'deck', 'full', 'short'), 'deck normal to full');
+  const full = await show(page, 'deck', 'full', 'short');
+  const line = await page.locator('.detail-header .deck-meta-line').boundingBox();
+  expect(line!.height, 'count and price on one line (px)').toBeLessThan(20);
+  compare(fixed(normal), fixed(full), 'deck normal to full');
 });
 
 // The binder's long name and description move its actions and first card (MtgEngine#1170).

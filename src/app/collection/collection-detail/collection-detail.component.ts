@@ -61,7 +61,9 @@ import {
   selectActiveCollection,
   selectCollectionDetailLoad,
   selectCollectionQueryNotice,
+  selectCollections,
 } from '../../store/collection/collection.selectors';
+import { awaitedBinder } from './awaited-binder';
 import {
   CollectionDetailDto,
   CollectionCardDto,
@@ -312,6 +314,27 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     else this.refreshDetails(id);
   }
   readonly collection: Signal<CollectionDetailDto | null>;
+  /** The binder lists' rows, for the header of a binder that is still on its way. */
+  private readonly rows = inject(Store).selectSignal(selectCollections);
+  private readonly standIn = computed(() => {
+    const id = this.route.snapshot.paramMap.get('id')!;
+    return awaitedBinder(
+      id,
+      this.rows().find((row) => row.id === id),
+    );
+  });
+
+  /**
+   * What the header draws: the binder, or while it is on its way its stand-in, so nothing moves
+   * when it arrives (MtgEngine#1194). Nothing for a binder that did not load.
+   */
+  headerCollection(failed: boolean): CollectionDetailDto | null {
+    return this.collection() ?? (failed ? null : this.standIn());
+  }
+
+  isAwaited(col: CollectionDetailDto): boolean {
+    return col !== this.collection();
+  }
   readonly totalCopies = computed(() => {
     const col = this.collection();
     return (

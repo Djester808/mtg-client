@@ -136,7 +136,8 @@ for (const [width, count, name, names, face, scale] of [
       const frames = new Set<string>();
       Object.assign(window, { headerFrames: frames });
       const frame = () => {
-        const cmdr = document.querySelector('.tool-btn--cmdr');
+        // From the deck's arrival on: its unseen stand-in has the button too (MtgEngine#1194).
+        const cmdr = document.querySelector('.detail-header:not(.is-awaited) .tool-btn--cmdr');
         if (cmdr && document.fonts.status === 'loaded') {
           const rect = cmdr.getBoundingClientRect();
           frames.add(

@@ -1,10 +1,14 @@
 import { By } from '@angular/platform-browser';
+import { signal } from '@angular/core';
+import { BreakpointsService } from '../shared/breakpoints.service';
 import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
 import { TestBed, fakeAsync, tick, flush, discardPeriodicTasks } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { provideMockStore } from '@ngrx/store/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { ExploreComponent } from './explore.component';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
@@ -75,14 +79,71 @@ describe('Explore', () => {
         },
         { provide: ExploreApiService, useValue: api },
         { provide: DeckApiService, useValue: decks },
+        provideHttpClient(),
+        provideHttpClientTesting(),
       ],
     });
   });
+  /** Which layout is drawn: Karma's own window is not one to rely on. */
+  const screen = (phone: boolean) =>
+    Object.assign(TestBed.inject(BreakpointsService), {
+      isPhone: signal(phone),
+      isShortLandscape: signal(false),
+    });
   it('opens commander entries on card pages as commanders', () => {
     const c = TestBed.createComponent(ExploreComponent).componentInstance;
     c.page.set({ ...page, kind: 'card' });
     const commander = { ...entry, kind: 'commander' };
     expect(c.link(commander)).toEqual(['/explore', 'commanders', 'sol']);
+  });
+  it('narrows a phone list through one sheet that counts, clears and keeps the address', () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        paramMap: params,
+        queryParamMap: of(convertToParamMap({ q: 'nothing', rarity: 'rare' })),
+        snapshot: {
+          data: { kind: 'average' },
+          paramMap: convertToParamMap({ id: 'sol' }),
+          queryParams: { rarity: 'rare' },
+        },
+      },
+    });
+    screen(true);
+    params.next(convertToParamMap({ id: 'sol' }));
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    const f = TestBed.createComponent(ExploreComponent);
+    const c = f.componentInstance;
+    f.detectChanges();
+    const sheet = c.sheet();
+    expect(sheet.key).toBe('explore');
+    expect(sheet.count).toBe('0 of 1 card');
+    expect(sheet.tokens.map((t) => t.name)).toEqual(['Search: nothing', 'Rarity: Rare']);
+    expect(c.isHome).toBeFalse();
+    expect(c.sortOptions()[0].buttonPrefix).toBe('Sort');
+    expect(f.nativeElement.querySelector('.sheet-tools .filters-trigger')).not.toBeNull();
+    sheet.clear();
+    expect(navigate.calls.mostRecent().args[1]?.queryParams).toEqual({
+      q: null,
+      section: null,
+      color: null,
+      rarity: null,
+      type: null,
+      with: null,
+      without: null,
+    });
+    sheet.keepAddress()();
+    expect(navigate.calls.mostRecent().args[1]?.queryParams).toEqual({ rarity: 'rare' });
+    f.destroy();
+  });
+  it('keeps the row of fields, and no sheet, on a wide screen', () => {
+    screen(false);
+    const f = TestBed.createComponent(ExploreComponent);
+    f.detectChanges();
+    expect(f.componentInstance.isHome).toBeTrue();
+    expect(f.componentInstance.sortOptions()[0].buttonPrefix).toBeUndefined();
+    expect(f.nativeElement.querySelector('.filters-trigger')).toBeNull();
+    expect(f.componentInstance.sheet().count).toBe('1 result');
+    f.destroy();
   });
   it('restores sorting from the page URL', () => {
     TestBed.overrideProvider(ActivatedRoute, {
@@ -274,6 +335,7 @@ describe('Explore', () => {
         snapshot: { data: {} },
       },
     });
+    screen(false);
     const f = TestBed.createComponent(ExploreComponent);
     f.detectChanges();
     const labels = Array.from(

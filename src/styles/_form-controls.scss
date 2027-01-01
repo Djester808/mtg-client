@@ -1,4 +1,20 @@
 @use 'controls' as *;
+@use 'breakpoints' as *;
+
+/// The size of a labelled form field under the field rules (MtgEngine#893): on a desktop the
+/// width follows what is typed into it (`$width`), a phone fills the line, and the box grows
+/// with the reader's text. Include it after `ctl-field`, which draws the field.
+@mixin field-size($width) {
+  width: calc(#{$width} * var(--text-scale, 1));
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: var(--ctl-h);
+
+  @include upto($bp-phone) {
+    width: 100%;
+  }
+}
 
 /// Use the shared control size, including phone and touch overrides.
 @mixin ctl-height {
