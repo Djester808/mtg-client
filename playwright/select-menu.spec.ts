@@ -574,14 +574,6 @@ async function addCards(page: Page, context: BrowserContext) {
   return panel;
 }
 
-async function expectLevel(controls: Locator, count: number, where: string) {
-  await expect(controls).toHaveCount(count);
-  const tops = await controls.evaluateAll((items) =>
-    items.map((item) => item.getBoundingClientRect().top),
-  );
-  expect.soft(Math.max(...tops) - Math.min(...tops), where + ' ' + tops).toBeLessThanOrEqual(1);
-}
-
 test('binder filter menus that share a row line up at 375px', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await resize(page, { width: 375, height: 667 });
@@ -650,14 +642,22 @@ test('printing codes and numbers each stay intact in Add Cards rows', async ({
           ['SLD', 1],
           [number, 1],
         ]);
-        if (scale === 1 && width >= 667)
-          await expectLevel(
-            panel.locator(
-              '.result-row .asm-btn, .result-row .fit-btn, .result-row .add-result-btn',
-            ),
-            3,
-            where,
+        if (scale === 1 && width >= 667) {
+          // One centre line: a printing that wraps is taller than the buttons beside it.
+          const controls = panel.locator(
+            '.result-row .asm-btn, .result-row .fit-btn, .result-row .add-result-btn',
           );
+          await expect(controls).toHaveCount(3);
+          const centres = await controls.evaluateAll((items) =>
+            items.map((item) => {
+              const box = item.getBoundingClientRect();
+              return box.top + box.height / 2;
+            }),
+          );
+          expect
+            .soft(Math.max(...centres) - Math.min(...centres), where + ' ' + centres)
+            .toBeLessThanOrEqual(1);
+        }
         await noCutText(page, '.result-row', { where });
         await noClippedControls(page, '.result-set-menu', { where });
         await noHorizontalScroll(page, where);

@@ -1,0 +1,27 @@
+/// A table of names and their figures: the collection's Insights table and Explore's chart
+/// values (MtgEngine#1199). Include it at the component's root; a row is a control's height,
+/// and a figure never breaks. The selectors stay bare so a narrow layout can override them.
+@mixin figure-table {
+  table {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    text-align: left;
+    padding: 6px 4px;
+  }
+
+  td {
+    border-top: 1px solid var(--border-dim);
+
+    &:not(:first-child) {
+      white-space: nowrap;
+    }
+  }
+
+  tbody tr {
+    height: var(--ctl-h);
+  }
+}

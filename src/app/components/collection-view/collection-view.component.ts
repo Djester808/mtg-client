@@ -22,7 +22,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 const SORTS: Record<SortBy, string> = {
   name: 'Name',
-  cmc: 'CMC',
+  cmc: 'Mana value',
   set: 'Set',
   rarity: 'Rarity',
   price: 'Price',

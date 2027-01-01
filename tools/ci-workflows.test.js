@@ -195,6 +195,26 @@ test('visual passes only when the shards it waits for succeeded', () => {
   }
 });
 
+test('build-test lints browser tests immediately after Lint under the same condition', () => {
+  const steps = ci.jobs['build-test'].steps;
+  const lint = steps.findIndex((s) => s.name === 'Lint');
+  assert.ok(lint >= 0);
+  assert.deepEqual(steps[lint + 1], {
+    name: 'Lint browser tests',
+    if: steps[lint].if,
+    run: 'npm run lint:playwright',
+  });
+});
+
+test('verify runs ESLint on the Playwright directory immediately after Angular lint', () => {
+  const { scripts } = require('../package.json');
+  const commands = scripts.verify.split(' && ');
+  const lint = commands.findIndex((command) => /^ng lint\b/.test(command));
+  assert.ok(lint >= 0);
+  assert.equal(commands[lint + 1], 'npm run lint:playwright');
+  assert.equal(scripts['lint:playwright'], 'eslint --quiet playwright');
+});
+
 test('no job or step of CI may fail and still pass', () => {
   for (const id of Object.keys(ci.jobs)) {
     for (const part of [ci.jobs[id], ...ci.jobs[id].steps]) {
