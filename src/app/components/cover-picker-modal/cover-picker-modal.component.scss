@@ -66,6 +66,8 @@ $cp-pad-x: 18px;
   flex: 1;
   overflow-y: auto;
   padding: 4px $cp-pad-x 18px;
+  // A focused choice scrolls clear of the edges with its ring, 4px round it.
+  scroll-padding-block: 8px;
   // One row of covers, art and name.
   min-height: 160px;
   scrollbar-width: thin;
@@ -145,11 +147,7 @@ $cp-pad-x: 18px;
   @media (orientation: landscape) {
     .cp-modal {
       max-height: 100%;
-      scroll-padding-top: 60px;
-    }
-
-    .cp-header {
-      padding-block: 4px;
+      scroll-padding-top: 64px;
     }
 
     .cp-search-wrap {

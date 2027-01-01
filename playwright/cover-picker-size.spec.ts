@@ -39,10 +39,10 @@ const ART =
 const FAILS = 1;
 
 /** The picker with results, whose pictures wait until `release` is called. */
-async function openPicker(page: Page, context: BrowserContext) {
+async function openPicker(page: Page, context: BrowserContext, results = COVERS) {
   let release!: () => void;
   const held = new Promise<void>((done) => (release = done));
-  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: COVERS }));
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: results }));
   await page.route('https://cards.scryfall.io/art_crop/front/*.jpg', async (r) => {
     await held;
     if (r.request().url().endsWith(`/${FAILS}.jpg`)) return r.fulfill({ status: 404, body: '' });
@@ -55,8 +55,66 @@ async function openPicker(page: Page, context: BrowserContext) {
   await dialog.getByRole('textbox').fill('goblin');
   // The page's clock is fixed: move it past the search's 350 ms debounce.
   await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 1000);
-  await expect(dialog.getByRole('radio')).toHaveCount(COVERS.length);
+  await expect(dialog.getByRole('radio')).toHaveCount(results.length);
   return { dialog, release };
+}
+
+/** Enough results, with short names, that the arrows scroll the list at every size. */
+const MANY = Array.from({ length: 16 }, (_, i) => ({
+  ...COVERS[0],
+  oracleId: `many-${i}`,
+  scryfallId: `many-${i}`,
+  name: `Opt ${i}`,
+}));
+
+/** How far the focus ring, 4 px round the choice, runs out of the part of the results on screen. */
+const ringCut = (choice: Locator) =>
+  choice.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const body = document.querySelector('.cp-body')!;
+    // The results scroll in their own box, or with the whole panel.
+    const own = getComputedStyle(body).overflowY !== 'visible';
+    const edges = own ? body.getBoundingClientRect() : box('.cp-modal');
+    const top = Math.max(edges.top, box('.cp-header').bottom, box('.cp-modal').top);
+    const bottom = Math.min(edges.bottom, box('.cp-footer').top, box('.cp-modal').bottom);
+    return Math.max(top - (r.top - 4), r.bottom + 4 - bottom);
+  });
+
+for (const [width, height] of [
+  [375, 667],
+  [667, 375],
+  [844, 390],
+  [1280, 800],
+] as const) {
+  test(`the arrows keep the whole focus ring in view at ${width}x${height}`, async ({
+    page,
+    context,
+  }) => {
+    await resize(page, { width, height });
+    const { dialog, release } = await openPicker(page, context, MANY);
+    release();
+    const radios = dialog.getByRole('radio');
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      await dialog.getByRole('textbox').focus();
+      await page.keyboard.press('Tab');
+      // Off the list, so no choice is lifted by hover.
+      await page.mouse.move(0, 0);
+      const down = MANY.map((_, i) => i).slice(1);
+      for (const [key, i] of [
+        ...down.map((i) => ['ArrowDown', i] as const),
+        ...down.map((i) => ['ArrowUp', MANY.length - 1 - i] as const),
+      ]) {
+        await page.keyboard.press(key);
+        await expect(radios.nth(i)).toBeFocused();
+        await settle(page);
+        expect
+          .soft(await ringCut(radios.nth(i)), `choice ${i} after ${key} at ${scale * 100}% text`)
+          .toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
 }
 
 // Layout positions: a hovered choice is lifted 2 px by a transform, which is not a new row.
