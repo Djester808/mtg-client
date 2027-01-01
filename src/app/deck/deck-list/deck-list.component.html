@@ -126,7 +126,9 @@
       class="stale-rows"
       heading="Your decks didn't load"
       [message]="
-        listFailure()?.kind === 'sign-in' ? listFailure()!.message : 'Showing what was last loaded.'
+        listFailure()?.kind === 'sign-in'
+          ? 'Showing what was last loaded. Sign in to update it.'
+          : 'Showing what was last loaded.'
       "
       [failure]="listFailure()"
       [busy]="(loading$ | async) === true"

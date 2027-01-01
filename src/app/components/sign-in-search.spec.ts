@@ -186,18 +186,38 @@ describe('A search that needs sign-in', () => {
     expect(sessionStorage.getItem('auth_ended')).toBeNull();
   });
 
-  it("removes this account's report drafts at a sign-out by hand, and no other draft", () => {
-    signInAs('other');
-    const token = 'x.' + btoa(JSON.stringify({ sub: 'me' })) + '.x';
-    localStorage.setItem('auth_token', token);
+  /** The page signed in as `me`, with that account's drafts and another's in storage. */
+  function draftsOfTwo() {
+    const token = (sub: string) => 'x.' + btoa(JSON.stringify({ sub })) + '.x';
+    saveAuth(token('me'), 'me');
+    TestBed.inject(Store).dispatch(AuthActions.restoreSession());
     const keys = ['me.report.Post.p', 'me.comment.p', 'you.report.Post.p'].map(
       (k) => 'compleat.draft.v1.' + k,
     );
     keys.forEach((k) => localStorage.setItem(k, '{}'));
+    return {
+      token,
+      left: () => {
+        TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+        const kept = keys.map((k) => localStorage.getItem(k));
+        keys.forEach((k) => localStorage.removeItem(k));
+        return kept;
+      },
+    };
+  }
+
+  it("removes the page's report drafts at a sign-out by hand, whatever another tab stored", () => {
+    const drafts = draftsOfTwo();
+    // A second tab signs somebody else in.
+    saveAuth(drafts.token('you'), 'you');
     TestBed.inject(Store).dispatch(AuthActions.logout());
-    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
-    expect(keys.map((k) => localStorage.getItem(k))).toEqual([null, '{}', '{}']);
-    keys.forEach((k) => localStorage.removeItem(k));
+    expect(drafts.left()).toEqual([null, '{}', '{}']);
+  });
+
+  it('keeps the report draft where a session ends by itself', () => {
+    const drafts = draftsOfTwo();
+    TestBed.inject(Store).dispatch(AuthActions.logout(true, 'me'));
+    expect(drafts.left()).toEqual(['{}', '{}', '{}']);
   });
 
   it('leaves the page where it is when a later page of Home is refused', fakeAsync(() => {

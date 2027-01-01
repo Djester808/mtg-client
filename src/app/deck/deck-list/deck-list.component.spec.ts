@@ -781,7 +781,10 @@ describe('DeckListComponent — offline', () => {
 
     const panel = (ctx.fixture.nativeElement as HTMLElement).querySelector('.stale-rows')!;
     expect(panel.querySelector('button')!.textContent!.trim()).toBe('Sign in');
-    expect(panel.textContent).toContain(failure.message);
+    // Both: the rows on screen are old, and what to do about it.
+    expect(panel.querySelector('.empty-title')!.textContent!.trim()).toBe(
+      'Showing what was last loaded. Sign in to update it.',
+    );
     ctx.fixture.destroy();
   });
 

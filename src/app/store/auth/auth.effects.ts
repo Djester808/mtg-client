@@ -1,6 +1,6 @@
 import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
 import { forgetKeptFilters } from '../../services/kept-filters';
-import { forgetDrafts } from '../../services/owner-drafts.service';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { SignInReturn } from '../../services/sign-in-return.service';
 import { Injectable } from '@angular/core';
 import {
@@ -87,8 +87,8 @@ export class AuthEffects {
           if (expired) this.signInReturn.sessionEnded(account);
           else {
             this.signInReturn.forgetEnded();
-            // A report is private, and the computer may be shared. Read before the token goes.
-            forgetDrafts('report');
+            // A report is private, and the computer may be shared.
+            this.drafts.forget('report');
           }
           clearAuth();
           forgetKeptFilters();
@@ -153,5 +153,7 @@ export class AuthEffects {
     private router: Router,
     private signInReturn: SignInReturn,
     private offlineReads: OfflineReadCache,
+    // Made with the effects, so that it has seen the session before a sign-out clears it.
+    private drafts: OwnerDraftsService,
   ) {}
 }
