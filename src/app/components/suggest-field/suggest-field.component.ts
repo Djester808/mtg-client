@@ -118,6 +118,9 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
       : this.problem || (missing ? (this.loading ? this.loadingText : this.emptyText) : '');
   }
 
+  /** A row's button follows its name when an answer moves it. */
+  readonly trackByName = (_: number, row: string): string => row;
+
   get active(): number {
     return this.marked === null ? -1 : this.rows.indexOf(this.marked);
   }

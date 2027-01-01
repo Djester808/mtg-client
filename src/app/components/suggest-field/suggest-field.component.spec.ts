@@ -229,6 +229,18 @@ describe('SuggestFieldComponent', () => {
     expect(field().id).toBe(list().id + '-input');
   });
 
+  it('keeps a row’s button under its name when an answer moves it', () => {
+    type('r');
+    set({ options: ['Rat', 'Ramp'] });
+    const ramp = () =>
+      Array.from(fixture.nativeElement.querySelectorAll('[role=option]') as NodeList).find(
+        (el) => el.textContent!.trim() === 'Ramp',
+      );
+    const first = ramp();
+    set({ options: ['Ramp'] });
+    expect(ramp()).toBe(first);
+  });
+
   it('leaves a composing key to the input method', () => {
     type('r');
     for (const key of ['Enter', 'Escape', 'ArrowDown']) {

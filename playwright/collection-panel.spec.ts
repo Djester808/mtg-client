@@ -594,6 +594,10 @@ test.describe('collection filter panel on a phone', () => {
   }) => {
     await openRoute(page, context, route);
     await openPanel(page);
+    // The pointer rests where it clicked Filters, which is on a chip: its hover edge is not the
+    // resting one.
+    await page.mouse.move(0, 0);
+    await settle(page);
     const { panel, chips, edge } = await page.evaluate(() => ({
       edge: getComputedStyle(document.querySelector('.binder-panel [data-chips=cmc] button')!)
         .borderTopColor,

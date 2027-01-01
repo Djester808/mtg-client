@@ -74,8 +74,6 @@
   padding: var(--gap);
   // OWNER 2027-01-01, this window only: a field or dropdown is as wide as the tabs above it.
   @include owner-full-width;
-  // A dropdown that wraps keeps 8 px above and below its words.
-  --asm-pad-y: 8px;
 }
 
 p {

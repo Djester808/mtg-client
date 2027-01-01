@@ -35,7 +35,7 @@
     type="button"
     role="option"
     tabindex="-1"
-    *ngFor="let row of rows; let i = index"
+    *ngFor="let row of rows; let i = index; trackBy: trackByName"
     [id]="listId + '-' + i"
     [class.is-key-active]="active === i"
     [attr.aria-selected]="active === i"

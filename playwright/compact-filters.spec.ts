@@ -535,9 +535,9 @@ async function checkRows(
 }
 
 async function checkWords(panel: Locator, location: Locator, large: boolean, where: string) {
-  // The shared dropdown gives a wrapped choice more room only at large text.
-  await expect.soft(location).toHaveCSS('padding-top', large ? '4px' : '1px');
-  await expect.soft(location).toHaveCSS('padding-bottom', large ? '4px' : '1px');
+  // The shared dropdown keeps 8 px above and below a wrapped choice.
+  await expect.soft(location).toHaveCSS('padding-top', '8px');
+  await expect.soft(location).toHaveCSS('padding-bottom', '8px');
   const label = location.locator('.asm-label');
   await expect.soft(label).toHaveCSS('text-align', /left|start/);
   // The name and the value share one line of text; a long value wraps between words only.

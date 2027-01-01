@@ -10,6 +10,7 @@ import {
   noCutText,
   settleLayout,
   textScale,
+  wideFace,
   resize,
 } from './support/kit';
 import { exploreApi, PAGES } from './support/explore-api';
@@ -270,11 +271,10 @@ test.describe('phone', () => {
           await textScale(page, 2);
           await settleLayout(page);
           const words = await brokenWords(page.locator(control));
-          // "Commanders" at 200% is wider than the 240 px a dropdown button may take
-          // (CLAUDE.md "Dropdowns"), so it breaks. Every other word stays whole.
-          const broken = control.startsWith('.kind-field')
-            ? words.filter((word) => word !== 'Commanders')
-            : words;
+          // In a wide face "Commanders" at 200% is wider than a 240 px button holds
+          // (CLAUDE.md "Dropdowns"), so it breaks there. Every other word stays whole.
+          const excused = control.startsWith('.kind-field') && (await wideFace(page));
+          const broken = excused ? words.filter((word) => word !== 'Commanders') : words;
           expect.soft(broken, `${control} ${width} ${face}`).toEqual([]);
           const box = await page.locator(control).boundingBox();
           expect.soft(box!.width, `${control} ${width} ${face}`).toBeLessThanOrEqual(240.5);

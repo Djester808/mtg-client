@@ -26,8 +26,10 @@ import {
   sweepFixtures,
   test,
   textScale,
+  wideFace,
   type DialogName,
 } from './support/kit';
+import { brokenWords } from './support/insights';
 
 const PROJECTS = ['se-375', 'desktop-1280'];
 const FIELDS = [
@@ -131,7 +133,13 @@ function look(control: Locator, expected: number): Promise<Measured> {
     };
     const rules: string[] = [];
     const style = getComputedStyle(el);
-    if (Math.abs(el.getBoundingClientRect().height - expected) > 0.5) rules.push('height');
+    // A dropdown whose words wrap keeps 8 px round them, so it grows past the control height.
+    const words = dropdown ? el.querySelector('.asm-label') : null;
+    const wraps =
+      !!words &&
+      words.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(words).lineHeight);
+    const height = el.getBoundingClientRect().height;
+    if (wraps ? height < expected : Math.abs(height - expected) > 0.5) rules.push('height');
     const inside = fill(el);
     const edge = over(rgba(style.borderTopColor), inside);
     const [dark, light] = [luminance(edge), luminance(inside)].sort((a, b) => a - b);
@@ -1363,6 +1371,40 @@ test('a long filter value stops at 240 px and wraps, at every text size', async 
     expect(await textLines(button.locator('.asm-label')), `${scale}`).toBeGreaterThan(1);
     expect(await widestSelect(dialog), `${scale}`).toBeLessThanOrEqual(240.5);
   }
+});
+
+// ui-strict: 8 px round the text of a wrapped control; at large text the arrow and the sides give
+// their room to the words.
+test('at 200% on a phone a wrapped dropdown keeps 8 px and its words whole', async ({
+  page,
+  context,
+}) => {
+  test.skip(page.viewportSize()!.width >= 640, 'a phone');
+  await openRichBinder(page, context);
+  await fonts(page, 'system');
+  test.skip(await wideFace(page), 'the wide face breaks "Moderately" and "Commanders"');
+  const filters = await openDialog(page, 'Filters');
+  await filters.getByRole('combobox', { name: /^Location/ }).click();
+  await page.getByRole('option', { name: LOCATIONS[1].name }).click();
+  await textScale(page, 2);
+  await settle(page);
+  const location = filters.getByRole('combobox', { name: /^Location/ });
+  const room = await location.evaluate((el) => {
+    const words = el.querySelector('.asm-label')!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return Math.min(words.top - box.top, box.bottom - words.bottom);
+  });
+  expect(room).toBeGreaterThanOrEqual(8);
+  expect(await brokenWords(filters.getByRole('combobox', { name: /^Language/ }))).toEqual([]);
+  await textScale(page, 1);
+  await filters.getByRole('button', { name: 'Done' }).click();
+  const bulk = await openBulk(page);
+  await bulk.getByRole('tab', { name: 'Set condition' }).click();
+  await bulk.getByRole('combobox', { name: /^Condition/ }).click();
+  await page.getByRole('option', { name: 'Moderately played' }).click();
+  await textScale(page, 2);
+  await settle(page);
+  expect(await brokenWords(bulk.getByRole('combobox', { name: /^Condition/ }))).toEqual([]);
 });
 
 for (const name of ['View', 'New Deck', 'Import cards'] as const) {
