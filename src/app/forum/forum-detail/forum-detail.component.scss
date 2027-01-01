@@ -293,12 +293,6 @@ $fd-page-width: 1300px;
   margin: 6px 0 0;
 }
 
-// In line with the deck's title and buttons, which start at the left.
-app-load-error.action-refused {
-  justify-content: flex-start;
-  padding-inline: 0;
-}
-
 // ---- Body layout ----
 
 // Board tabs and the filter bar, spanning the page above the two columns. Same max-width
