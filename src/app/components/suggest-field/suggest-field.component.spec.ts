@@ -299,6 +299,16 @@ describe('SuggestFieldComponent', () => {
     expect(fit).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the list as wide as the field where the host asks for it', () => {
+    const wide = () => list().getBoundingClientRect().width;
+    const input = () => field().getBoundingClientRect().width;
+    fixture.nativeElement.style.width = '480px';
+    field().style.width = '100%';
+    set({ fitField: true });
+    type('r');
+    expect(wide()).toBeCloseTo(input(), 0);
+  });
+
   it('closes when it is left or turned off', () => {
     type('r');
     field().dispatchEvent(new Event('blur'));

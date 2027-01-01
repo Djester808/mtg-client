@@ -75,6 +75,7 @@
               inputId="bulk-tag-name"
               name="tag"
               listName="Saved tags"
+              [fitField]="true"
               placeholder="e.g. Trade"
               [maxLength]="64"
               [disabled]="busy()"
@@ -170,7 +171,7 @@
             [disabled]="!busy() && !canRemove"
             (click)="askRemove()"
           >
-            <span><i class="bi bi-trash3" aria-hidden="true"></i> {{ removeButtonLabel }}</span>
+            <span><i class="bi bi-trash3" aria-hidden="true"></i>{{ removeButtonLabel }}</span>
           </button>
         </div>
       </div>

@@ -289,6 +289,9 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     const limit = safe.right - safe.left - 16;
     menu.style.maxWidth = limit + 'px';
     menu.style.minWidth = Math.min(this.openedAt.width, limit) + 'px';
+    // A full-width button and its list are one width: a long name wraps in its row (#1207).
+    const owner = getComputedStyle(this.host.nativeElement).getPropertyValue('--owner-full-width');
+    if (owner) menu.style.width = menu.style.minWidth;
     let height = menu.offsetHeight;
     if (this.customFind || !this.rows.length) {
       // Allow for the full scroll area, Find, its two 4px margins and the 10px list frame,

@@ -75,6 +75,8 @@
 }
 .asm-chev {
   flex: none;
+  // A full-width button keeps its arrow at the right edge (`owner-full-width`).
+  margin-inline-start: var(--asm-chev-push, 0);
   font-size: 1em;
   &.is-open {
     transform: rotate(180deg);

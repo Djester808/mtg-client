@@ -1012,7 +1012,10 @@ test('the bulk tools follow the field rules', async ({ page, context }, info) =>
   await expect(list).toHaveCount(0);
   await tag.press('r');
   await expect(list.getByRole('option')).toHaveText(['Ramp', 'Rampage', 'Rat']);
-  expect(await suggestionRules(list, tag, info)).toEqual([]);
+  // The same exception: the list is exactly the field's width, past the 420 px list rule.
+  expect(await wide(list)).toBe(await wide(tag));
+  const listRules = await suggestionRules(list, tag, info);
+  expect(listRules.filter((rule) => !['list-width', 'list-too-wide'].includes(rule))).toEqual([]);
   await tag.press('ArrowDown');
   await tag.press('Enter');
   await expect(tag).toHaveValue('Ramp');

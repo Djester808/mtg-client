@@ -48,6 +48,8 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   @Input() placeholder = '';
   @Input() maxLength: number | null = null;
   @Input() disabled = false;
+  /** The list is exactly as wide as the field: for a host whose field fills its line. */
+  @Input() fitField = false;
   @Output() readonly valueChange = new EventEmitter<string>();
 
   @ViewChild('field', { static: true }) private field!: ElementRef<HTMLInputElement>;

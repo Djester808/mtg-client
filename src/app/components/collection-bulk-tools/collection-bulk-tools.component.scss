@@ -211,6 +211,8 @@ p {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  // Each keeps its own height: a wrapping label must not stretch Cancel past `--ctl-h`.
+  align-items: center;
   gap: 8px;
   margin-inline-start: auto;
   max-width: 100%;
@@ -245,6 +247,10 @@ p {
   background: none;
   border-color: transparent;
   color: var(--danger-text);
+
+  i {
+    margin-inline-end: 8px;
+  }
 
   @include can-hover {
     &:hover:not(:disabled) {

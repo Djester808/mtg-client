@@ -15,6 +15,12 @@ input {
   @include suggestion-list;
 }
 
+.suggestions.fit-field {
+  width: var(--width);
+  min-width: 0;
+  max-width: var(--available);
+}
+
 .suggestions button {
   @include ctl-option;
   width: 100%;

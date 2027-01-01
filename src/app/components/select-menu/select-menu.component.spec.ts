@@ -174,6 +174,17 @@ describe('SelectMenuComponent', () => {
     button().click();
   });
 
+  it('keeps a full-width button and its list one width, however long a label', () => {
+    fixture.componentRef.setInput('options', [{ value: 'x', label: 'W'.repeat(200) }]);
+    fixture.componentInstance.value = 'y';
+    fixture.nativeElement.style.cssText = '--owner-full-width: 100%; width: 300px';
+    fixture.detectChanges();
+    button().click();
+    const menu = document.querySelector('.asm-menu') as HTMLElement;
+    expect(menu.offsetWidth).toBe(button().offsetWidth);
+    button().click();
+  });
+
   it('shows the placeholder until a value is selected', () => {
     // setInput, not direct assignment: the component is OnPush and a bare property
     // write would not mark it for check.

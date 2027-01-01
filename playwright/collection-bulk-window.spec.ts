@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { expect, fonts, openScreen, resize, settle, test, textScale } from './support/kit';
 
 // MtgEngine#1207: the bulk edit window. One spacing step between its parts, one footer, the main
@@ -142,6 +144,124 @@ for (const scale of [1, 1.5, 2] as const)
       }
     }
   });
+
+/** A binder whose cards carry a 64-letter tag, and saved names to suggest. */
+const LONG_TAG = 'W'.repeat(64);
+async function openTagged(page: Page) {
+  const binder = JSON.parse(
+    readFileSync(join(__dirname, 'fixtures/collection-detail.json'), 'utf8'),
+  );
+  binder.cards = binder.cards.map((c: object) => ({ ...c, tags: ['Ramp', LONG_TAG] }));
+  await page.route('**/api/collections/*/query', (r) => r.fulfill({ json: binder }));
+  await page.route('**/api/collections/*/filter-choices', (r) =>
+    r.fulfill({ json: { types: [], tags: ['Ramp', 'Rampage', LONG_TAG] } }),
+  );
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.brand-intro')).toHaveCount(0);
+  return openEdit(page);
+}
+
+const width = async (of: Locator) => Math.round((await of.boundingBox())!.width);
+
+/** How far the chevron stops short of the button's inner right edge. */
+const arrowShort = (button: Locator) =>
+  button.evaluate((b) => {
+    const s = getComputedStyle(b);
+    const inner =
+      b.getBoundingClientRect().right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth);
+    return Math.round(inner - b.querySelector('.asm-chev')!.getBoundingClientRect().right);
+  });
+
+for (const face of ['dejavu', 'system'] as const) {
+  test(`the dropdown arrows stand at the right edge, in ${face}`, async ({
+    page,
+    context,
+  }, info) => {
+    await fonts(page, face);
+    await openScreen(page, context, 'binder');
+    const dialog = await openEdit(page);
+    const check = async (button: Locator, where: string) => {
+      expect(await arrowShort(button), `${where}, closed`).toBe(0);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await settle(page);
+      expect(await arrowShort(button), `${where}, open`).toBe(0);
+      await page.keyboard.press('Escape');
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      await settle(page);
+    };
+    for (const size of SIZES[info.project.name]) {
+      await resize(page, size);
+      for (const name of ['Set condition', 'Set location']) {
+        await choose(page, dialog, name);
+        await check(dialog.locator('.bulk-field .asm-btn'), `${size.width} ${name}`);
+      }
+    }
+    await textScale(page, 2);
+    await resize(page, { width: 320, height: 568 });
+    await check(dialog.locator('.bulk-act .asm-btn'), 'Edit action');
+  });
+
+  test(`the tag suggestions are as wide as their field, in ${face}`, async ({
+    page,
+    context,
+  }, info) => {
+    await fonts(page, face);
+    await openScreen(page, context, 'binder');
+    const dialog = await openTagged(page);
+    const field = dialog.getByRole('combobox', { name: 'Tag name' });
+    for (const size of SIZES[info.project.name]) {
+      await resize(page, size);
+      await field.fill('');
+      await field.fill('r');
+      const list = page.getByRole('listbox', { name: 'Saved tags' });
+      await expect(list).toBeVisible();
+      await settle(page);
+      expect(await width(list), `${size.width}x${size.height}`).toBe(await width(field));
+      await field.press('Escape');
+    }
+  });
+
+  test(`the bin stands 8 px from its words, in ${face}`, async ({ page, context }) => {
+    await fonts(page, face);
+    await openScreen(page, context, 'binder');
+    const dialog = await openEdit(page);
+    const gap = await dialog.locator('.bulk-remove').evaluate((button) => {
+      const icon = button.querySelector('i')!;
+      const words = icon.nextSibling as Text;
+      const range = document.createRange();
+      range.setStart(words, words.data.search(/\S/));
+      range.setEnd(words, words.data.length);
+      return Math.round(range.getBoundingClientRect().left - icon.getBoundingClientRect().right);
+    });
+    expect(gap).toBe(8);
+  });
+
+  test(`a long tag wraps in a list as wide as its button, in ${face}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'a phone opens a sheet');
+    await fonts(page, face);
+    await openScreen(page, context, 'binder');
+    const dialog = await openTagged(page);
+    for (const size of SIZES[info.project.name]) {
+      await resize(page, size);
+      await choose(page, dialog, 'Remove tag');
+      const button = dialog.locator('.bulk-field .asm-btn');
+      await button.click();
+      const list = page.locator('.asm-menu');
+      await expect(list).toBeVisible();
+      await settle(page);
+      expect(await width(list), `${size.width}`).toBe(await width(button));
+      const long = list.getByRole('option', { name: LONG_TAG });
+      expect(await long.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+    }
+  });
+}
 
 test('no connection says to check it', async ({ page, context }) => {
   await openScreen(page, context, 'binder');

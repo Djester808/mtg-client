@@ -11,6 +11,7 @@ $select-fit-max: 240px;
 /// `tools/check-fields.js` fails any other caller.
 @mixin owner-full-width {
   --owner-full-width: 100%;
+  --asm-chev-push: auto;
 }
 
 /// The size of a labelled form field under the field rules (MtgEngine#893): on a desktop the
