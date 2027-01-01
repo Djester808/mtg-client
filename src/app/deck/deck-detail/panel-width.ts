@@ -25,9 +25,10 @@ export class PanelWidth {
 
   set(panel: HTMLElement, wide: boolean): void {
     if (wide === this.expanded) return;
+    // What shows at this moment: a second press turns the edge around from there.
+    const shown = panel.offsetWidth - this.clipped(panel);
     this.motion?.cancel();
-    const from = panel.offsetWidth;
-    if (!this.wide) this.rest = from;
+    if (!this.wide) this.rest = panel.offsetWidth;
     this.expanded = wide;
     const reduced = motionReduced(this.doc);
     if (wide || reduced) {
@@ -35,11 +36,12 @@ export class PanelWidth {
       this.draw();
       this.motion = reduced
         ? panel.animate([{ opacity: 0 }, { opacity: 1 }], FADE)
-        : this.slide(panel, panel.offsetWidth - from, 0);
+        : this.slide(panel, panel.offsetWidth - shown, 0);
       return;
     }
     this.draw();
-    const leaving = this.slide(panel, 0, from - this.rest, 'forwards');
+    const width = panel.offsetWidth;
+    const leaving = this.slide(panel, width - shown, width - this.rest, 'forwards');
     this.motion = leaving;
     leaving.onfinish = () => {
       this.wide = false;
@@ -52,6 +54,13 @@ export class PanelWidth {
   reset(): void {
     this.motion?.cancel();
     this.expanded = this.wide = false;
+  }
+
+  /** How much of the drawer's left side a slide is clipping away. */
+  private clipped(panel: HTMLElement): number {
+    const clip = this.doc.defaultView?.getComputedStyle(panel).clipPath ?? '';
+    const left = /^inset\(0px 0px 0px ([\d.]+)px\)$/.exec(clip);
+    return left ? Number(left[1]) : 0;
   }
 
   private slide(panel: HTMLElement, from: number, to: number, fill?: FillMode): Animation {

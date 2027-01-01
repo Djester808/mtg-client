@@ -204,7 +204,7 @@ test('Filters and View open above the wide drawer', async ({ page, context }, in
     // Opening the drawer again starts it narrow.
     await page.locator('.deck-insights-btn').click();
     await openInsights(page);
-    await expect(page.locator(button)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator(button)).toHaveAccessibleName('Wide panel');
   }
 });
 
@@ -217,7 +217,6 @@ test('Escape narrows, then closes; a menu inside takes Escape first', async ({
   const width = page.locator(button);
   await width.focus();
   await page.keyboard.press('Enter');
-  await expect(width).toHaveAttribute('aria-expanded', 'true');
   await expect(width).toHaveAccessibleName('Narrow panel');
 
   const view = page.locator('[data-section="manaCurve"] app-view-menu button');
@@ -225,10 +224,9 @@ test('Escape narrows, then closes; a menu inside takes Escape first', async ({
   await expect(page.getByRole('menuitemradio').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menuitemradio')).toHaveCount(0);
-  await expect(width).toHaveAttribute('aria-expanded', 'true');
+  await expect(width).toHaveAccessibleName('Narrow panel');
 
   await page.keyboard.press('Escape');
-  await expect(width).toHaveAttribute('aria-expanded', 'false');
   await expect(width).toHaveAccessibleName('Wide panel');
   await expect(width).toBeFocused();
   await expect(page.locator(drawer)).toBeVisible();
@@ -243,12 +241,53 @@ test('a window with no room for Wide goes narrow and stays narrow', async ({
   test.skip(info.project.name !== 'desktop-1280');
   await start(page, context);
   await press(page);
+  await page.locator(button).focus();
   await resize(page, { width: 899, height: 800 });
   await expect(page.locator(button)).toHaveCount(0);
   await expect(page.locator('.side-panel.is-wide')).toHaveCount(0);
+  await expect(page.locator('.side-panel-close'), 'focus stays in the drawer').toBeFocused();
   await resize(page, { width: 1280, height: 800 });
-  await expect(page.locator(button)).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator(button)).toHaveAccessibleName('Wide panel');
   expect((await measure(page)).width).toBe(360);
+});
+
+test('removing the last main-board card while wide narrows the drawer', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await start(page, context, 1);
+  // The server's deck is empty once the row is deleted.
+  const deck = wideDeck(1);
+  await page.route('**/api/decks/*/cards/**', async (r) => {
+    await page.route('**/api/decks/' + deck.id, (g) => g.fulfill({ json: { ...deck, cards: [] } }));
+    await r.fulfill({ status: 204 });
+  });
+  await page.route('**/api/decks/*/legality', (r) =>
+    r.fulfill({ json: { isLegal: true, issues: [], cards: [] } }),
+  );
+  await press(page);
+  const card = page.locator('.groups-list app-card-tile').first();
+  await card.hover();
+  await page
+    .getByRole('button', { name: /^Remove one / })
+    .first()
+    .click();
+  const message = page.getByText('Insights appear once cards are added.');
+  await expect(message).toBeVisible();
+  await expect(page.locator('.side-panel.is-wide')).toHaveCount(0);
+  await expect(page.locator('.side-panel-close')).toBeFocused();
+  await page.waitForTimeout(400);
+  await settleLayout(page);
+  const [words, panel] = await Promise.all(
+    [message, page.locator(drawer)].map((l) => l.boundingBox()),
+  );
+  expect(panel!.width).toBe(360);
+  // At the drawer's left edge, under its head: not in a second column.
+  expect(words!.x - panel!.x).toBeLessThan(40);
+  await capture(page, 'emptied-1280');
+  await page.keyboard.press('Escape');
+  await expect(page.locator(drawer)).toHaveCount(0);
 });
 
 test('a card the keyboard reaches under the wide drawer brings it back to narrow', async ({
@@ -257,12 +296,25 @@ test('a card the keyboard reaches under the wide drawer brings it back to narrow
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
   await start(page, context);
-  await press(page);
+  // Widened from the keyboard: what follows is a keyboard's focus.
+  await page.locator(button).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await settleLayout(page);
   // The last column's card cannot be panned clear of 1048 px of drawer.
   const card = page.locator('.groups-list app-card-tile').last().locator('button').first();
   await card.focus();
   await expect(card).toBeFocused();
-  await expect(page.locator(button)).toHaveAttribute('aria-expanded', 'false');
+  // In view: left of the drawer once it has drawn back.
+  await expect
+    .poll(async () => {
+      const [box, panel] = await Promise.all(
+        [card, page.locator(drawer)].map((l) => l.boundingBox()),
+      );
+      return Math.round(box!.x + box!.width - panel!.x);
+    })
+    .toBeLessThanOrEqual(0);
+  await expect(page.locator(button)).toHaveAccessibleName('Wide panel');
 });
 
 test('with reduced motion the drawer only fades', async ({ page, context }, info) => {
@@ -325,11 +377,18 @@ for (const face of ['system', 'dejavu'] as const)
           ...(rows.get(Math.round(card.top)) ?? []),
           Math.round(card.bottom),
         ]);
+      const shown = getComputedStyle(word).display !== 'none';
+      // What the button needs with its word, whatever the page decided.
+      const span = word as HTMLElement;
+      span.style.display = 'block';
+      const needs = price.querySelector('button')!.getBoundingClientRect().width;
+      span.style.display = '';
       return {
         gaps: tabs.slice(1).map((tab, i) => Math.round(tab.left - tabs[i].right)),
         beside: table.left >= ring.right && table.top < ring.bottom,
         room: price.querySelector('.frame')!.clientWidth,
-        word: getComputedStyle(word).display !== 'none',
+        needs,
+        word: shown,
         key: all('[data-section="deckRarity"] .key span').map((r) => [
           Math.round(r.left),
           Math.round(r.top),
@@ -341,8 +400,9 @@ for (const face of ['system', 'dejavu'] as const)
     });
     expect(got.gaps).toEqual([32, 32]);
     expect(got.beside, 'the ring stands beside its key').toBe(true);
-    // The word needs about 100 px; a wide face leaves less, and then the icon stands alone.
-    expect(got.word).toBe(got.room >= 91);
+    // "Tiles" shows wherever it fits; a wide face can leave too little room.
+    test.info().annotations.push({ type: 'Tiles', description: `${got.needs} in ${got.room}` });
+    expect(got.word, `"Tiles" needs ${got.needs}px of ${got.room}px`).toBe(got.needs <= got.room);
     const [a, b, c, d] = got.key;
     expect([a[1], c[1], a[0], b[0]]).toEqual([b[1], d[1], c[0], d[0]]);
     expect(new Set(got.key.map((k) => k[2])).size).toBe(1);

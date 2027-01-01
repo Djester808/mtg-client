@@ -32,6 +32,7 @@ import { views, View } from '../../services/chart-views';
         type="button"
         class="trigger"
         aria-haspopup="menu"
+        [attr.data-view]="current()"
         [attr.aria-expanded]="open()"
         [attr.aria-label]="title() + ' view, ' + views[current()].name"
         (click)="toggle()"

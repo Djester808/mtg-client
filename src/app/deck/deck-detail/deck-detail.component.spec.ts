@@ -9091,16 +9091,59 @@ describe('DeckDetailComponent — wide drawer', () => {
 
   it('widens and narrows, and the button says which it will do', async () => {
     const { button, press, wide } = await open();
+    // The name says the action, so the button carries no second state.
     const state = () => [
       button()!.textContent!.trim().replace(/\s+/g, ' '),
       button()!.getAttribute('aria-expanded'),
       wide(),
     ];
-    expect(state()).toEqual(['Wide panel', 'false', false]);
+    expect(state()).toEqual(['Wide panel', null, false]);
     press();
-    expect(state()).toEqual(['Narrow panel', 'true', true]);
+    expect(state()).toEqual(['Narrow panel', null, true]);
     press();
-    expect(state()).toEqual(['Wide panel', 'false', false]);
+    expect(state()).toEqual(['Wide panel', null, false]);
+  });
+
+  it('moves focus to Close when the window takes the focused button away', async () => {
+    const { button, fixture, draw, press } = await open();
+    press();
+    button()!.focus();
+    collapsed.set(true);
+    TestBed.flushEffects();
+    draw();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.side-panel-close'));
+  });
+
+  it('leaves focus alone when the window narrows with focus elsewhere in the drawer', async () => {
+    const { fixture, draw, press } = await open();
+    press();
+    const tab = fixture.nativeElement.querySelector('.insights-tab') as HTMLElement;
+    tab.focus();
+    collapsed.set(true);
+    TestBed.flushEffects();
+    draw();
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it('goes back to narrow when the main board empties, with focus on Close', async () => {
+    const { button, fixture, draw, press, wide } = await open();
+    press();
+    button()!.focus();
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([]) },
+    });
+    draw();
+    await fixture.whenStable();
+    expect(wide()).toBeFalse();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.side-panel-close'));
+  });
+
+  it('forgets the wide drawer when the page is left', async () => {
+    const { component, fixture, press } = await open();
+    press();
+    fixture.destroy();
+    expect([component.panelWidth.expanded, component.panelWidth.wide]).toEqual([false, false]);
   });
 
   it('narrows on the first Escape, keeping focus on the button, and closes on the second', async () => {
@@ -9131,7 +9174,7 @@ describe('DeckDetailComponent — wide drawer', () => {
     press();
     component.showInsights('mana');
     draw();
-    expect([wide(), button()!.getAttribute('aria-expanded')]).toEqual([true, 'true']);
+    expect([wide(), button()!.textContent!.trim()]).toEqual([true, 'Narrow panel']);
   });
 
   it('goes narrow, without the button, when the window has no room, and stays so', async () => {
@@ -9144,7 +9187,7 @@ describe('DeckDetailComponent — wide drawer', () => {
     collapsed.set(false);
     TestBed.flushEffects();
     draw();
-    expect([wide(), button()!.getAttribute('aria-expanded')]).toEqual([false, 'false']);
+    expect([wide(), button()!.textContent!.trim()]).toEqual([false, 'Wide panel']);
   });
 
   it('offers no Wide for a deck with no cards', async () => {

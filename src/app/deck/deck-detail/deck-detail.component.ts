@@ -910,10 +910,30 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     // A window with no room for Wide: narrow, and it stays narrow when the window grows back.
     effect(() => {
       if (this.breakpoints.isNavCollapsed()) {
+        // The button leaves with this change; a keyboard on it goes to Close.
+        const focused = host.nativeElement.ownerDocument.activeElement;
+        if (focused?.closest('app-panel-width-button')) this.focusDrawerClose();
         this.panelWidth.reset();
         cdr.markForCheck();
       }
     });
+    // A deck that loses its last main-board card has no Wide: narrow, focus kept in the drawer.
+    this.store
+      .select(selectActiveDeck)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((deck) => {
+        if (!deck || !this.panelWidth.wide || this.hasMainCards(deck)) return;
+        this.panelWidth.reset();
+        cdr.markForCheck();
+        // The pressed control and the button leave in the coming render.
+        afterNextRender(
+          () => {
+            const doc = host.nativeElement.ownerDocument;
+            if (doc.activeElement === doc.body) this.focusDrawerClose();
+          },
+          { injector: this.injector },
+        );
+      });
     sessionChanges(inject(ActionsSubject))
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
@@ -1143,6 +1163,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
+    this.panelWidth.reset();
     this.stopEdgeScroll();
     this.cardProbeSize?.disconnect();
     if (this.boardBumpTimer) clearTimeout(this.boardBumpTimer);

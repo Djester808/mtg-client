@@ -11,12 +11,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!breakpoints.isNavCollapsed()) {
-      <button
-        type="button"
-        class="panel-width"
-        [attr.aria-expanded]="wide()"
-        (click)="toggle.emit()"
-      >
+      <button type="button" (click)="toggle.emit()">
         <i
           class="bi"
           [class.bi-arrows-angle-expand]="!wide()"

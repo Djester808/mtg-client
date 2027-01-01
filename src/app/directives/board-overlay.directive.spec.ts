@@ -118,6 +118,15 @@ describe('BoardOverlayDirective', () => {
     expect([style('--board-cover'), style('--board-reserve')]).toEqual(['360px', '360px']);
   });
 
+  // A press focuses the tile's button: a board that moved here would move it from under the
+  // pointer, and the press would be lost.
+  it('does not move the board for a pointer press beside the wide drawer', async () => {
+    await draw({ panel: 680, wide: true });
+    // What a pointer's focus looks like: no focus ring.
+    el('.card-tile').focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+    expect([board().scrollLeft, fixture.componentInstance.obscured]).toEqual([0, 0]);
+  });
+
   it('says when a focused card cannot be panned out from under the wide drawer', async () => {
     await draw({ panel: 600, wide: true, far: 1900 });
     el('.card-tile:last-child').focus({ preventScroll: true });
