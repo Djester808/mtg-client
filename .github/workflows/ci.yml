@@ -75,6 +75,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx ng lint --max-warnings 14
 
+      - name: Lint browser tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint:playwright
+
       - name: Gate tool tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run test:tools
