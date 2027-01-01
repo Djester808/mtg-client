@@ -1428,6 +1428,7 @@
               [deck]="deck"
               [selection]="view.insights(deck)"
               [showPrices]="showPrices"
+              [group]="sortMode"
               (changed)="onInsightFilter()"
               (opened)="openCard($event)"
               (showCards)="closeDrawer('stats')"

@@ -11,6 +11,31 @@ export interface InsightPoint {
   oracleId?: string;
   scryfallId?: string;
   artUri?: string;
+  /** The board filter a group of cards stands for, named as the chart that offers it. */
+  group?: { title: string; label: string };
+}
+
+export interface TilePoint extends InsightPoint {
+  key: string;
+  setCode?: string;
+  tail: boolean;
+  color?: string;
+  name: string;
+  /** The value in words, where it is not a count of copies. */
+  text?: string;
+  /** A shorter label for a tile too narrow for the whole one. */
+  short?: string;
+  /** What the tile's size is drawn from, where it is not the value. */
+  area?: number;
+}
+
+export interface TileModel {
+  bars: boolean;
+  total: number;
+  tailCount: number;
+  points: TilePoint[];
+  /** Joins the smallest tiles into one. Without it the tiles are sets. */
+  rest?: (folded: TilePoint[]) => TilePoint;
 }
 
 export interface CollectionInsight {
@@ -39,6 +64,10 @@ export interface InsightChart extends CollectionInsight {
   title: string;
   points: PresentedPoint[];
   slices?: PieSlice[];
+  /** The table's first heading, where the title does not say it. */
+  column?: string;
+  /** What to say when there are no points. */
+  empty?: string;
 }
 
 export function colorSlices(buckets: InsightPoint[]): PieSlice[] {
@@ -57,9 +86,10 @@ function sum(points: InsightPoint[]) {
 /** Squarify in the chart's actual aspect ratio, keeping the ranked order and tail last. */
 export function tileLayout<T extends InsightPoint>(points: T[], aspect = 1) {
   const boxes: (T & { x: number; y: number; w: number; h: number })[] = [];
+  const size = (p: InsightPoint & { area?: number }) => p.area ?? p.value;
   let x = 0;
   let y = 0;
-  let total = sum(points);
+  let total = points.reduce((n, p) => n + size(p), 0);
   while (boxes.length < points.length) {
     const width = (100 - x) * aspect;
     const height = 100 - y;
@@ -72,7 +102,7 @@ export function tileLayout<T extends InsightPoint>(points: T[], aspect = 1) {
     let largest = 0;
     let smallest = Infinity;
     for (; end < points.length; end++) {
-      const value = points[end].value;
+      const value = size(points[end]);
       largest = Math.max(largest, value);
       smallest = Math.min(smallest, value);
       const square = (ratio * (weight + value) ** 2) / total;
@@ -86,7 +116,7 @@ export function tileLayout<T extends InsightPoint>(points: T[], aspect = 1) {
     let offset = 0;
     while (boxes.length < end) {
       const point = points[boxes.length];
-      const length = ((column ? 100 - y : 100 - x) * point.value) / weight;
+      const length = ((column ? 100 - y : 100 - x) * size(point)) / weight;
       boxes.push(
         column
           ? { ...point, x, y: y + offset, w: dx, h: length }
@@ -104,11 +134,12 @@ export function tileLayout<T extends InsightPoint>(points: T[], aspect = 1) {
 type Size = Pick<DOMRect, 'width' | 'height'>;
 
 /** The symbol shares the count line so it can never displace a word of the name. */
-export function tileCaption(area: Size, title: Size, count: Size, withIcon: number) {
+export function tileCaption(area: Size, title: Size, count: Size, withIcon: number, short?: Size) {
   if (count.width > area.width || count.height > area.height) return 'empty';
   const fitsIcon = withIcon <= area.width;
-  if (title.width > area.width || title.height + count.height > area.height)
-    return fitsIcon ? 'icon' : 'count';
+  const fits = (words: Size) =>
+    words.width <= area.width && words.height + count.height <= area.height;
+  if (!fits(title)) return short && fits(short) ? 'short' : fitsIcon ? 'icon' : 'count';
   return fitsIcon ? 'full' : 'label';
 }
 
@@ -120,7 +151,7 @@ export function setBreakdown(
   section: CollectionInsight,
   copies?: number,
   name?: (code: string) => string,
-) {
+): TileModel {
   const entries = (section.points ?? []).filter((p) => p.value > 0);
   const total = copies || sum(entries);
   const tail = entries.find((p) => p.label === 'Other');
@@ -149,12 +180,19 @@ export function setBreakdown(
   };
 }
 
+/** No more tiles than this are drawn where there is a rest to join: the others are in it. */
+const MOST_TILES = 9;
+
 /** Try the original ranking first, then fold into an existing or new tail while retaining three leaders. */
-export function setLayouts(
-  { bars, points, total, tailCount }: ReturnType<typeof setBreakdown>,
-  aspect: number,
-) {
+export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, aspect: number) {
   if (bars) return [];
+  if (rest) {
+    // A rest of one would only rename it, so at least two are folded.
+    const tries = points.length > MOST_TILES ? [] : [points];
+    for (let keep = Math.min(points.length - 2, MOST_TILES - 1); keep >= 1; keep--)
+      tries.push([...points.slice(0, keep), rest(points.slice(keep))]);
+    return tries.map((tiles) => tileLayout(tiles, aspect));
+  }
   const layouts = [tileLayout(points, aspect)];
   const named = points.filter((p) => !p.tail);
   const tail = points.find((p) => p.tail);
@@ -336,9 +374,9 @@ function describe(answers: Map<string, string>, copies: number) {
   }));
 }
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+export const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-function moneyMark(point: InsightPoint, mover: boolean, copies?: number) {
+export function moneyMark(point: InsightPoint, mover: boolean, copies?: number) {
   const amount = (mover && point.value > 0 ? '+' : '') + usd.format(point.value).replace('-', '−');
   let name = point.label + ', ' + amount;
   let copiesText;

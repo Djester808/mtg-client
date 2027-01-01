@@ -74,7 +74,9 @@ export class InsightTableComponent implements DoCheck {
   readonly rows = input.required<ReturnType<typeof insightRows>>();
   readonly chart = this.group.section;
   readonly movers = computed(() => this.chart().title === 'Movers since added');
-  readonly heading = computed(() =>
-    this.chart().money ? 'Card' : (headings[this.chart().title] ?? this.chart().title),
+  readonly heading = computed(
+    () =>
+      this.chart().column ??
+      (this.chart().money ? 'Card' : (headings[this.chart().title] ?? this.chart().title)),
   );
 }

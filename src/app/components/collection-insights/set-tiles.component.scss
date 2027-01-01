@@ -21,6 +21,10 @@ app-insight-table {
     height: 300px;
   }
   position: relative;
+  // Money captions are one short line: the map needs less height, until the text grows.
+  &.money {
+    height: min(300px, calc(176px * var(--text-scale, 1)));
+  }
   [role='tooltip'] {
     inset: clamp(25%, var(--y), 75%) auto auto clamp(0px, var(--x) - 11ch, 100% - 22ch);
     width: 22ch;
@@ -69,6 +73,22 @@ strong {
   width: 100%;
   min-width: min-content;
   font-weight: 600;
+}
+// Measured out of the flow, and drawn instead of the long name only where that does not fit.
+strong.short {
+  position: absolute;
+  top: 0;
+  visibility: hidden;
+}
+.caption[data-fit='short'] {
+  strong {
+    position: absolute;
+    visibility: hidden;
+  }
+  strong.short {
+    position: static;
+    visibility: visible;
+  }
 }
 small {
   display: block;

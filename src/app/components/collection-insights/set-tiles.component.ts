@@ -19,9 +19,9 @@ import { InsightTableComponent } from './insight-table.component';
 import { View } from '../../services/chart-views';
 import {
   insightRows,
-  setBreakdown,
   tileCaption,
   setLayouts,
+  TileModel,
 } from '../../services/collection-insights.service';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { StatsChartComponent } from '../stats-chart/stats-chart.component';
@@ -37,6 +37,7 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
   ngAfterViewInit() {
     const caption = this.caption;
     const title = caption.querySelector('strong')!;
+    const short = caption.querySelector('.short');
     const count = caption.querySelector('small')!;
     const icon = caption.querySelector('app-set-icon');
     this.observer = new ResizeObserver(() => {
@@ -46,12 +47,13 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
         title.getBoundingClientRect(),
         count.getBoundingClientRect(),
         icon ? icon.getBoundingClientRect().right - area.left : 0,
+        short?.getBoundingClientRect(),
       );
       caption.dataset['fit'] = fit;
-      const named = fit === 'full' || fit === 'label';
+      const named = fit === 'full' || fit === 'label' || fit === 'short';
       if (named !== this.named()) this.zone.run(() => this.named.set(named));
     });
-    for (const el of [caption, title, count, icon]) if (el) this.observer.observe(el);
+    for (const el of [caption, title, short, count, icon]) if (el) this.observer.observe(el);
   }
   ngOnDestroy() {
     this.observer.disconnect();
@@ -74,7 +76,7 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
 })
 export class SetTilesComponent implements AfterViewInit, OnDestroy {
   readonly copies = input<number>();
-  readonly model = input.required<ReturnType<typeof setBreakdown>>();
+  readonly model = input.required<TileModel>();
   readonly view = input.required<View>();
   private readonly tree = viewChild.required<ElementRef<HTMLElement>>('tree');
   private readonly captions = viewChildren(TileCaptionDirective);
@@ -90,11 +92,14 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
   readonly selected = computed(() => {
     const captions = this.captions();
     let offset = 0;
-    return this.layouts().findIndex((layout) => {
+    const unnamed = this.layouts().map((layout) => {
       const start = offset;
       offset += layout.length;
-      return captions.slice(start, offset).every((c) => c.named());
+      return captions.slice(start, offset).filter((c) => !c.named()).length;
     });
+    const whole = unnamed.indexOf(0);
+    // With a rest there is no giving way to bars: take the map that hides the fewest words.
+    return whole < 0 && this.model().rest ? unnamed.indexOf(Math.min(...unnamed)) : whole;
   });
   readonly bars = computed(() => this.view() !== 'tiles' || this.selected() < 0);
   readonly active = openMark<string>();

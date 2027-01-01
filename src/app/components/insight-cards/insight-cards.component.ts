@@ -18,10 +18,10 @@ import { motionReduced } from '../../shared/reorder-motion.directive';
 import { View } from '../../services/chart-views';
 import {
   insightRows,
-  setBreakdown,
   splitSegments,
   InsightChart,
   InsightPoint,
+  TileModel,
 } from '../../services/collection-insights.service';
 import { ChartGroupDirective, MarkActions } from '../collection-insights/chart-actions';
 import { insightPosition } from './insight-position';
@@ -45,6 +45,8 @@ export interface InsightCard {
   body?: TemplateRef<{ $implicit: View }>;
   /** Draw the Art view as one row per card, for a narrow panel. */
   artRows?: boolean;
+  /** Draw the card's section as a map of tiles, with its bars and table. */
+  tiles?: TileModel;
   /** One line under the card's sections, in every view. */
   note?: string;
 }
@@ -161,12 +163,9 @@ export class InsightCardsComponent implements DoCheck {
     ),
   );
   private readonly setTiles = viewChild(SetTilesComponent);
-  readonly sets = computed(() => {
-    const card = this.cards().find((c) => c.key === 'sets');
-    return card && setBreakdown(card.sections[0], this.copies(), this.setName());
-  });
   readonly tileReason = computed(() => {
-    if (this.sets()?.bars) return 'Too many sets';
+    // Only a map of sets gives way to bars: a map with a rest folds until it fits.
+    if (this.cards().some((c) => c.tiles?.bars)) return 'Too many sets';
     const tiles = this.setTiles();
     return tiles?.layouts().length && tiles.selected() < 0 ? 'Too little room' : '';
   });

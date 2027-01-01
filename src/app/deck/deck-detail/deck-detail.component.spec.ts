@@ -33,11 +33,13 @@ import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
 import {
   CardPricesDto,
+  CardDto,
   CollectionCardDto,
   CardType,
   ManaColor,
   PrintingDto,
 } from '../../models/card.models';
+import { CardGroupMode } from '../../services/card-grid-filter.service';
 import { makeCard } from '../../testing/test-factories';
 import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
@@ -2032,6 +2034,173 @@ describe('DeckDetailComponent — side panel', () => {
     const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
     return { component, fixture, store, panel, card };
   }
+  describe('Price by group', () => {
+    const priced = (
+      id: string,
+      usd: number | null,
+      details: Partial<CardDto> = {},
+      quantity = 1,
+    ) => {
+      const row = makeDeckCard({
+        id,
+        oracleId: id,
+        quantity,
+        cardDetails: makeCard({
+          name: id,
+          cardTypes: [CardType.Creature],
+          manaValue: 1,
+          manaCost: '{R}',
+          colorIdentity: [ManaColor.Red],
+          rarity: 'rare',
+          ...details,
+        }),
+      });
+      Object.assign(row.cardDetails!, { prices: usd == null ? {} : { usd } });
+      return row;
+    };
+    const land = (usd: number | null) =>
+      priced('Land card', usd, {
+        cardTypes: [CardType.Land],
+        manaValue: 0,
+        manaCost: '',
+        colorIdentity: [],
+        rarity: 'common',
+      });
+    const DECK = [
+      priced('One', 10),
+      priced('Two', 2.5, { manaValue: 2, manaCost: '{1}{G}', rarity: 'uncommon' }, 2),
+      land(3),
+      priced('Bare', null, {}, 2),
+    ];
+    async function open(rows = DECK, commander?: string) {
+      const view = await insights();
+      const deck = makeDeck(rows);
+      deck.commanderOracleId = commander ?? null;
+      view.store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: deck },
+      });
+      view.fixture.detectChanges();
+      const price = () => view.panel.querySelector<HTMLElement>('[data-section=priceByGroup]')!;
+      const tiles = () =>
+        Array.from(price().querySelectorAll<HTMLElement>('.layout:not([inert]) .set-tile'));
+      const names = () => tiles().map((t) => t.getAttribute('aria-label'));
+      const tile = (label: string) =>
+        tiles().find((t) => t.getAttribute('aria-label')!.startsWith(label + ','))!;
+      const group = (mode: CardGroupMode) => {
+        view.component.setSortMode(mode);
+        view.fixture.detectChanges();
+      };
+      const click = (el: HTMLElement) => {
+        el.click();
+        view.fixture.detectChanges();
+      };
+      const tokens = () =>
+        Array.from(view.fixture.nativeElement.querySelectorAll('.filter-token'), (t) =>
+          (t as HTMLElement).textContent!.trim(),
+        );
+      return { ...view, price, tiles, names, tile, group, click, tokens };
+    }
+
+    it('groups money by mana value, dearest first, with the unpriced line only here', async () => {
+      const { price, names, panel } = await open();
+      expect(price().querySelector('h3')!.textContent).toBe('Price by mana value');
+      expect(names()).toEqual([
+        'Mana value 1, $10.00, 1 copy',
+        'Mana value 2, $5.00, 2 copies',
+        'Lands, $3.00, 1 copy',
+      ]);
+      expect(price().querySelector('.note')!.textContent!.trim()).toBe('2 cards have no price.');
+      expect(panel.querySelector('[data-section=mostValuable] .note')).toBeNull();
+    });
+
+    it('counts the commander and says so', async () => {
+      const { price, names } = await open(DECK, 'One');
+      expect(names()[0]).toBe('Mana value 1, $10.00, 1 copy');
+      expect(price().querySelector('.note')!.textContent!.trim()).toBe(
+        '2 cards have no price. Includes the commander.',
+      );
+    });
+
+    it('follows the board grouping, and shows types without one', async () => {
+      const { price, names, group } = await open();
+      const heading = () => price().querySelector('h3')!.textContent;
+      for (const mode of ['none', 'name', 'type'] as const) {
+        group(mode);
+        expect(heading()).withContext(mode).toBe('Price by type');
+        expect(names())
+          .withContext(mode)
+          .toEqual(['Creatures, $15.00, 3 copies', 'Lands, $3.00, 1 copy']);
+      }
+      group('rarity');
+      expect(heading()).toBe('Price by rarity');
+      expect(names()).toEqual([
+        'Rare, $10.00, 1 copy',
+        'Uncommon, $5.00, 2 copies',
+        'Common, $3.00, 1 copy',
+      ]);
+    });
+
+    it('says why a deck of two-type cards adds up to more', async () => {
+      const both = priced('Golem', 4, { cardTypes: [CardType.Artifact, CardType.Creature] });
+      const { price, names, group } = await open([both]);
+      group('type');
+      expect(names()).toEqual(['Creatures, $4.00, 1 copy', 'Artifacts, $4.00, 1 copy']);
+      expect(price().querySelector('.note')!.textContent!.trim()).toBe(
+        'A card with two types counts in both.',
+      );
+    });
+
+    it('filters the board to a mana value or the lands, and undoes it', async () => {
+      const { tile, click, tokens } = await open();
+      click(tile('Mana value 2'));
+      expect(tokens()).toEqual(['Mana value 2']);
+      expect(tile('Mana value 2').getAttribute('aria-pressed')).toBe('true');
+      click(tile('Mana value 2'));
+      expect(tokens()).toEqual([]);
+      expect(tile('Mana value 2').getAttribute('aria-pressed')).toBe('false');
+      click(tile('Lands'));
+      expect(tokens()).toEqual(['Land']);
+    });
+
+    it('filters by a color alone and by rarity', async () => {
+      const { tile, click, tokens, group } = await open();
+      group('color');
+      click(tile('Red'));
+      expect(tokens()).toEqual(['Exactly red']);
+      expect(tile('Red').getAttribute('aria-pressed')).toBe('true');
+      click(tile('Red'));
+      expect(tokens()).toEqual([]);
+      group('rarity');
+      click(tile('Uncommon'));
+      expect(tokens()).toEqual(['Uncommon']);
+    });
+
+    it('offers no click where the board has no filter for the group', async () => {
+      const { tile, click, tokens, group } = await open([priced('One', 10, { subtypes: ['Elf'] })]);
+      group('subtype');
+      expect(tile('Elf').getAttribute('role')).toBe('img');
+      expect(tile('Elf').getAttribute('aria-pressed')).toBeNull();
+      expect(getComputedStyle(tile('Elf')).cursor).not.toBe('pointer');
+      click(tile('Elf'));
+      expect(tokens()).toEqual([]);
+    });
+
+    it('says in one line that no card has a price, and draws no $0', async () => {
+      const { price } = await open([land(null)]);
+      expect(price().querySelector('app-set-tiles')).toBeNull();
+      expect(price().querySelector('p')!.textContent!.trim()).toBe('No card here has a price.');
+      expect(price().textContent).not.toContain('$');
+    });
+
+    it('leaves the card out while prices are hidden', async () => {
+      const { component, fixture, price } = await open();
+      expect(price()).not.toBeNull();
+      component.setShowPrices(false);
+      fixture.detectChanges();
+      expect(price()).toBeNull();
+    });
+  });
   it('opens the chosen printing and the token creator, leaving made-only mana passive', async () => {
     const { component, fixture, panel, card } = await insights();
     const open = spyOn(component, 'openCard');
@@ -2058,6 +2227,7 @@ describe('DeckDetailComponent — side panel', () => {
       'manaCurve',
       'colorBalance',
       'types',
+      'priceByGroup',
       'mostValuable',
       'subtypes',
       'deckRarity',
@@ -2078,7 +2248,7 @@ describe('DeckDetailComponent — side panel', () => {
     [1, '1 card has no price.'],
     [30, '30 cards have no price.'],
   ] as const) {
-    it('says in Most valuable that ' + note, async () => {
+    it('says once, on the price card, that ' + note, async () => {
       const { component, fixture, store, panel, card } = await insights();
       const none = makeDeckCard({
         id: 'unpriced',
@@ -2092,7 +2262,7 @@ describe('DeckDetailComponent — side panel', () => {
       });
       component.onFiltersChanged();
       fixture.detectChanges();
-      const value = panel.querySelector('[data-section=mostValuable]')!;
+      const value = panel.querySelector('[data-section=priceByGroup]')!;
       expect(value.querySelector('.note')?.textContent?.trim()).toBe(note);
       const whole = panel.querySelector('app-deck-insights')!.textContent!;
       expect(whole.split(/without a price|no price/).length).toBe(2);

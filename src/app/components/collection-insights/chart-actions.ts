@@ -57,6 +57,21 @@ export function clearCharts(f: CardFilters) {
   f.finish = '';
 }
 
+/** One color alone: the filter names exactly it, and choosing it again takes it away. */
+export function colorChoice(f: CardFilters, code: string) {
+  const active = selectedColor(f)?.code === code;
+  return {
+    active,
+    toggle: () => {
+      clearColors(f);
+      if (!active) {
+        f.colorMode = 'exactly';
+        f.toggleColor(code);
+      }
+    },
+  };
+}
+
 function choice(
   f: CardFilters,
   section: InsightChart,
@@ -69,17 +84,8 @@ function choice(
     case 'Colors': {
       const code = COLOR_CHIPS.find((c) => c.title === label)?.code;
       if (!code) return;
-      const active = selectedColor(f)?.code === code;
-      return {
-        active,
-        select: () => {
-          clearColors(f);
-          if (!active) {
-            f.colorMode = 'exactly';
-            f.toggleColor(code);
-          }
-        },
-      };
+      const { active, toggle } = colorChoice(f, code);
+      return { active, select: toggle };
     }
     case 'Types':
     case 'Rarity': {

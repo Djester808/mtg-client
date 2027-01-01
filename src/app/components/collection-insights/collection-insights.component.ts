@@ -35,6 +35,7 @@ import {
   CollectionInsight,
   presentInsights,
   InsightChart,
+  setBreakdown,
 } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -51,7 +52,7 @@ function remembered() {
   }
 }
 
-function tiles(charts: InsightChart[]) {
+function tiles(charts: InsightChart[], copies?: number, setName?: (code: string) => string) {
   const finish = charts.find((c) => c.title === 'Finish');
   const combine = finish && charts.some((c) => c.title === 'Rarity');
   return charts
@@ -72,6 +73,7 @@ function tiles(charts: InsightChart[]) {
         heading,
         title: pair ? 'Rarity and finish' : c.title,
         sections: pair ? [c, finish] : [c],
+        tiles: c.title === 'Sets' ? setBreakdown(c, copies, setName) : undefined,
       };
     });
 }
@@ -207,7 +209,7 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
     const charts = this.charts().filter(
       (c) => !c.answered || this.savedSections().includes(sectionKey(c.title)),
     );
-    return tiles(charts);
+    return tiles(charts, this.copies, this.setName);
   });
   readonly hasMoney = computed(() => this.cards().some((c) => c.sections[0].money));
   private readonly all = computed(() =>

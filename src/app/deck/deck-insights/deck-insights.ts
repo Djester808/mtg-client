@@ -5,6 +5,8 @@ import {
   COLOR_CHIPS,
   RARITY_CHIPS,
 } from '../../components/filter-chips/filter-chip-sets';
+import { colorChoice } from '../../components/collection-insights/chart-actions';
+import { PriceGrouping, priceCard } from './price-card';
 import { markText } from '../../components/stats-chart/chart-mark';
 import { CardFilters } from '../../models/card-filters';
 import {
@@ -21,6 +23,7 @@ export function deckCards(
   prices: boolean,
   balance: Body,
   tokens: Body,
+  grouping: PriceGrouping,
 ): InsightCard[] {
   const cards: InsightCard[] = [];
   const add = (
@@ -68,18 +71,14 @@ export function deckCards(
       ),
     ],
   );
+  if (prices && s.total) cards.push(priceCard(grouping, s.unpriced));
   if (prices && s.mostValuable.length)
     add(
       'mostValuable',
       'Most valuable',
       ['art', 'bars', 'table'],
       [displayChart('Most valuable', { money: true }, s.mostValuable, s.total)],
-      {
-        artRows: true,
-        note: s.unpriced
-          ? `${s.unpriced} ${s.unpriced === 1 ? 'card has' : 'cards have'} no price.`
-          : undefined,
-      },
+      { artRows: true },
     );
   const subtypes: InsightChart[] = [];
   const group = (name: string, rows: { name: string; count: number }[], total: number) => {
@@ -171,9 +170,17 @@ export function balanceCard(s: DeckStats, kept: ReadonlySet<string>) {
 }
 
 /** Only filters the deck bar offers. A mana source alone says nothing about a card's cost. */
-export function deckChoice(f: CardFilters, section: InsightChart, p: InsightPoint) {
+export function deckChoice(
+  f: CardFilters,
+  section: Pick<InsightChart, 'title'>,
+  p: InsightPoint,
+): { active: boolean; toggle: () => void } | undefined {
+  // A price group stands for the filter another chart offers.
+  if (p.group) return deckChoice(f, p.group, { label: p.group.label, value: p.value });
   const label = p.label;
   switch (section.title) {
+    case 'Price color':
+      return colorChoice(f, COLOR_CHIPS.find((c) => c.title === label)!.code);
     case 'Mana curve':
       return {
         active: f.activeAsSet(f.cmc).has(label),

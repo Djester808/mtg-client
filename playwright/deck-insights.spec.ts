@@ -507,7 +507,7 @@ test('Most valuable is one row per card, each with its picture place', async ({
   const card = page.locator(article('mostValuable'));
   await card.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await expect(card.locator('li')).toHaveCount(5);
-  await expect(card).toContainText('1 card has no price.');
+  await expect(page.locator(article('priceByGroup'))).toContainText('1 card has no price.');
   // The usual fallback icon, in the two places with no picture and only there.
   await expect(card.locator('li .bi-image')).toHaveCount(2);
   await expect(card.locator('li').nth(3).locator('.bi-image')).toBeVisible();

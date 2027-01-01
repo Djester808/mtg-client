@@ -60,6 +60,53 @@ describe('Insights set areas', () => {
         .toBe(expected);
     }
   });
+  it('takes the short title only where the long one does not fit', () => {
+    const area = { width: 60, height: 54 };
+    const title = { width: 110, height: 18 };
+    const count = { width: 40, height: 18 };
+    expect(tileCaption(area, title, count, 0, { width: 30, height: 18 })).toBe('short');
+    expect(tileCaption(area, title, count, 0, { width: 61, height: 18 })).toBe('icon');
+    expect(tileCaption(area, { width: 60, height: 18 }, count, 0, count)).toBe('full');
+  });
+
+  for (const [size, lengths] of [
+    [1, [1]],
+    [9, [9, 9, 8, 7, 6, 5, 4, 3, 2]],
+    [30, [9, 8, 7, 6, 5, 4, 3, 2]],
+  ] as const) {
+    it('folds ' + size + ' money groups into a rest of two or more, nine tiles at most', () => {
+      const points = Array.from({ length: size }, (_, i) => ({
+        ...p('G' + i, size - i),
+        key: 'G' + i,
+        tail: false,
+        name: 'G' + i,
+      }));
+      const rest = (folded: typeof points) => ({
+        ...p('Rest', folded.length),
+        key: 'Rest',
+        tail: true,
+        name: 'Rest',
+      });
+      const model = { bars: false, total: 1, tailCount: 0, points, rest };
+      const layouts = setLayouts(model, 1);
+      expect(layouts.map((l) => l.length)).toEqual([...lengths]);
+      for (const layout of layouts.slice(points.length > 9 ? 0 : 1)) {
+        const last = layout[layout.length - 1];
+        expect(last.label).toBe('Rest');
+        expect(last.value).toBe(size - layout.length + 1);
+      }
+    });
+  }
+
+  it('gives a tile its floor area in place of its value', () => {
+    const [dear, cheap] = tileLayout([
+      { ...p('Dear', 92), area: 92 },
+      { ...p('Cheap', 1), area: 8 },
+    ]);
+    expect((dear.w * dear.h) / 10000).toBeCloseTo(0.92, 9);
+    expect((cheap.w * cheap.h) / 10000).toBeCloseTo(0.08, 9);
+  });
+
   it('leaves caption room for the large sets at the measured chart aspect ratio', () => {
     const five = [164, 98, 71, 66, 12];
     const mixed = [74, 57, 51, 46, 44, 35, 31, 28, 22, 18, 56];
