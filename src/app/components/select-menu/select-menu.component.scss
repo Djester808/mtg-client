@@ -86,7 +86,8 @@
   }
 }
 :host-context([data-large-text]) .asm-chev {
-  font-size: 16px;
+  font-size: 12px;
+  margin-inline-start: -2px;
 }
 small {
   font-size: calc(12px * var(--text-scale, 1));
