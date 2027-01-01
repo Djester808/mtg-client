@@ -87,7 +87,8 @@ strong.short {
   }
   strong.short {
     position: static;
-    visibility: visible;
+    // Not "visible": a map kept behind for measuring must stay hidden with its words.
+    visibility: inherit;
   }
 }
 small {

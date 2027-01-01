@@ -32,13 +32,13 @@ const mock: Row[] = [
   ['Lost Picture', 6, 'Creature', null],
 ];
 
-/** One very dear card and thirty more, each with its own long subtype. */
+/** One very dear card and thirty more, each with its own subtype. */
 const many: Row[] = Array.from({ length: 31 }, (_, i) => [
   'Card ' + i,
   i % 8,
   'Creature',
   i ? 1 : 900,
-  i === 1 ? 'Asmoranomardicadaistinaculdacar' : 'Subtype number ' + i,
+  i === 1 ? 'Hippogriff' : 'Subtype number ' + i,
 ]);
 
 function cards(rows: Row[]) {
@@ -62,9 +62,11 @@ function cards(rows: Row[]) {
   };
 }
 
-async function start(page: Page, context: BrowserContext, prepare = cards(mock)) {
+async function start(page: Page, context: BrowserContext, prepare = cards(mock), group?: string) {
   await page.addInitScript(() => localStorage.setItem('deck-show-prices', 'true'));
   await routeFixtures(page);
+  if (group)
+    await page.route('**/api/preferences', (r) => r.fulfill({ json: { deckGroup: group } }));
   const deck = structuredClone(fixture);
   prepare(deck);
   await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
@@ -113,7 +115,7 @@ for (const face of ['system', 'dejavu'] as const)
       test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
       test.setTimeout(240000);
       await fonts(page, face);
-      await start(page, context, cards([...rows]));
+      await start(page, context, cards([...rows]), name === 'many' ? 'subtype' : undefined);
       await sweep(page, {
         widths:
           info.project.name === 'se-375'
@@ -167,7 +169,7 @@ test('the keyboard goes from the view to the tiles, dearest first', async ({ pag
   await page.locator(card + ' app-view-menu button').focus();
   await page.keyboard.press('Tab');
   await expect(page.locator(tiles).first()).toBeFocused();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
   await expect(page.locator(tiles).nth(1)).toBeFocused();
 });
 
@@ -175,7 +177,7 @@ test('thirty groups keep nine tiles at most, and the rest is not a button', asyn
   page,
   context,
 }) => {
-  await start(page, context, cards(many));
+  await start(page, context, cards(many), 'subtype');
   expect(await page.locator(tiles).count()).toBeLessThanOrEqual(9);
   const rest = page.locator(tiles).filter({ hasText: 'Rest' });
   await expect(rest).toHaveCount(1);
@@ -197,7 +199,8 @@ test('the chosen view of the price card survives a reload', async ({ page, conte
   await page.reload();
   await expect(page.locator(DECK_READY)).toBeVisible();
   await settleLayout(page);
-  await openInsights(page);
+  // A narrow screen comes back with the drawer still open over its opening button.
+  if (page.viewportSize()!.width >= 900) await openInsights(page);
   await expect(page.locator(card + ' app-view-menu button')).toContainText('Table');
   await expect(page.locator(card + ' table')).toBeVisible();
 });

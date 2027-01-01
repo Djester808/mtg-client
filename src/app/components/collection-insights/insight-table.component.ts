@@ -24,7 +24,11 @@ const headings: Record<string, string> = {
   imports: [ChartMarkDirective, SetIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <table [class.money]="chart().money" [attr.aria-label]="chart().title">
+    <table
+      [class.money]="chart().money"
+      [class.grouped]="!!chart().column"
+      [attr.aria-label]="chart().title"
+    >
       <thead>
         <tr>
           <th scope="col">{{ heading() }}</th>

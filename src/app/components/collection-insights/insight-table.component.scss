@@ -90,6 +90,18 @@ td:first-child {
   }
 }
 
+// A table of groups sizes its columns by their words: the fixed shares leave a name no room at
+// large text.
+table.grouped {
+  table-layout: auto;
+  th:not(:first-child) {
+    width: auto;
+  }
+  td:first-child {
+    overflow-wrap: break-word;
+  }
+}
+
 @container figures (width < 17em) {
   table {
     display: block;
