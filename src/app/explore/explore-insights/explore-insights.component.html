@@ -36,7 +36,7 @@
         }
       </div>
       @if (model.scatter.length) {
-        <section class="scatter" [class.beside]="values.open">
+        <section class="scatter" [class.beside]="valuesOpen">
           <h2>Synergy and inclusion</h2>
           <p>
             Right of the line: played more often here than in decks of these colors. Higher:
@@ -54,8 +54,12 @@
             }
           </svg>
         </section>
-        <!-- The listener asks for a redraw, so the dot chart learns that the values opened. -->
-        <details #values class="chart-values" (toggle)="(0)">
+        <details
+          #values
+          class="chart-values"
+          [open]="valuesOpen"
+          (toggle)="valuesOpen = values.open"
+        >
           <summary class="disclosure-row">
             Read chart values<i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
           </summary>

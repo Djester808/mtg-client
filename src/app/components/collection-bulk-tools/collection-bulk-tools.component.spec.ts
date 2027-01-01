@@ -239,6 +239,25 @@ describe('CollectionBulkToolsComponent', () => {
     expect(TestBed.inject(CollectionUndoService).offer()?.owner).toBe('Owner');
   });
 
+  it('says to try again when a bulk edit fails with no reason', () => {
+    const tools = open('tag');
+    tools.apply();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    expect(tools.error()).toBe('The bulk edit could not be applied. Try again.');
+  });
+
+  it('names the condition dropdown once, whatever it says', () => {
+    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    fixture.componentInstance.open = true;
+    fixture.componentInstance.action = 'condition';
+    fixture.componentInstance.condition = 'NM';
+    fixture.detectChanges();
+    const words = fixture.nativeElement.querySelector('.bulk-field span[aria-hidden]');
+    expect(words.textContent.trim()).toBe('Condition');
+  });
+
   it('asks for everything again when an older API sends no changes', () => {
     const tools = open('tag');
     tools.confirmRemove();

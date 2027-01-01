@@ -443,7 +443,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         error: (e) => {
           this.busy.set(false);
           this.working.set(null);
-          this.error.set(describeHttpError(e, 'The bulk edit could not be applied.'));
+          this.error.set(describeHttpError(e, 'The bulk edit could not be applied. Try again.'));
           this.stale.set(isStaleSelection(e));
           // No answer in time: it may have happened, so the page is read again.
           if (e.status === 504 || e.status === 0) this.changed.emit(null);
