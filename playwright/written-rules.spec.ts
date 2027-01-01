@@ -4,14 +4,14 @@
 // failed in one line each. The first test reads the templates in src/app, so a new host or list
 // fails until a screen here opens it.
 //
-// It measures the menus a screen shows on arrival (not one behind a further state), and it sets
-// the menu's own loading and failed inputs: whether the host passes them is not seen here.
-// A suggestion list is measured for its 8 and a half rows only, at 1280: its loading, empty
-// and failed lines are not checked.
+// It sets a menu's own loading and failed inputs: whether the host passes them is not seen here.
+// Menus in NOT_OPENED are not measured. Suggestion lists are read at 1280, and every one breaks
+// the rules on master: the tests hold today's rows and today's missing lines, no more.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Route, TestInfo } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
+import collection from './fixtures/collection-detail.json';
 import { ORACLE, PRINTINGS, servePrintings, signetCard } from './support/arcane-signet';
 import { ROUTES } from './routes';
 import { openAddCards, openDeckFormat, pickMore, DECK_READY } from './support/deck-page';
@@ -89,31 +89,52 @@ async function addResult(page: Page, context: BrowserContext) {
 }
 
 interface Screen {
-  /** Component selectors whose menus this screen shows. */
-  hosts: string[];
+  /**
+   * The menus this screen shows, each as "<component that draws it>: <accessible name>".
+   * Exactly these must be measured: one that did not open fails, and so does a new one.
+   */
+  menus: string[];
+  /** Those drawn only on a phone, and only on a desktop. */
+  phone?: string[];
+  desktop?: string[];
   open: Open;
   /** Where to look: the whole page unless a window lies over it. */
   scope?: string;
 }
 
+const of = (host: string, ...names: string[]) => names.map((name) => `${host}: ${name}`);
+const EXPLORE_FILTERS = [
+  'Direction',
+  'View',
+  'Group by',
+  'Color identity',
+  'Rarity',
+  'Type',
+] as const;
+
 const SCREENS: Record<string, Screen> = {
   settings: {
-    hosts: ['app-settings'],
+    menus: of('app-settings', 'Startup screen', 'Desktop navigation'),
     open: async (page, context) => {
       await plain('/settings', 'app-account-nav')(page, context);
       await page.getByRole('button', { name: /^Navigation/ }).click();
     },
   },
   account: {
-    hosts: ['app-profile-edit'],
+    menus: of('app-profile-edit', 'Favorite format'),
     open: plain('/account', '.pe-input', (page) => sweepFixtures(page, 'account')),
   },
   explore: {
-    hosts: ['app-explore'],
+    menus: of('app-explore', 'Search for', 'Sort'),
+    desktop: of('app-explore', ...EXPLORE_FILTERS),
     open: plain('/community/explore', 'app-explore .explore-search', exploreApi),
   },
   directory: {
-    hosts: ['app-commander-directory'],
+    menus: [...of('app-explore', 'Search for', 'Sort'), ...of('app-commander-directory', 'Sort')],
+    desktop: [
+      ...of('app-explore', ...EXPLORE_FILTERS),
+      ...of('app-commander-directory', 'Color match', 'Direction', 'Page size'),
+    ],
     open: async (page, context) => {
       await plain('/community/explore', 'app-explore .explore-search', exploreApi)(page, context);
       await page.getByText('Browse the full commander directory').click();
@@ -121,7 +142,7 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   builder: {
-    hosts: ['app-ai-deck-builder'],
+    menus: of('app-ai-deck-builder', 'Bracket'),
     open: async (page, context) => {
       await routeFixtures(page);
       await sweepFixtures(page, 'builder');
@@ -134,7 +155,8 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   'forum post': {
-    hosts: ['app-forum-detail'],
+    menus: of('app-forum-detail', 'Group by'),
+    desktop: of('app-card-grid-filters', 'Set'),
     open: async (page, context) => {
       await routeFixtures(page);
       await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
@@ -150,14 +172,14 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   decks: {
-    hosts: ['app-deck-list'],
+    menus: of('app-deck-list', 'Sort decks'),
     open: async (page, context) => {
       await routeFixtures(page);
       await openRoute(page, context, { ...route('deck'), signedIn: true });
     },
   },
   'New Deck': {
-    hosts: ['app-deck-format-picker'],
+    menus: of('app-deck-format-picker', 'Format'),
     scope: '[role=dialog]',
     open: async (page, context) => {
       await openScreen(page, context, 'decks');
@@ -165,35 +187,86 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   'View panel': {
-    hosts: ['app-collection-view'],
+    menus: of('app-collection-view', 'Group by', 'Sort by'),
     scope: '[role=dialog]',
     open: binder('View'),
   },
   Filters: {
-    hosts: ['app-collection-filters', 'app-card-grid-filters'],
+    menus: of('app-collection-filters', 'Set', 'Location', 'Language', 'Tag'),
     scope: '[role=dialog]',
     open: binder('Filters'),
   },
   'Import cards': {
-    hosts: ['app-collection-import'],
+    menus: of('app-collection-import', 'File format'),
     scope: '[role=dialog]',
     open: binder('Import cards'),
   },
   'card window': {
-    hosts: ['app-card-modal', 'app-collection-metadata', 'app-location-select'],
+    menus: [
+      ...of('app-collection-metadata', 'Condition', 'Finish', 'Language of these copies'),
+      ...of('app-copy-language-picker', 'Language'),
+      ...of('app-finish-counter', 'Finish to add'),
+      ...of('app-location-select', 'Location'),
+    ],
     scope: '.card-modal',
     open: async (page, context) => {
       await binder('Card modal')(page, context);
       await page.locator('.card-modal').getByRole('tab', { name: 'Owned details' }).click();
     },
   },
+  'card window prices': {
+    menus: [
+      ...of('app-card-modal', 'Price finish'),
+      ...of('app-copy-language-picker', 'Language'),
+      ...of('app-finish-counter', 'Finish to add'),
+    ],
+    scope: '.card-modal',
+    open: async (page, context) => {
+      await binder('Card modal')(page, context);
+      await page.locator('.card-modal').getByRole('tab', { name: 'Prices' }).click();
+    },
+  },
+  'tile sheet': {
+    menus: [
+      ...of('app-collection-detail', 'Printing'),
+      ...of('app-finish-counter', 'Finish to add'),
+    ],
+    scope: '.qty-sheet',
+    open: async (page, context) => {
+      await binder()(page, context);
+      // A card with one printing shows a plain label; ask for the dropdown a card with more gets.
+      await page.locator('app-collection-detail').evaluate((el, id) => {
+        type Detail = { qtySheetId: string; singlePrintingLabel: () => null };
+        const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+        const component = ng['getComponent'](el) as Detail;
+        component.singlePrintingLabel = () => null;
+        component.qtySheetId = id;
+        ng['applyChanges'](component);
+      }, collection.cards[0].id);
+      await expect(page.locator('.qty-sheet .set-select-menu')).toBeVisible();
+    },
+  },
+  'commander page': {
+    menus: of('app-explore', 'Deck variant', 'Sort'),
+    desktop: of(
+      'app-explore',
+      'Color identity',
+      'Direction',
+      'Group by',
+      'Rarity',
+      'Section',
+      'Type',
+      'View',
+    ),
+    open: plain('/explore/commanders/' + ORACLE, 'app-explore', exploreApi),
+  },
   'Add cards': {
-    hosts: ['app-card-search-panel'],
+    menus: of('app-card-search-panel', 'Printing'),
     scope: 'app-card-search-panel',
     open: addResult,
   },
   'Add cards card window': {
-    hosts: ['app-card-actions'],
+    menus: of('app-card-actions', 'Board'),
     scope: '.card-modal',
     open: async (page, context) => {
       await addResult(page, context);
@@ -201,7 +274,10 @@ const SCREENS: Record<string, Screen> = {
     },
   },
   Build: {
-    hosts: ['app-deck-build', 'app-build-search-tools'],
+    menus: [],
+    // Build's Board is a template the search panel draws, so the panel owns it.
+    phone: of('app-card-search-panel', 'Board'),
+    desktop: of('app-build-search-tools', 'Sort'),
     scope: 'app-deck-build',
     open: async (page, context) => {
       await deckPage(page, context);
@@ -212,11 +288,16 @@ const SCREENS: Record<string, Screen> = {
   },
 };
 
-// Menus the screens above never draw on arrival: each is measured by the screen it needs.
+// Menus no screen above opens, so they are NOT measured. MtgEngine#1210 stays open for them.
 const NOT_OPENED: Record<string, string> = {
-  'app-collection-detail': 'the touch tile sheet: a printing dropdown when a card has several',
-  'app-copy-language-picker': 'drawn for a card with printings in more than one language',
-  'app-finish-counter': 'drawn when two or more finishes can still be added',
+  'app-collection-import: Copy counts shown': 'needs a parsed file with more than one page',
+  'app-collection-import: Printing': 'needs a parsed file in preview',
+  'app-card-search-panel: Set': 'in the search panel Filters, which the spec did not open',
+  'app-collection-filters: Sort': 'drawn only where the filters are given sort choices',
+  'app-explore: Destination': 'in the "Add to a deck" window',
+};
+const SEEN_AS: Record<string, string> = {
+  'app-deck-build: Board': 'app-card-search-panel: Board',
 };
 
 const slash = (file: string) => file.split('\\').join('/');
@@ -237,10 +318,44 @@ function hostsWith(pattern: RegExp): string[] {
     .sort();
 }
 
-test('every component that draws a dropdown has a screen here', ({}, info) => {
+/** Every <app-select-menu> written in src/app, as "<host>: <name>" ("*" for a bound name). */
+function writtenMenus(): string[] {
+  const app = join(__dirname, '..', 'src', 'app');
+  return readdirSync(app, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.ts') && !name.endsWith('.spec.ts'))
+    .flatMap((name) => {
+      const file = join(app, name);
+      const code = readFileSync(file, 'utf8');
+      const selector = /\bselector:\s*'([\w-]+)'/.exec(code)?.[1];
+      const url = /templateUrl:\s*'([^']+)'/.exec(code)?.[1];
+      const html = url ? readFileSync(join(file, '..', url), 'utf8') : code;
+      const tags = html.match(/<app-select-menu\b(?:"[^"]*"|'[^']*'|[^"'>])*>/g) ?? [];
+      return tags.map((tag) => `${selector}: ${/\sariaLabel="([^"]*)"/.exec(tag)?.[1] ?? '*'}`);
+    });
+}
+
+test('every dropdown written in the app is opened here, or named as not opened', ({}, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'reads the source, once');
-  const listed = [...Object.values(SCREENS).flatMap((s) => s.hosts), ...Object.keys(NOT_OPENED)];
-  expect([...new Set(listed)].sort()).toEqual(hostsWith(/<app-select-menu\b/));
+  const opened = Object.values(SCREENS).flatMap((s) => [
+    ...s.menus,
+    ...(s.phone ?? []),
+    ...(s.desktop ?? []),
+  ]);
+  const host = (menu: string) => menu.split(':')[0];
+  const written = [...new Set(writtenMenus().map((menu) => SEEN_AS[menu] ?? menu))];
+  const missing = written.filter((menu) =>
+    menu.endsWith(': *')
+      ? !opened.some((o) => host(o) === host(menu))
+      : !opened.includes(menu) && !(menu in NOT_OPENED),
+  );
+  expect(missing, 'written and not opened').toEqual([]);
+  const stale = Object.keys(NOT_OPENED).filter((m) => opened.includes(m) || !written.includes(m));
+  expect(stale, 'named as not opened, but opened or gone').toEqual([]);
+  const bare = written.map(host).filter((h) => !opened.some((o) => host(o) === h));
+  expect(
+    bare.filter((h) => !Object.values(SEEN_AS).some((s) => host(s) === h)),
+    'components with no dropdown opened',
+  ).toEqual(['app-deck-build'].filter((h) => bare.includes(h)));
 });
 
 /** Give a menu a long value and many long rows, through its own component. */
@@ -263,6 +378,7 @@ const ROWS = Array.from({ length: 30 }, (_, i) => ({ value: 'o' + i, label: LONG
 /** The menus on screen in `scope`, each as its accessible name and its button. */
 async function menus(page: Page, scope = 'body') {
   const buttons = page.locator(scope).locator('app-select-menu button.asm-btn:visible');
+  await expect(buttons.first(), 'dropdowns on this screen').toBeVisible();
   const count = await buttons.count();
   const found: [string, Locator][] = [];
   for (let i = 0; i < count; i++) {
@@ -277,14 +393,32 @@ async function menus(page: Page, scope = 'body') {
   return found;
 }
 
+/** "<component that draws it>: <name>". A menu inside another component is that one's. */
+async function ownedName(button: Locator, name: string): Promise<string> {
+  const owner = await button.evaluate((el) => {
+    const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+    const component = ng['getOwningComponent'](el.closest('app-select-menu'));
+    return (ng['getHostElement'](component) as Element).tagName.toLowerCase();
+  });
+  return `${owner}: ${name}`;
+}
+
 /** Every rule a screen's menus break, as "<menu>: <rule>". */
-async function faults(page: Page, info: TestInfo, scope?: string): Promise<string[]> {
+async function faults(
+  page: Page,
+  info: TestInfo,
+  scope?: string,
+  measured = new Set<string>(),
+): Promise<string[]> {
   const found: string[] = [];
   const touch = !!info.project.use.hasTouch;
   const all = await menus(page, scope);
   expect(all.length, 'dropdowns on this screen').toBeGreaterThan(0);
   for (const [name, button] of all) {
+    measured.add(await ownedName(button, name));
     await fill(button, { selected: ROWS[0], options: ROWS });
+    // A renamed input would leave the short value in place, and the width would pass.
+    await expect(button).toContainText(LONG);
     for (const scale of [1, 2] as const) {
       await textScale(page, scale);
       const width = (await button.boundingBox())!.width;
@@ -299,8 +433,10 @@ async function faults(page: Page, info: TestInfo, scope?: string): Promise<strin
     await settle(page);
     const cap = await list.evaluate((el) => parseFloat(getComputedStyle(el).maxHeight));
     const drawn = (await list.boundingBox())!.height;
-    // 2 px for the list's own edge lines.
-    if (Math.abs(cap - 8.5 * row - 2) > 2 || drawn > cap + 1)
+    // 2 px for the list's own edge lines. Written so that no limit at all (NaN) fails.
+    const want = 8.5 * row + 2;
+    // A list may be drawn shorter, where the window leaves it less room.
+    if (!(Math.abs(cap - want) <= 2 && drawn <= cap + 1))
       found.push(`${name}: the list does not scroll after 8.5 rows (cap ${cap} px)`);
     await page.keyboard.press('Escape');
     await expect(list).toHaveCount(0);
@@ -369,6 +505,18 @@ const WIDE_AT_200: Record<string, string[]> = {
     'Type',
   ],
   'desktop-1280 Build': ['Sort'],
+  'se-375 commander page': ['Deck variant', 'Sort'],
+  'desktop-1280 commander page': [
+    'Deck variant',
+    'Sort',
+    'Direction',
+    'View',
+    'Group by',
+    'Color identity',
+    'Rarity',
+    'Type',
+    'Section',
+  ],
 };
 
 test.beforeEach(async ({ page }, info) => {
@@ -381,27 +529,72 @@ for (const [id, screen] of Object.entries(SCREENS)) {
   test('dropdowns keep the written rules on ' + id, async ({ page, context }, info) => {
     await screen.open(page, context);
     await settle(page);
-    for (const host of screen.hosts)
-      await expect(
-        page.locator(`${host} app-select-menu`).first(),
-        host + ' shows a dropdown',
-      ).toBeAttached();
     const known = (WIDE_AT_200[`${info.project.name} ${id}`] ?? []).map(
       (name) => `${name}: wider than 240 px at 200% text`,
     );
-    const found = [...new Set(await faults(page, info, screen.scope))];
+    const measured = new Set<string>();
+    const found = [...new Set(await faults(page, info, screen.scope, measured))];
+    const drawn = (info.project.use.hasTouch ? screen.phone : screen.desktop) ?? [];
+    expect([...measured].sort(), 'the dropdowns measured').toEqual(
+      [...screen.menus, ...drawn].sort(),
+    );
     expect(found.sort()).toEqual(known.sort());
   });
 }
+
+test('the dropdown check fails a list with no limit and a line that wraps', async ({
+  page,
+  context,
+}, info) => {
+  await SCREENS['settings'].open(page, context);
+  await page.addStyleTag({
+    content:
+      '.asm-menu .choices { max-height: none !important }' +
+      '.asm-menu .app-menu-empty { max-width: 24px !important }',
+  });
+  const found = await faults(page, info);
+  expect(found.join('\n')).toContain('the list does not scroll after 8.5 rows');
+  expect(found.join('\n')).toMatch(/the failed line is \d+ lines/);
+});
 
 interface Suggestions {
   /** The component whose template draws the list. */
   host: string;
   list: string;
   open: Open;
-  /** Why the list breaks 8 and a half rows on master. */
-  broken?: string;
+  /** The rows master shows where the rule says 8.5, measured on 2027-01-01. */
+  today: number;
+  /** Leaves the list with nothing to show, after `open`. */
+  empty: (page: Page) => Promise<unknown>;
 }
+
+/** The lines of text a list shows: 0 when it is not on screen. */
+async function linesShown(list: Locator): Promise<number> {
+  if (!(await list.isVisible())) return 0;
+  return list.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = el.textContent!.trim();
+    return text ? new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size : 0;
+  });
+}
+
+/** The rows a list shows once it holds thirty copies of its first row. */
+const rowsShown = (list: Locator) =>
+  list.evaluate((el) => {
+    const first = el.querySelector('button, a, [role=option]')!;
+    for (let i = 0; i < 30; i++) el.append(first.cloneNode(true));
+    const top = el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
+    const step =
+      el.lastElementChild!.getBoundingClientRect().top -
+      el.lastElementChild!.previousElementSibling!.getBoundingClientRect().top;
+    return (el.clientHeight + el.clientTop - top) / step;
+  });
+
+const searchCommander = (page: Page, text: string) =>
+  page.getByRole('textbox', { name: 'Card name' }).fill(text);
+const answerSearch = (page: Page, answer: (r: Route) => unknown) =>
+  page.route('**/api/explore/search*', async (r) => void (await answer(r)));
 
 /** Give a component state that its own events would set, and draw it. */
 async function set(page: Page, selector: string, state: Record<string, unknown>) {
@@ -421,7 +614,8 @@ const SUGGESTIONS: Record<string, Suggestions> = {
   'binder search': {
     host: 'app-binder-search',
     list: 'app-binder-search .suggestions',
-    broken: '#455 replaces the list style; 8 rows and a border are drawn today',
+    today: 8.1,
+    empty: (page) => page.locator('app-binder-search input').fill('zzzz'),
     open: async (page, context) => {
       await binder()(page, context);
       await page.locator('app-binder-search input').fill('a');
@@ -430,19 +624,22 @@ const SUGGESTIONS: Record<string, Suggestions> = {
   'commander search': {
     host: 'app-explore',
     list: 'app-explore nav.suggestions',
-    broken: 'no pull request yet: its rows are shorter than a control, so more than 8.5 show',
+    today: 11.5,
+    empty: async (page) => {
+      await answerSearch(page, (r) => r.fulfill({ json: [] }));
+      await searchCommander(page, 'zz');
+    },
     open: async (page, context) => {
       await SCREENS['explore'].open(page, context);
-      await page.route('**/api/explore/search*', (r) =>
-        r.fulfill({ json: [{ name: 'Atraxa', oracleId: ORACLE }] }),
-      );
-      await page.getByRole('textbox', { name: 'Card name' }).fill('at');
+      await answerSearch(page, (r) => r.fulfill({ json: [{ name: 'Atraxa', oracleId: ORACLE }] }));
+      await searchCommander(page, 'at');
     },
   },
   'search history': {
     host: 'app-card-search-panel',
     list: '.search-hist-menu',
-    broken: 'no pull request yet: .app-menu caps at 300 px',
+    today: 9.9,
+    empty: (page) => set(page, 'app-card-search-panel', { searchHistory: [] }),
     open: async (page, context) => {
       await deckPage(page, context);
       await openAddCards(page);
@@ -452,7 +649,8 @@ const SUGGESTIONS: Record<string, Suggestions> = {
   'deck tags': {
     host: 'app-deck-detail',
     list: '.tag-sugg-menu',
-    broken: 'no pull request yet: .app-menu caps at 300 px',
+    today: 9.9,
+    empty: (page) => set(page, 'app-deck-detail', { tagHistory: [] }),
     open: async (page, context) => {
       await deckPage(page, context);
       await page.getByRole('button', { name: '+ tag' }).click();
@@ -462,7 +660,8 @@ const SUGGESTIONS: Record<string, Suggestions> = {
   'card name filter': {
     host: 'app-card-grid-filters',
     list: '.filter-sugg-menu',
-    broken: 'no pull request yet: .app-menu caps at 300 px',
+    today: 9.9,
+    empty: (page) => page.getByRole('textbox', { name: 'Filter cards in this deck' }).fill('zzzz'),
     open: async (page, context) => {
       await SCREENS['forum post'].open(page, context);
       await page.getByRole('textbox', { name: 'Filter cards in this deck' }).fill('sp');
@@ -482,36 +681,83 @@ test('every component that draws a suggestion list has a test here', ({}, info) 
   );
 });
 
-test('no list is a datalist', ({}, info) => {
+// The one datalist left breaks the rule. #455 replaces it: delete this entry then.
+test('the only datalist is the bulk tag one', ({}, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'reads the source, once');
-  const found = hostsWith(/<datalist\b/);
-  test.fail(true, '#455 replaces the bulk tag datalist with the suggestion field');
-  expect(found).toEqual([]);
+  expect(hostsWith(/<datalist\b/)).toEqual(['app-collection-bulk-tools']);
 });
 
+test('the row and line counts tell a kept rule from a broken one', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'measured with the lists');
+  await SUGGESTIONS['search history'].open(page, context);
+  const list = page.locator('.search-hist-menu');
+  const plant = (css: string) => page.addStyleTag({ content: `.search-hist-menu { ${css} }` });
+  await plant(
+    'padding: 0 !important; max-height: calc(8.5 * 36px + 2px) !important;' +
+      'border-width: 1px !important; box-sizing: border-box !important',
+  );
+  await page.addStyleTag({
+    content:
+      '.search-hist-menu > * { height: 36px !important; flex: none !important; margin: 0 !important }',
+  });
+  expect(Math.abs((await rowsShown(list)) - 8.5)).toBeLessThan(0.2);
+  await plant('max-height: none !important');
+  expect(await rowsShown(list)).toBeGreaterThan(29);
+  await list.evaluate((el) => (el.textContent = 'No saved search'));
+  expect(await linesShown(list)).toBe(1);
+  await plant('width: 40px !important; min-width: 0 !important');
+  expect(await linesShown(list)).toBeGreaterThan(1);
+});
+
+// No suggestion list has a loading, empty or failed line on master: an empty one is hidden.
+// These hold that state, so the day a line appears the test fails and must assert one line.
 for (const [id, suggestion] of Object.entries(SUGGESTIONS)) {
-  test(id + ' scrolls after 8 and a half rows', async ({ page, context }, info) => {
-    test.skip(
-      info.project.name !== 'desktop-1280',
-      'a phone list also keeps clear of the keyboard',
-    );
+  test(id + ' shows no empty line today', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'measured with the lists');
     await suggestion.open(page, context);
     const list = page.locator(suggestion.list).first();
     await expect(list).toBeVisible();
-    await settle(page);
-    // Thirty copies of the first row: the limit is a matter of style, not of this data.
-    const rows = await list.evaluate((el) => {
-      const first = el.querySelector('button, a, [role=option]')!;
-      for (let i = 0; i < 30; i++) el.append(first.cloneNode(true));
-      const top = el.clientTop + parseFloat(getComputedStyle(el).paddingTop);
-      const step =
-        el.lastElementChild!.getBoundingClientRect().top -
-        el.lastElementChild!.previousElementSibling!.getBoundingClientRect().top;
-      return (el.clientHeight + el.clientTop - top) / step;
-    });
-    // Marked only after the list is open and measured, so a screen that did not open fails.
-    if (suggestion.broken) test.fail(true, suggestion.broken);
-    expect(rows).toBeGreaterThan(8.3);
-    expect(rows).toBeLessThan(8.7);
+    await suggestion.empty(page);
+    await expect.poll(() => linesShown(list)).toBe(0);
   });
+}
+
+// Only commander search asks a server while it is typed in, so only it can load or fail.
+for (const [state, answer] of Object.entries({
+  loading: () => new Promise(() => {}),
+  failed: (r: Route) => r.fulfill({ status: 500 }),
+})) {
+  test(`commander search shows no ${state} line today`, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'measured with the lists');
+    await SCREENS['explore'].open(page, context);
+    await answerSearch(page, answer);
+    const asked = page.waitForRequest('**/api/explore/search*');
+    await searchCommander(page, 'at');
+    await asked;
+    await settle(page);
+    expect(await linesShown(page.locator('app-explore nav.suggestions'))).toBe(0);
+  });
+}
+
+for (const [id, suggestion] of Object.entries(SUGGESTIONS)) {
+  test(
+    id + ' shows the rows it did on 2027-01-01, not 8 and a half',
+    async ({ page, context }, info) => {
+      test.skip(
+        info.project.name !== 'desktop-1280',
+        'a phone list also keeps clear of the keyboard',
+      );
+      await suggestion.open(page, context);
+      const list = page.locator(suggestion.list).first();
+      await expect(list).toBeVisible();
+      await settle(page);
+      // Thirty copies of the first row: the limit is a matter of style, not of this data.
+      const rows = await rowsShown(list);
+      // Today's number, which is a break: a repair, or a further slip, fails here.
+      expect(Math.abs(rows - suggestion.today), `${rows} rows`).toBeLessThan(0.2);
+    },
+  );
 }

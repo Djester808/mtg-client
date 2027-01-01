@@ -83,7 +83,8 @@ test('work through this. members is followed; a member with a memo ends it', () 
   assert.deepEqual(flagged('{{ x }}', 'get x() { return this.y; } get y() { return this.x; }'), []);
   for (const body of [
     'get x() { if (this.memo?.a !== this.a) this.memo = this.a.map(f); return this.memo; }',
-    'get x() { return this.cache.get(this.a) ?? this.a.map(f); }',
+    'get x() { return computed(() => this.a.map(f)); }',
+    'get x() { let v = this.byKey.get(this.a); if (!v) this.byKey.set(this.a, (v = this.a.map(f))); return v; }',
     'get x() { if (this.seen.a !== this.a) this.seen = { a: this.a, n: this.a.map(f) }; return 1; }',
     'get x() { return (this.once ??= this.a.map(f)); }',
   ])
@@ -91,6 +92,84 @@ test('work through this. members is followed; a member with a memo ends it', () 
   // Storing without comparing is not a memo, nor is comparing without storing.
   assert.deepEqual(flagged('{{ x }}', 'get x() { this.n = this.a.map(f); return this.n; }'), ['x']);
   assert.deepEqual(flagged('{{ x }}', 'get x() { return this.a.find((v) => v === 1); }'), ['x']);
+});
+
+test('a word such as memo or cache in a name is not a memo', () => {
+  for (const body of [
+    'get x() { return this.cachedCards.filter(f); }',
+    'get x() { return this.cacheService.all().sort(); }',
+    'get x() { return this.memory.filter(f); }',
+    'get x() { return this.cache.get(this.a) ?? this.a.map(f); }',
+  ])
+    assert.deepEqual(flagged('{{ x }}', body), ['x'], body);
+});
+
+test('the other array methods and Array.from are array work', () => {
+  for (const call of [
+    'this.a.toSorted()',
+    'this.a.toReversed()',
+    'this.a.findIndex(f)',
+    'this.a.findLast(f)',
+    'this.a.findLastIndex(f)',
+    'this.a.reduceRight(f)',
+    'Array.from(this.a, f)',
+    'Array.from(this.a)',
+  ])
+    assert.deepEqual(flagged('{{ x }}', `get x() { return ${call}; }`), ['x'], call);
+});
+
+test('other spellings of the same breaks count', () => {
+  assert.equal(rawMedia('@media #{$query} { a {} }'), 1);
+  assert.equal(rawMedia('@media (max-inline-size: 400px) {}'), 1);
+  assert.equal(ngDeep(':host /deep/ .a {}'), 1);
+  assert.equal(untracked('<ng-template ngFor let-a [ngForOf]="b"></ng-template>'), 1);
+  assert.equal(untracked('<ng-template ngFor [ngForOf]="b" [ngForTrackBy]="id"></ng-template>'), 0);
+  const root = tree({ 'playwright/x.spec.ts': "await page['setViewportSize'](s);" });
+  assert.deepEqual(scan(root).viewport, { 'playwright/x.spec.ts': 1 });
+});
+
+test('moved carries a count within one file or along a git rename, and nowhere else', () => {
+  const base = { ...clean, trackby: { 'fixed.html': 1 } };
+  const now = { ...clean, trackby: { 'new.html': 1 } };
+  const moved = { ...now, moved: { trackby: { 'new.html': 'fixed.html' } } };
+  assert.match(errors(now, moved, base).join('\n'), /not the same file or a git rename/);
+  assert.deepEqual(errors(now, moved, base, { 'new.html': 'fixed.html' }), []);
+  const member = { ...clean, computed: { 'a.ts#y': 1 } };
+  assert.deepEqual(
+    errors(
+      member,
+      { ...member, moved: { computed: { 'a.ts#y': 'a.ts#x' } } },
+      { ...clean, computed: { 'a.ts#x': 1 } },
+    ),
+    [],
+  );
+});
+
+test('the command takes a git rename from the base', () => {
+  const html = '<li *ngFor="let a of b"></li>\n<p>one</p>\n<p>two</p>\n';
+  const entry = (name) => JSON.stringify({ ...clean, trackby: { ['src/app/' + name]: 1 } });
+  const root = tree({ 'src/app/old.html': html, 'tools/baselines/rules.json': entry('old.html') });
+  const git = (...args) =>
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], {
+      cwd: root,
+    });
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  git('mv', 'src/app/old.html', 'src/app/new.html');
+  fs.writeFileSync(
+    path.join(root, 'tools/baselines/rules.json'),
+    JSON.stringify({
+      ...JSON.parse(entry('new.html')),
+      moved: { trackby: { 'src/app/new.html': 'src/app/old.html' } },
+    }),
+  );
+  const run = spawnSync(
+    process.execPath,
+    [path.join(__dirname, 'check-rules.js'), '--root', root, '--base', 'HEAD'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(run.status, 0, run.stderr);
 });
 
 function tree(files) {
@@ -154,10 +233,11 @@ test('a rename declared in moved carries its count, and no more than left the ol
   const base = { ...clean, computed: { 'a.ts#x': 1 } };
   const now = { ...clean, computed: { 'b.ts#x': 1 } };
   const moved = { computed: { 'b.ts#x': 'a.ts#x' } };
+  const renames = { 'b.ts': 'a.ts' };
   assert.match(errors(now, now, base)[0], /may only shrink/);
-  assert.deepEqual(errors(now, { ...now, moved }, base), []);
+  assert.deepEqual(errors(now, { ...now, moved }, base, renames), []);
   const both = { ...clean, computed: { 'a.ts#x': 1, 'b.ts#x': 1 } };
-  assert.match(errors(both, { ...both, moved }, base)[0], /may only shrink/);
+  assert.match(errors(both, { ...both, moved }, base, renames)[0], /may only shrink/);
 });
 
 test('the command ends with 1 and names the break, with 0 when the baseline holds it', () => {

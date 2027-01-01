@@ -12,18 +12,19 @@
 //              `ctlHeight`. Karma specs cannot import the kit, so src/ is not read.
 //   trackby    `*ngFor` without `trackBy`
 //   computed   a getter or method that the component's own template binds, which filters, sorts,
-//              maps, finds, reduces, some()s, every()s or flatMap()s on something, itself or
-//              through `this.` members of its class (base classes in src/ included), and holds no
-//              memo. A member holds a memo when its body names something with `memo` or `cache`
-//              in it, or stores into a `this.` field and compares with === or !== (or stores
-//              with ??=). Such a member is not followed further. Event handlers are not bindings.
+//              maps, finds, reduces, some()s, every()s or flatMap()s (or a sibling such as
+//              toSorted, findIndex or Array.from), itself or through `this.` members of its class
+//              (base classes in src/ included), and holds no memo. A member holds a memo when it
+//              calls `computed`, or stores into a `this.` field and compares with === or !== (or
+//              stores with ??=), or both looks a key up in a `this.` field and `set`s it. A name is
+//              no memo. Such a member is not followed further. Event handlers are not bindings.
 //
 // Static. It does not see: a computation in a service or a function the member calls, a loop
 // written with `for`, a method on a child's template, `@HostBinding`, or a memo that is wrong.
-const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { readBase, renamed } = require('./read-base');
 const { stripComments } = require('./strip-comments');
 
 const BASELINE = 'tools/baselines/rules.json';
@@ -33,26 +34,35 @@ const WHY = {
   viewport: 'use resize() from playwright/support/kit',
   'ctl-height': 'use ctlHeight() from playwright/support/kit',
   trackby: 'give *ngFor a trackBy',
-  computed: 'memoize on the input identity (a field or helper named memo or cache)',
+  computed: 'keep the answer: a computed signal, or a field stored and compared with the input',
 };
-const ARRAY_WORK = /^(filter|sort|map|find|reduce|some|every|flatMap)$/;
+const ARRAY_WORK =
+  /^(filter|sort|toSorted|toReversed|toSpliced|map|flatMap|find|findIndex|findLast|findLastIndex|reduce|reduceRight|some|every)$/;
 
 const count = (text, pattern) => (text.match(pattern) ?? []).length;
 
-/** Raw media queries that ask about a width or a height. */
+/** Raw media queries about a width or a height, and those that are all interpolation. */
 function rawMedia(scss) {
-  return (stripComments(scss).match(/@media\b[^{;]*/g) ?? []).filter((query) =>
-    /\b(width|height)\b/.test(query.replace(/#\{[^}]*\}/g, '')),
-  ).length;
+  return (stripComments(scss).match(/@media\b(?:#\{[^}]*\}|[^{;])*/g) ?? []).filter((query) => {
+    const written = query.replace(/#\{[^}]*\}/g, '').trim();
+    return written === '@media' || /\b(width|height|inline-size|block-size)\b/.test(written);
+  }).length;
 }
 
-const ngDeep = (scss) => count(stripComments(scss), /::ng-deep/g);
+const ngDeep = (scss) => count(stripComments(scss), /::ng-deep|\/deep\//g);
 
-/** `*ngFor` attributes that name no trackBy. */
+/** `*ngFor` attributes, and `<ng-template ngFor>`s, that name no trackBy. */
 function untracked(html) {
-  return [...stripComments(html).matchAll(/\*ngFor\s*=\s*(["'])([\s\S]*?)\1/g)].filter(
+  const source = stripComments(html);
+  const starred = [...source.matchAll(/\*ngFor\s*=\s*(["'])([\s\S]*?)\1/g)].filter(
     ([, , value]) => !/\btrackBy\s*:/.test(value),
-  ).length;
+  );
+  const long = (
+    source.match(
+      /<ng-template\b(?:"[^"]*"|'[^']*'|[^"'>])*\sngFor\b(?:"[^"]*"|'[^']*'|[^"'>])*>/g,
+    ) ?? []
+  ).filter((tag) => !/ngForTrackBy/.test(tag));
+  return starred.length + long.length;
 }
 
 /** The text between the parentheses that open at `at`. */
@@ -118,22 +128,33 @@ function ownMembers(node) {
   return members;
 }
 
-/** Whether `body` does array work or names a memo, and which `this.` members it uses. */
+/** Whether `body` does array work or holds a memo, and which `this.` members it uses. */
 function inspect(body) {
   let works = false;
   let memo = false;
   let stores = false;
   let compares = false;
   const uses = new Set();
+  // The `this.` fields it looks a key up in, and those it puts one into.
+  const looked = new Set();
+  const put = new Set();
   const visit = (node) => {
-    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node))
-      memo ||= /memo|cache/i.test(node.text);
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ARRAY_WORK.test(node.expression.name.text)
-    )
-      works = true;
+    if (ts.isCallExpression(node)) {
+      const call = node.expression;
+      if (ts.isPropertyAccessExpression(call)) {
+        const field = call.expression.getText();
+        if (field.startsWith('this.')) {
+          if (/^(get|has)$/.test(call.name.text)) looked.add(field);
+          if (call.name.text === 'set') put.add(field);
+        }
+      }
+      // A signal's `computed` holds its answer until what it read changes.
+      memo ||= ts.isIdentifier(call) && call.text === 'computed';
+      works ||=
+        ts.isPropertyAccessExpression(call) &&
+        (ARRAY_WORK.test(call.name.text) ||
+          (call.name.text === 'from' && call.expression.getText() === 'Array'));
+    }
     if (ts.isBinaryExpression(node)) {
       const operator = node.operatorToken.kind;
       compares ||=
@@ -148,7 +169,8 @@ function inspect(body) {
     ts.forEachChild(node, visit);
   };
   visit(body);
-  return { works, memo: memo || (stores && compares), uses };
+  const keyed = [...put].some((field) => looked.has(field));
+  return { works, memo: memo || keyed || (stores && compares), uses };
 }
 
 /** The template's own getters and method calls that compute without a memo. */
@@ -272,14 +294,16 @@ function scan(root) {
   );
   for (const file of specs) {
     const code = stripComments(read(file));
-    add('viewport', relative(file), count(code, /\.setViewportSize\s*\(/g));
+    const resized = /\.setViewportSize\s*\(|\[\s*['"]setViewportSize['"]\s*\]/g;
+    add('viewport', relative(file), count(code, resized));
     add('ctl-height', relative(file), count(code, /\?\s*(44\s*:\s*36|36\s*:\s*44)(?![\w.])/g));
   }
   return found;
 }
 
 /** The baseline must equal what was found, and no count may pass what `base` allowed. */
-function errors(found, baseline, base) {
+function errors(found, baseline, base, renames = {}) {
+  const file = (key) => key.split('#')[0];
   const problems = [];
   for (const rule of Object.keys(WHY)) {
     const have = found[rule] ?? {};
@@ -296,6 +320,11 @@ function errors(found, baseline, base) {
     // A renamed file or member takes its count with it; only what left the old key moves.
     const before = { ...base[rule] };
     for (const [to, from] of Object.entries(baseline.moved?.[rule] ?? {})) {
+      // Only within one file, or along a rename git sees: never to another file's break.
+      if (file(to) !== file(from) && renames[file(to)] !== file(from)) {
+        problems.push(`${rule}: moved ${from} -> ${to}: not the same file or a git rename.`);
+        continue;
+      }
       const freed = Math.max(0, (before[from] ?? 0) - (allowed[from] ?? 0));
       before[from] = (before[from] ?? 0) - freed;
       before[to] = (before[to] ?? 0) + freed;
@@ -308,22 +337,6 @@ function errors(found, baseline, base) {
         );
   }
   return problems;
-}
-
-/** The baseline at `ref` (or where this branch left it); undefined when there is none. */
-function readBase(root, ref, explicit) {
-  const git = (...args) =>
-    execFileSync('git', args, { encoding: 'utf8', cwd: root, stdio: 'pipe' }).trim();
-  try {
-    const from = explicit ? ref : git('merge-base', 'HEAD', ref);
-    if (!git('ls-tree', '--name-only', from, '--', BASELINE)) return;
-    return JSON.parse(git('show', from + ':' + BASELINE));
-  } catch (error) {
-    // Locally origin/master may not be there; CI names its base and must be able to read it.
-    if (!explicit) return;
-    console.error('Cannot read base ' + ref + ': ' + error.message);
-    process.exit(1);
-  }
 }
 
 if (require.main === module) {
@@ -339,8 +352,9 @@ if (require.main === module) {
   } else {
     const file = option('--baseline') ?? path.join(root, BASELINE);
     const ref = option('--base');
-    const base = readBase(root, ref ?? 'origin/master', !!ref);
-    const problems = errors(found, JSON.parse(fs.readFileSync(file, 'utf8')), base);
+    const base = readBase(root, BASELINE, ref ?? 'origin/master', !!ref);
+    const renames = renamed(root, ref ?? 'origin/master', !!ref);
+    const problems = errors(found, JSON.parse(fs.readFileSync(file, 'utf8')), base, renames);
     if (problems.length) {
       console.error('check-rules:\n' + problems.join('\n'));
       process.exitCode = 1;
