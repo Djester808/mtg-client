@@ -10,6 +10,7 @@ import {
   settle,
   fonts,
   textScale,
+  resize,
 } from './support/kit';
 
 test.beforeEach(async ({ page }, info) => {
@@ -469,7 +470,7 @@ test('the e-mail example is shown whole or not at all', async ({ page, context }
   const shown: Record<string, boolean> = {};
   for (const width of [320, 375, 1280]) {
     for (const scale of [1, 1.25, 1.5, 1.6, 2] as const) {
-      await page.setViewportSize({ width, height: 700 });
+      await resize(page, { width, height: 700 });
       await textScale(page, scale);
       await settle(page);
       const m = await email.evaluate((n: HTMLInputElement) => {
