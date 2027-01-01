@@ -19,15 +19,18 @@ export async function answerWithLongList(
     id: string;
     name: string;
   }[];
-  const body = JSON.stringify(
-    Array.from({ length: count }, (_, i) => {
-      const from = seed[i % seed.length];
-      const n = String(i + 1).padStart(2, '0');
-      return { ...from, id: `${from.id.slice(0, -2)}${n}`, name: `${from.name} ${n}` };
-    }),
-  );
+  const body = JSON.stringify(longList(seed, count));
   await page.route(
     (url) => url.pathname === endpoint,
     (route) => route.fulfill({ contentType: 'application/json', body }),
   );
+}
+
+/** Keep ids the same length even past tile 99. */
+export function longList<T extends { id: string; name: string }>(seed: T[], count: number) {
+  return Array.from({ length: count }, (_, i) => {
+    const from = seed[i % seed.length];
+    const n = String(i + 1).padStart(2, '0');
+    return { ...from, id: from.id.slice(0, -n.length) + n, name: `${from.name} ${n}` };
+  });
 }
