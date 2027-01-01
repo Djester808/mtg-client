@@ -111,6 +111,14 @@
 
   @include from($bp-wide) {
     .detail-header.has-commander:not(.compact) {
+      // A short deck name asks for less than the title block's usual 21rem, and the words of
+      // the commander button come before the tags (MtgEngine#1194): 15rem is still a field
+      // to rename in.
+      .deck-identity {
+        html:not([data-large-text]) & {
+          flex-basis: 15rem;
+        }
+      }
       .deck-controls,
       .deck-actions {
         flex: none;
@@ -126,7 +134,7 @@
           flex-wrap: nowrap;
           .deck-identity {
             flex: 0 1 max-content;
-            min-width: 21rem;
+            min-width: 15rem;
           }
         }
         .deck-controls {
@@ -232,15 +240,6 @@
       }
       .deck-line--actions > .deck-insights-btn {
         flex-basis: max-content;
-      }
-      // With display: contents, the empty rows need the same wrapping opportunities
-      // as their labelled controls. Allow two lines for the format and verdict.
-      .deck-line--facts[aria-hidden] > .deck-status-btn {
-        flex-basis: 100%;
-        min-height: max(var(--ctl-h), 2em + 10px);
-      }
-      .deck-line--actions[aria-hidden] > .deck-insights-btn {
-        flex-basis: 7.5em;
       }
     }
   }
@@ -497,10 +496,9 @@
     @include ctl-button-variant(primary);
   }
 
-  // Reserve the same rows while loading, without putting disabled controls in Tab order.
-  .deck-line--title > .deck-btn[aria-hidden],
-  .deck-meta-line[aria-hidden],
-  .deck-line[aria-hidden] {
+  // A deck on its way: its stand-in keeps the room of all it will say, unseen and out of Tab
+  // order (MtgEngine#1194). The way back, the name and a known cover are real already.
+  .detail-header.is-awaited :is(.deck-btn, .header-add-btn, .deck-meta-line, .rename-btn) {
     visibility: hidden;
   }
 
