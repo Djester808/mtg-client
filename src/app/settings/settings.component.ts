@@ -6,6 +6,11 @@ import { RouterLink } from '@angular/router';
 import { BreakpointsService } from '../shared/breakpoints.service';
 import { EmailVerificationService } from '../services/email-verification.service';
 import { STARTUP_DESTINATIONS, UiPreferencesService } from '../services/ui-preferences.service';
+import { SearchInputComponent } from '../components/search-input/search-input.component';
+import {
+  SelectMenuComponent,
+  SelectMenuOption,
+} from '../components/select-menu/select-menu.component';
 
 interface Setting {
   id: string;
@@ -76,7 +81,14 @@ const SETTINGS: Setting[] = [
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [AccountNavComponent, CommonModule, FormsModule, RouterLink],
+  imports: [
+    AccountNavComponent,
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    SearchInputComponent,
+    SelectMenuComponent,
+  ],
   templateUrl: './settings.component.html',
   styleUrls: ['./settings.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -88,7 +100,15 @@ export class SettingsComponent {
   readonly query = signal('');
   readonly category = signal<string | null>(null);
   readonly categories = ['Account', 'Accessibility', 'Navigation', 'About'];
-  readonly destinations = STARTUP_DESTINATIONS;
+  readonly startupOptions: SelectMenuOption[] = STARTUP_DESTINATIONS.map((d) => ({
+    value: d.path,
+    label: d.label,
+  }));
+  readonly navigationOptions: SelectMenuOption[] = [
+    { value: 'top', label: 'Top bar' },
+    { value: 'compact', label: 'Compact sidebar' },
+    { value: 'expanded', label: 'Expanded sidebar' },
+  ];
   readonly showCategories = computed(
     () => !this.query().trim() && (!this.breakpoints.isPhone() || !this.category()),
   );

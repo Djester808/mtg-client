@@ -14,18 +14,31 @@
       </p>
       <form *ngIf="!me.emailVerified" #form="ngForm" (ngSubmit)="verify()">
         <p>Enter the six-digit code we emailed you. A code expires after 10 minutes.</p>
-        <label for="verification-code">Six-digit email code</label
-        ><input
-          id="verification-code"
-          name="code"
-          [(ngModel)]="code"
-          required
-          pattern="[0-9]{6}"
-          maxlength="6"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          [attr.aria-describedby]="error() ? 'verification-error' : null"
-        />
+        <div class="field-group verification-field">
+          <label class="field-label" for="verification-code">Six-digit email code</label>
+          <input
+            class="code-field"
+            id="verification-code"
+            name="code"
+            [(ngModel)]="code"
+            #codeModel="ngModel"
+            required
+            pattern="[0-9]{6}"
+            maxlength="6"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            [attr.aria-invalid]="faults.bad('verification-code', codeModel) || null"
+            [attr.aria-describedby]="
+              faults.text('verification-code', codeModel, 'x') ? 'verification-error' : null
+            "
+          />
+          <!-- Always in the page, so a sentence written into it is announced. -->
+          <p class="field-error" id="verification-error" role="alert">
+            @if (faults.text('verification-code', codeModel, 'Enter all six digits.'); as text) {
+              <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
+            }
+          </p>
+        </div>
         <div class="account-actions">
           <button [disabled]="busy() || form.invalid">Verify email</button
           ><button
@@ -52,7 +65,6 @@
         (action)="verification.refresh()"
       />
     </ng-template>
-    <p class="account-error" id="verification-error" role="alert">{{ error() }}</p>
     <p class="account-notice" role="status">{{ notice() }}</p>
   </section>
 </div>

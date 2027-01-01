@@ -3,14 +3,14 @@
   <header>
     <h1>Settings</h1>
     <p>Make Compleat work for you.</p>
-    <label for="settings-search">Search settings</label
-    ><input
-      id="settings-search"
-      type="search"
-      [ngModel]="query()"
-      (ngModelChange)="query.set($event)"
+    <app-search-input
+      class="is-field settings-search"
+      ariaLabel="Search settings"
       placeholder="Text, motion, account…"
-    />
+      [value]="query()"
+      [debounceMs]="0"
+      (valueChange)="query.set($event)"
+    ></app-search-input>
   </header>
   <p role="status" *ngIf="!preferences.saved()">
     These settings could not be saved on this device. They will last until you close the app.
@@ -99,26 +99,24 @@
               Undo reset
             </button>
           </div>
-          <label *ngSwitchCase="'startup'"
-            >Startup screen<select
-              [ngModel]="preferences.state().startup"
-              (ngModelChange)="preferences.update({ startup: $event })"
-            >
-              <option *ngFor="let destination of destinations" [value]="destination.path">
-                {{ destination.label }}
-              </option>
-            </select></label
-          >
-          <label *ngSwitchCase="'navigation'"
-            >Desktop navigation<select
-              [ngModel]="preferences.state().navigation"
-              (ngModelChange)="setNavigation($event)"
-            >
-              <option value="top">Top bar</option>
-              <option value="compact">Compact sidebar</option>
-              <option value="expanded">Expanded sidebar</option>
-            </select></label
-          >
+          <div class="setting-field" *ngSwitchCase="'startup'">
+            <span class="field-label">Startup screen</span>
+            <app-select-menu
+              ariaLabel="Startup screen"
+              [options]="startupOptions"
+              [value]="preferences.state().startup"
+              (valueChange)="preferences.update({ startup: $event })"
+            ></app-select-menu>
+          </div>
+          <div class="setting-field" *ngSwitchCase="'navigation'">
+            <span class="field-label">Desktop navigation</span>
+            <app-select-menu
+              ariaLabel="Desktop navigation"
+              [options]="navigationOptions"
+              [value]="preferences.state().navigation"
+              (valueChange)="setNavigation($event)"
+            ></app-select-menu>
+          </div>
           <p *ngSwitchCase="'about'">
             Compleat · Browser app 0.1.0<br />Card data and artwork from Scryfall. Mana symbols from
             Mana (SIL Open Font License). Not affiliated with Wizards of the Coast.

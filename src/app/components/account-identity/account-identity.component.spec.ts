@@ -71,7 +71,7 @@ describe('Account identity and privacy', () => {
     c.username = 'Taken';
     c.checkUsername();
     http.expectOne('/api/account/username-available?username=Taken').flush({ available: false });
-    expect(c.error()).toContain('taken');
+    expect(c.faults.text('new-username')).toBe('That username is taken.');
     c.checkUsername();
     http
       .expectOne('/api/account/username-available?username=Taken')
@@ -82,7 +82,7 @@ describe('Account identity and privacy', () => {
     c.changeUsername();
     http.expectOne('/api/account/username').flush({}, { status: 400, statusText: 'Bad' });
     expect(c.busy()).toBeFalse();
-    expect(c.error()).toBeTruthy();
+    expect(c.faults.text('new-username')).toBe('Username could not be changed.');
     f.destroy();
   });
   it('retries loading privacy and guards toggles before it is known', () => {

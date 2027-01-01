@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
 import { SettingsComponent } from './settings.component';
 import { BreakpointsService } from '../shared/breakpoints.service';
 import { UI_PREFERENCES_KEY } from '../services/ui-preferences.service';
@@ -67,6 +69,25 @@ describe('Searchable settings', () => {
     });
   });
   afterEach(() => localStorage.removeItem(UI_PREFERENCES_KEY));
+  it('offers both choices in the shared dropdown and saves the picked value', () => {
+    const fixture = TestBed.createComponent(SettingsComponent);
+    const page = fixture.componentInstance;
+    page.category.set('Navigation');
+    fixture.detectChanges();
+    const menus = fixture.debugElement.queryAll(By.directive(SelectMenuComponent));
+    expect(menus.map((m) => m.componentInstance.ariaLabel)).toEqual([
+      'Startup screen',
+      'Desktop navigation',
+    ]);
+    expect(fixture.nativeElement.querySelector('select')).toBeNull();
+    menus[0].componentInstance.valueChange.emit('/tools');
+    menus[1].componentInstance.valueChange.emit('compact');
+    expect(page.preferences.state()).toEqual(
+      jasmine.objectContaining({ startup: '/tools', navigation: 'compact' }),
+    );
+    page.preferences.update({ startup: '/', navigation: 'top' });
+    fixture.destroy();
+  });
   it('searches across categories and supports phone category navigation', () => {
     const fixture = TestBed.createComponent(SettingsComponent);
     fixture.detectChanges();

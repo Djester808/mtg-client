@@ -1,6 +1,7 @@
 @use '../../styles/preferences' as *;
-@use '../../styles/detail-page' as *;
 @use '../../styles/breakpoints' as *;
+@use '../../styles/controls' as *;
+@use '../../styles/form-controls' as *;
 
 .account-page {
   @include preferences-page;
@@ -25,14 +26,28 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 16px;
   }
+  // One field each: label, box, then what is wrong with it (MtgEngine#893).
   input {
-    @include filter-input;
-    width: 100%;
-    min-height: 44px;
-    padding: 10px 12px;
-    font: inherit;
+    @include ctl-field;
+    @include field-size(260px);
+  }
+  // An address is longer than a name.
+  input.email-field {
+    width: calc(320px * var(--text-scale, 1));
+    @include upto($bp-phone) {
+      width: 100%;
+    }
+  }
+  // A code is a number: a small box on every screen. Six digits at 16 px need the padding.
+  input.code-field {
+    width: calc(88px * var(--text-scale, 1));
+    padding-inline: 8px;
+  }
+  .field-group p.field-error {
+    margin: 0;
+    color: var(--danger-text);
   }
   button {
     @include preferences-action;
@@ -97,12 +112,6 @@
   margin: 0;
   color: var(--text-dim);
   font-size: calc(13px * var(--text-scale, 1));
-}
-.account-page label {
-  font: 700 calc(var(--type-min) * var(--text-scale, 1)) var(--font-display);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
 }
 .account-page header a {
   @include preferences-action;

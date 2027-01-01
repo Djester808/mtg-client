@@ -6,6 +6,7 @@ import { AccountApiService } from '../../services/account-api.service';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
+import { FieldFaults } from '../../utils/field-faults';
 @Component({
   selector: 'app-account-identity',
   standalone: true,
@@ -15,6 +16,7 @@ import { LoadErrorComponent } from '../load-error/load-error.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccountIdentityComponent implements OnInit {
+  readonly faults = new FieldFaults();
   username = '';
   password = '';
   readonly available = signal<string | null>(null);
@@ -52,17 +54,18 @@ export class AccountIdentityComponent implements OnInit {
     const checked = this.username.trim();
     this.busy.set(true);
     this.error.set('');
+    this.faults.clear();
     this.available.set(null);
     this.api.usernameAvailable(checked).subscribe({
       next: (result) => {
         this.busy.set(false);
         if (this.username.trim() !== checked) return;
         if (result.available) this.available.set(checked);
-        else this.error.set('That username is taken.');
+        else this.faults.say('new-username', 'That username is taken.');
       },
       error: (e) => {
         this.busy.set(false);
-        this.error.set(describeHttpError(e, 'Could not check that username.'));
+        this.faults.set('new-username', e, 'Could not check that username.');
       },
     });
   }
@@ -70,6 +73,7 @@ export class AccountIdentityComponent implements OnInit {
     if (this.busy() || this.available() !== this.username.trim() || !this.password) return;
     this.busy.set(true);
     this.error.set('');
+    this.faults.clear();
     this.api.changeUsername(this.username.trim(), this.password).subscribe({
       next: () => {
         this.password = '';
@@ -78,7 +82,8 @@ export class AccountIdentityComponent implements OnInit {
       },
       error: (e) => {
         this.busy.set(false);
-        this.error.set(describeHttpError(e, 'Username could not be changed.'));
+        const about = /password/i.test(describeHttpError(e)) ? 'username-password' : 'new-username';
+        this.faults.set(about, e, 'Username could not be changed.');
       },
     });
   }
