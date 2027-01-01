@@ -72,7 +72,10 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
   await move.press('Enter');
   await expect(dialog.getByRole('radio')).toHaveCount(9);
   await search.fill('trade');
+  // The shared search field's clear button stands between the field and the choices.
   await search.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Clear search' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
   const confirm = dialog.getByRole('button', { name: 'Move to Trade binder' });
   await expect(confirm).toBeInViewport({ ratio: 1 });
