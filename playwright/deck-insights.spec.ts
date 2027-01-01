@@ -15,6 +15,7 @@ import {
   resize,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
+import { brokenTableWords, showTables } from './support/insights';
 import fixture from './fixtures/deck-detail.json';
 const panel = 'app-deck-insights';
 const article = (key: string) => panel + ' [data-section="' + key + '"]';
@@ -214,10 +215,7 @@ test('the summary scrolls away on a short screen', async ({ page, context }, inf
   expect(after[0]).toBeCloseTo(before[0], 0);
   expect(after[1]).toBeCloseTo(before[1] - 120, 0);
 });
-test('on a phone held sideways the curve keeps its own height', async ({
-  page,
-  context,
-}, info) => {
+test('on a phone held sideways the curve keeps its own height', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'se-375');
   await start(page, context, (deck) => {
     // Every color, so that the card beside the curve is tall.
@@ -334,21 +332,22 @@ for (const face of ['system', 'dejavu'] as const) {
         });
         expect(broken, where).toEqual([]);
         // A share leaves its count only where the two do not fit side by side.
-        const parted = await page.locator(article('colorBalance') + ' tbody td').evaluateAll((all) =>
-          all.filter((td) => {
-            const [count, share] = [td.querySelector('b'), td.querySelector('b + span')];
-            if (!count || !share?.textContent) return false;
-            // The words' own boxes: a block share is as wide as its cell.
-            const words = (e: Element) => {
-              const range = document.createRange();
-              range.selectNodeContents(e);
-              return range.getBoundingClientRect();
-            };
-            const a = words(count);
-            const b = words(share);
-            const gap = parseFloat(getComputedStyle(td).fontSize);
-            return b.top >= a.bottom - 1 && a.width + b.width + gap <= td.clientWidth;
-          }).length,
+        const parted = await page.locator(article('colorBalance') + ' tbody td').evaluateAll(
+          (all) =>
+            all.filter((td) => {
+              const [count, share] = [td.querySelector('b'), td.querySelector('b + span')];
+              if (!count || !share?.textContent) return false;
+              // The words' own boxes: a block share is as wide as its cell.
+              const words = (e: Element) => {
+                const range = document.createRange();
+                range.selectNodeContents(e);
+                return range.getBoundingClientRect();
+              };
+              const a = words(count);
+              const b = words(share);
+              const gap = parseFloat(getComputedStyle(td).fontSize);
+              return b.top >= a.bottom - 1 && a.width + b.width + gap <= td.clientWidth;
+            }).length,
         );
         expect(parted, where).toBe(0);
         await noCutText(page, article('colorBalance'), { where });
@@ -629,3 +628,24 @@ test('Color balance rows are one control high', async ({ page, context }, info) 
     expect(button).toBeCloseTo(height, 0);
   }
 });
+for (const face of ['system', 'dejavu'] as const)
+  test(
+    'no deck table breaks a word or runs its headings together in ' + face,
+    async ({ page, context }, info) => {
+      test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+      test.setTimeout(180000);
+      await fonts(page, face);
+      await start(page, context);
+      await showTables(page, panel);
+      await expect(page.locator(panel + ' app-insight-table table')).not.toHaveCount(0);
+      await sweep(page, {
+        widths:
+          info.project.name === 'se-375' ? [320, 375, { width: 667, height: 375 }] : [1280, 1920],
+        scales: [1, 1.6, 2],
+        each: async ({ where }) => {
+          expect.soft(await brokenTableWords(page, panel), where).toEqual([]);
+          await noOverlappingText(page, panel + ' app-insight-table', { where });
+        },
+      });
+    },
+  );

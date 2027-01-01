@@ -16,9 +16,20 @@ import {
   noCutText,
   noOverlappingText,
   noSmallText,
+  fonts,
 } from './support/kit';
 import { DECK_READY, openInsights } from './support/deck-page';
-import { artCards, spaced, open, scope, sections, point, showAll } from './support/insights';
+import {
+  artCards,
+  spaced,
+  open,
+  scope,
+  sections,
+  point,
+  showAll,
+  brokenTableWords,
+  showTables,
+} from './support/insights';
 test('Bars share table marks and fade only on choice', async ({ page }, info) => {
   // The reduced-motion project starts with the preference on; this test switches it itself.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1525,3 +1536,26 @@ test('Deck Rarity offers the shared donut and its legend', async ({ page, contex
   await settleLayout(page);
   await capture(page, 'deck-stats', pie);
 });
+for (const face of ['system', 'dejavu'] as const)
+  test(
+    'no table breaks a word or runs its headings together in ' + face,
+    async ({ page }, info) => {
+      test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+      test.setTimeout(180000);
+      await fonts(page, face);
+      await open(page);
+      await showAll(page);
+      await showTables(page, scope);
+      await expect(page.locator(scope + ' app-insight-table table')).not.toHaveCount(0);
+      await sweep(page, {
+        widths:
+          info.project.name === 'se-375' ? [320, 375, { width: 667, height: 375 }] : [1280, 1920],
+        scales: [1, 1.6, 2],
+        each: async ({ where }) => {
+          await showAll(page);
+          expect.soft(await brokenTableWords(page, scope), where).toEqual([]);
+          await noOverlappingText(page, scope + ' app-insight-table', { where });
+        },
+      });
+    },
+  );
