@@ -15,6 +15,7 @@
     </div>
     <button
       class="create-btn"
+      [class.is-secondary]="(view$ | async) === 'empty'"
       aria-label="New Collection"
       appNeedsConnection
       (click)="openCreateForm()"

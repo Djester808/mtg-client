@@ -77,7 +77,7 @@
     grid-area: 1 / 1;
   }
 
-  &::after {
+  &:not(.sign-in)::after {
     content: 'Trying again…';
     visibility: hidden;
   }
