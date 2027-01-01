@@ -11,6 +11,11 @@ import { signal } from '@angular/core';
 const pressed = signal(false);
 let listening = false;
 
+/** Nothing is held down any more. Also for the test runner, between one spec and the next. */
+export function endPress(): void {
+  pressed.set(false);
+}
+
 function listen(): void {
   if (listening) return;
   listening = true;
@@ -22,6 +27,9 @@ function listen(): void {
   for (const type of ['pointerdown', 'mousedown'] as const) addEventListener(type, down, true);
   for (const type of ['pointerup', 'mouseup', 'pointercancel', 'dragend', 'contextmenu'] as const)
     addEventListener(type, up, true);
+  // Let go outside the window, the release never arrives here. Not captured: a field losing
+  // focus to the press itself is also a `blur`, and that one must not end it.
+  addEventListener('blur', () => endPress());
 }
 
 /** What a screen shows of each sentence: while a press is on, what it showed before it. */

@@ -272,7 +272,14 @@ test('Send new code takes a press that leaves half a code behind', async ({ page
     signedIn: true,
   });
   await page.locator('#verification-code').fill('12');
-  await press(page, page.locator('.verification-resend'));
+  const resend = page.locator('.verification-resend');
+  // A finger moves focus on the emulated mousedown, after its own pointerup: tap for real.
+  if (phone(page)) {
+    await resend.scrollIntoViewIfNeeded();
+    await settle(page);
+    const box = (await resend.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  } else await press(page, resend);
   await expect.poll(() => sent).toBe(1);
 });
 
@@ -292,6 +299,7 @@ test('the deck privacy button takes a press that leaves a short name behind', as
   page,
   context,
 }) => {
+  test.skip(phone(page), 'on one column the button is too far down to move: proves nothing there');
   await security(page, context);
   let saved = 0;
   await page.route('**/api/account/deck-privacy', (r) => {

@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { FieldFaults } from './field-faults';
+import { endPress } from './held-while-pressed';
 
 describe('What is said under a field', () => {
   const refusal = (status: number, detail: string) =>
@@ -55,6 +56,29 @@ describe('What is said under a field', () => {
       expect(faults.text('new', typed, 'New.')).toBe('New.');
       done();
     });
+  });
+
+  const pointerDown = () =>
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+
+  it('shows a sentence after a press that was never released is ended', () => {
+    const faults = new FieldFaults();
+    pointerDown();
+    expect(faults.text('code', typed, 'Held.')).toBe('');
+    endPress();
+    expect(faults.text('code', typed, 'Held.')).toBe('Held.');
+  });
+
+  it('ends the press when the window loses focus, not when a field does', () => {
+    const faults = new FieldFaults();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    pointerDown();
+    field.blur();
+    expect(faults.text('code', typed, 'Held.')).withContext('a field blurred').toBe('');
+    window.dispatchEvent(new FocusEvent('blur'));
+    expect(faults.text('code', typed, 'Held.')).toBe('Held.');
+    field.remove();
   });
 
   it('says the field own rule only once something was typed and the field left', () => {

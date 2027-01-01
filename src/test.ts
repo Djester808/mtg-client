@@ -6,6 +6,7 @@ import {
   platformBrowserDynamicTesting,
 } from '@angular/platform-browser-dynamic/testing';
 import { forgetWaits } from './app/utils/http-error.utils';
+import { endPress } from './app/utils/held-while-pressed';
 
 getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
 
@@ -15,6 +16,8 @@ getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDyn
 jasmine.getEnv().addReporter({
   specDone() {
     forgetWaits();
+    // A spec that presses and never releases would hold the next one's sentences back.
+    endPress();
     // Karma has one history for every spec. A mark left on it would open the drawer in the next.
     if (history.state?.deckCommander)
       history.replaceState({ ...history.state, deckCommander: undefined }, '');
