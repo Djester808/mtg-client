@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { type Page, type TestInfo } from '@playwright/test';
 import {
   capture,
+  ctlHeight,
   expect,
   fonts,
   noCutText,
@@ -13,6 +14,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { edgeContrast } from './support/edge';
 import { exploreApi, PAGES } from './support/explore-api';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { submitLogin } from './support/login-form';
@@ -47,11 +49,15 @@ async function offered(page: Page, info: TestInfo, words: string, name: string, 
   }
   await expect(page.getByText(/please retry|Failed to copy|did not go through/i)).toHaveCount(0);
   await expect(button).toBeFocused();
+  // Explore's controls take the form's edge, 3:1 against what is behind them (WCAG 1.4.11).
+  if (new URL(page.url()).pathname.startsWith('/explore'))
+    for (const one of await panel.locator('button').all())
+      expect(await edgeContrast(one), await one.innerText()).toBeGreaterThanOrEqual(3);
   async function picture(file: string) {
     await settleLayout(page);
     await expect(button).toBeInViewport({ ratio: 0.99 });
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(
-      info.project.use.hasTouch ? 44 : 36,
+      ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width),
     );
     await noHorizontalScroll(page, file);
     await noCutText(page, 'app-load-error .le-text', { where: file });
@@ -106,6 +112,10 @@ for (const face of ['dejavu', 'system'] as const) {
       await dialog.getByRole('button', { name: 'Add card' }).click();
       await offered(page, info, 'Sign in to add this card', 'add-' + face);
       await expect(dialog.getByRole('button', { name: 'Add card' })).toHaveCount(0);
+      // Closing hands the keyboard to what stands where the card's button was.
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('a.add-card:focus')).toHaveCount(1);
     },
   );
 

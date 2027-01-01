@@ -389,6 +389,10 @@
     }
   }
 }
+// An ended session's panel: its buttons take the form's edge, as the dialog's others do.
+.ended-offer {
+  @include form-edge;
+}
 // A card's button, signed in or out, and the signed-out link to copy the deck: one shared
 // control, as high as the fields (MtgEngine#1199).
 .explore-page {

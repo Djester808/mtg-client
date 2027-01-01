@@ -7,7 +7,7 @@ import {
 } from '../../models/card.models';
 import { collectionValuation } from '../../models/collection-valuation';
 import { FinishCounts, finishTotal } from '../../models/card-finishes';
-import { CollectionActions, LoadFailure } from './collection.actions';
+import { CollectionActions, CollectionReadFailure } from './collection.actions';
 
 const countsOf = ({ quantity, quantityFoil, quantityEtched }: CollectionCardDto): FinishCounts => ({
   quantity,
@@ -29,10 +29,10 @@ export interface CollectionState {
    * the detail's error and the page went blank instead of saying it had not loaded.
    */
   listLoading: boolean;
-  listError: LoadFailure | null;
+  listError: CollectionReadFailure | null;
   detailLoading: boolean;
   /** Carries the id so a failure for one collection is never shown on another. */
-  detailError: (LoadFailure & { id: string }) | null;
+  detailError: (CollectionReadFailure & { id: string }) | null;
   /** Why the server refused this collection's last query, shown in its filter bar. */
   queryNotice: { id: string; message: string } | null;
   /** In-flight optimistic card updates, counted per card id. See updateCardSuccess. */

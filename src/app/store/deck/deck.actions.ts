@@ -11,6 +11,7 @@ import {
   DeckLegalityDto,
   UpdateDeckRequest,
 } from '../../services/deck-api.service';
+import { FailureKind } from '../../utils/http-error.utils';
 
 export const DeckActions = createActionGroup({
   source: 'Deck',
@@ -18,12 +19,17 @@ export const DeckActions = createActionGroup({
     // Load all
     'Load Decks': emptyProps(),
     'Load Decks Success': props<{ decks: DeckDto[] }>(),
-    'Load Decks Failure': props<{ error: string; status?: number }>(),
+    'Load Decks Failure': props<{ error: string; status?: number; kind?: FailureKind }>(),
 
     // Load one
     'Load Deck': props<{ id: string }>(),
     'Load Deck Success': props<{ deck: DeckDetailDto }>(),
-    'Load Deck Failure': props<{ id: string; status: number; error: string }>(),
+    'Load Deck Failure': props<{
+      id: string;
+      status: number;
+      error: string;
+      kind?: FailureKind;
+    }>(),
 
     // Create
     'Create Deck': props<{

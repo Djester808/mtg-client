@@ -188,8 +188,8 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     );
   }
 
-  /** What failed, in the page's own words. */
-  @Input({ required: true }) heading = '';
+  /** What failed, in the page's own words. A 'sign-in' failure shows its own instead. */
+  @Input() heading = '';
   /** How to recover. Without one, the failure's own words. */
   @Input() message = '';
   /** What failed, as its kind: a 'sign-in' one offers Sign in in place of the action. */

@@ -773,7 +773,9 @@ describe('DeckListComponent — offline', () => {
     TestBed.inject(OfflineNoticeService).showingSaved(1);
     TestBed.inject(ActionsSubject).next(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
     TestBed.inject(OfflineNoticeService).reachedServer();
-    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksFailure({ error: 'No', status: 401 }));
+    TestBed.inject(ActionsSubject).next(
+      DeckActions.loadDecksFailure({ error: 'No', status: 401, kind: 'sign-in' }),
+    );
     ctx.store.setState({
       deck: { ...INITIAL_STATE.deck, decks: [makeDeck()], listFailure: failure },
     });

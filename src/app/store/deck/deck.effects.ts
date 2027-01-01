@@ -37,7 +37,7 @@ import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
-import { describeHttpError, loadFailure, signInMessage } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, signInOnly } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 /** How long a deck check may take before it is said to have failed. */
@@ -62,6 +62,7 @@ export class DeckEffects {
                 DeckActions.loadDecksFailure({
                   error: loadFailure(err).message || describeHttpError(err),
                   status: err?.status,
+                  kind: loadFailure(err).kind,
                 }),
               ),
             ),
@@ -244,6 +245,7 @@ export class DeckEffects {
                 id,
                 status: err?.status ?? 0,
                 error: loadFailure(err).message || describeHttpError(err),
+                kind: loadFailure(err).kind,
               }),
             ),
           ),
@@ -271,6 +273,7 @@ export class DeckEffects {
                 id,
                 status: err?.status ?? 0,
                 error: loadFailure(err).message || describeHttpError(err),
+                kind: loadFailure(err).kind,
               }),
             ),
           ),
@@ -497,7 +500,7 @@ export class DeckEffects {
               DeckActions.refreshLegalityFailure({
                 deckId,
                 error: loadFailure(err).message || describeHttpError(err),
-                ...(signInMessage(err) && { kind: 'sign-in' as const }),
+                ...signInOnly(loadFailure(err)),
               }),
             ),
           ),

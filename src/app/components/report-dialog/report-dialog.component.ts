@@ -190,7 +190,6 @@ export class ReportDialogComponent implements OnInit, OnDestroy {
             this.kind !== 'Profile' &&
             this.offer.take(
               err,
-              'The report did not send',
               `Sign in to report this ${this.kind === 'Post' ? 'deck' : 'comment'}`,
               this.kind === 'Comment' ? this.targetId : undefined,
             );

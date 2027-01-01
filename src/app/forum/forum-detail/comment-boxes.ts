@@ -1,4 +1,13 @@
-import { ChangeDetectorRef, Directive, ElementRef, HostListener, inject } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Directive,
+  ElementRef,
+  HostListener,
+  computed,
+  inject,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { SignInOffer } from '../../services/sign-in-offer.service';
 import { ScannedActionsSubject, Store } from '@ngrx/store';
 import { Observable, takeUntil } from 'rxjs';
 import { AppState } from '../../store';
@@ -38,6 +47,14 @@ export abstract class CommentBoxes {
   private readonly drafts = inject(OwnerDraftsService);
   /** Absent under a mock store, where nothing is ever answered. */
   private readonly answers = inject(ScannedActionsSubject, { optional: true });
+  /** A copy, report or hide that an ended session refused. */
+  readonly offer = inject(SignInOffer);
+  private readonly post = toSignal(this.sends.select(selectActiveForumPost));
+  /** The refused action the header answers for: a comment's own stands at that comment. */
+  readonly refusedAbove = computed(() => {
+    const refused = this.offer.refused();
+    return this.post()?.comments.some((c) => c.id === refused?.at) ? null : refused;
+  });
 
   protected postId = '';
   editingCommentId: string | null = null;

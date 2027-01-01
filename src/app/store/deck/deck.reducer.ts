@@ -4,7 +4,7 @@ import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
-import { LoadFailure, saysMore } from '../../utils/http-error.utils';
+import { FailureKind, LoadFailure, saysMore, signInOnly } from '../../utils/http-error.utils';
 import { changesVerdict, unjudged } from './deck-check';
 
 type MetaEdit = Omit<ReturnType<typeof DeckActions.updateDeckMeta>, 'type'>;
@@ -144,13 +144,13 @@ function failCheck(
   };
 }
 
-const signInKind = (status: number) => (status === 401 ? ('sign-in' as const) : undefined);
-
 /** Why a read did not load, where its words say more than the panel's own advice. */
-function readFailure(status: number | undefined, message: string): LoadFailure | undefined {
-  if (status === 401) return { kind: 'sign-in', message };
-  if (saysMore(status)) return { kind: status === 0 ? 'offline' : 'server', message };
-  return undefined;
+function readFailure(
+  kind: FailureKind | undefined,
+  status: number | undefined,
+  message: string,
+): LoadFailure | undefined {
+  return kind === 'sign-in' || saysMore(status) ? { kind: kind ?? 'server', message } : undefined;
 }
 
 /** An answer counts only for the deck as it is on screen, with nothing still being saved. */
@@ -322,12 +322,12 @@ export const deckReducer = createReducer(
   })),
   // Recorded only with nothing on screen, as for collections: a failed refresh over a loaded
   // list keeps the list, and an empty list that never loaded is not "No decks yet" (#447).
-  on(DeckActions.loadDecksFailure, (state, { error, status }) => ({
+  on(DeckActions.loadDecksFailure, (state, { error, status, kind }) => ({
     ...state,
     loading: false,
     error,
     listLoadFailed: !state.decks.length,
-    listFailure: readFailure(status, error),
+    listFailure: readFailure(kind, status, error),
   })),
 
   // A retry of the deck that failed keeps its failure until it settles, so the error panel
@@ -353,8 +353,8 @@ export const deckReducer = createReducer(
   }),
   // A deck that never reached the screen did not load; a failed refresh of one that is on
   // screen leaves it there.
-  on(DeckActions.loadDeckFailure, (state, { id, status, error }) => {
-    const failure = readFailure(status, error);
+  on(DeckActions.loadDeckFailure, (state, { id, status, error, kind }) => {
+    const failure = readFailure(kind, status, error);
     const next = {
       ...state,
       loading: false,
@@ -364,7 +364,7 @@ export const deckReducer = createReducer(
     if (!next.activeDeck?.legalityCheck) return next;
     // A failed card write is counted as out until a read brings the deck back. This read failed,
     // so drop the count: kept, it would turn away the answer to every "Try again".
-    return failCheck({ ...next, pendingCardUpdates: {} }, id, error, signInKind(status));
+    return failCheck({ ...next, pendingCardUpdates: {} }, id, error, signInOnly({ kind }).kind);
   }),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({

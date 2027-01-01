@@ -205,6 +205,10 @@ export interface LoadFailure {
   search?: true;
 }
 
+/** What an action or state keeps of a failure that needs a session; nothing of any other. */
+export const signInOnly = ({ kind }: { kind?: FailureKind }): { kind?: 'sign-in' } =>
+  kind === 'sign-in' ? { kind } : {};
+
 /** An action or read that needs a session: `words` say what signing in is for. */
 export const needsSignIn = (words: string): LoadFailure => ({ kind: 'sign-in', message: words });
 

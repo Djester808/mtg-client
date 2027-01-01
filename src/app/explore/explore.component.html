@@ -96,7 +96,7 @@
         <a appSignInLink class="copy-deck">Sign in to copy this deck</a>
       }
       @if (ended() === 'copy') {
-        <app-load-error inline start takeFocus heading="Deck not copied" [failure]="offers.copy" />
+        <app-load-error inline start takeFocus class="ended-offer" [failure]="offers.copy" />
       }
     }
     @if (p.commanders.length) {
@@ -482,13 +482,16 @@
                   @if (loggedIn()) {
                     <button
                       class="add-card"
+                      [attr.data-add]="entry.card.oracleId"
                       (click)="openAdd(entry)"
                       [attr.aria-label]="'Add ' + entry.name + ' to a deck'"
                     >
                       + Deck
                     </button>
                   } @else {
-                    <a appSignInLink class="add-card">Sign in to add</a>
+                    <a appSignInLink class="add-card" [attr.data-add]="entry.card.oracleId"
+                      >Sign in to add</a
+                    >
                   }
                 }
               </div>
@@ -531,6 +534,7 @@
       aria-modal="true"
       aria-labelledby="add-title"
       appDialogFocus
+      returnFocusTo="[data-add='{{ entry.card?.oracleId }}']"
       (keydown.escape)="pending.set(null)"
     >
       <h2 id="add-title">Add to a deck</h2>
@@ -539,7 +543,7 @@
         <app-load-error
           inline
           dialog
-          [heading]="ended() === 'add' ? 'Card not added' : 'Decks didn\'t load'"
+          class="ended-offer"
           [failure]="offer"
           [takeFocus]="ended() === 'add'"
           cancelLabel="Cancel"
