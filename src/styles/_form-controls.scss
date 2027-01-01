@@ -6,11 +6,18 @@
 /// size itself beside its button uses this too; none raises it.
 $select-fit-max: 240px;
 
+/// OWNER 2027-01-01, the bulk edit window only (MtgEngine#1207): every field and dropdown under
+/// this element is as wide as its line, past `field-size` and `$select-fit-max`.
+/// `tools/check-fields.js` fails any other caller.
+@mixin owner-full-width {
+  --owner-full-width: 100%;
+}
+
 /// The size of a labelled form field under the field rules (MtgEngine#893): on a desktop the
 /// width follows what is typed into it (`$width`), a phone fills the line, and the box grows
 /// with the reader's text. Include it after `ctl-field`, which draws the field.
 @mixin field-size($width) {
-  width: calc(#{$width} * var(--text-scale, 1));
+  width: var(--owner-full-width, calc(#{$width} * var(--text-scale, 1)));
   max-width: 100%;
   min-width: 0;
   height: auto;

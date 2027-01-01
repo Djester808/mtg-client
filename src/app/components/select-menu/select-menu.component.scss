@@ -9,6 +9,8 @@
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
+  // `--owner-full-width` is set only by `owner-full-width` (the bulk edit window).
+  width: var(--owner-full-width, auto);
   min-width: 0;
   max-width: 100%;
 }
@@ -17,13 +19,13 @@
   display: flex;
   align-items: center;
   gap: var(--asm-gap, 8px);
-  width: fit-content;
-  max-width: min($select-fit-max, 100%);
+  width: var(--owner-full-width, fit-content);
+  max-width: var(--owner-full-width, min($select-fit-max, 100%));
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
   // Two 20px lines plus the border fit the 44px touch control alongside other actions.
-  padding-block: 1px;
+  padding-block: var(--asm-pad-y, 1px);
   padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
   text-transform: none;
   letter-spacing: normal;
@@ -69,7 +71,7 @@
   }
 }
 :host-context([data-large-text]) button.asm-btn[aria-expanded]:where(:not(.fit-options)) {
-  padding-block: 4px;
+  padding-block: var(--asm-pad-y, 4px);
 }
 .asm-chev {
   flex: none;

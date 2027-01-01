@@ -4,7 +4,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { fieldSelectors, scan, errors } = require('./check-fields');
+const { fieldSelectors, scan, errors, fullWidthErrors } = require('./check-fields');
 
 const one = (html, scss = '', global = '', selector = 'app-a') =>
   scan([{ file: 'a.html', html, scss, selector }], global)['a.html'];
@@ -220,6 +220,44 @@ function repository(t, html) {
     });
   return { write, run };
 }
+
+const WINDOW =
+  'src/app/components/collection-bulk-tools/collection-bulk-tools.component.scss';
+const HOME = 'src/styles/_form-controls.scss';
+const sheet = (file, scss) => ({ file, scss });
+const takes = '.bulk-body { @include owner-full-width; }';
+
+test('the full-width opt-out is allowed in the bulk edit window alone', () => {
+  const home = sheet(HOME, '@mixin owner-full-width { --owner-full-width: 100%; }');
+  assert.deepEqual(fullWidthErrors([home, sheet(WINDOW, takes)]), []);
+  for (const scss of [
+    takes,
+    '.a { @include forms.owner-full-width; }',
+    '.a { --owner-full-width: 100%; }',
+  ]) {
+    const problems = fullWidthErrors([sheet(WINDOW, takes), sheet('src/app/x/x.scss', scss)]);
+    assert.equal(problems.length, 1, scss);
+    assert.match(problems[0], /^src\/app\/x\/x\.scss: owner-full-width is for the bulk edit/);
+  }
+  assert.deepEqual(
+    fullWidthErrors([sheet('src/app/x/x.scss', '// @include owner-full-width;')]),
+    [],
+  );
+});
+
+test('a window that stops using the opt-out must drop the exception', () => {
+  const problems = fullWidthErrors([sheet(WINDOW, '.bulk-body { color: red; }')]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /no longer uses owner-full-width/);
+});
+
+test('the script fails a second window that takes the opt-out', (t) => {
+  const repo = repository(t, '<input class="ok" />');
+  repo.write('src/app/x/y.scss', takes);
+  const result = repo.run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /y\.scss: owner-full-width is for the bulk edit window alone/);
+});
 
 test('the script reads local partials, fails with exit 1 and checks the base by itself', (t) => {
   const repo = repository(t, '<input class="ok" />');

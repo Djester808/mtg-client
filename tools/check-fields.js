@@ -313,6 +313,45 @@ function errors(found, baseline, base) {
   return base ? problems.concat(growth(baseline, base)) : problems;
 }
 
+/**
+ * OWNER 2027-01-01: one window, the bulk editor, may draw fields and dropdowns past the 260 and
+ * 240 px limits (MtgEngine#1207). `sheets` are { file, scss }; every other user of the opt-out
+ * is a problem, and so is the window no longer using it, so the name here cannot outlive it.
+ */
+const FULL_WIDTH_WINDOW =
+  'src/app/components/collection-bulk-tools/collection-bulk-tools.component.scss';
+const FULL_WIDTH_HOME = 'src/styles/_form-controls.scss';
+function fullWidthErrors(sheets) {
+  const uses = sheets
+    .filter(({ file }) => file !== FULL_WIDTH_HOME)
+    .filter(({ scss }) =>
+      /@include\s+(?:[\w-]+\.)?owner-full-width\b|--owner-full-width\s*:/.test(stripScss(scss)),
+    )
+    .map(({ file }) => file);
+  const others = uses
+    .filter((file) => file !== FULL_WIDTH_WINDOW)
+    .map((file) => file + ': owner-full-width is for the bulk edit window alone (MtgEngine#1207)');
+  const present = sheets.some(({ file }) => file === FULL_WIDTH_WINDOW);
+  if (present && !uses.includes(FULL_WIDTH_WINDOW))
+    others.push(FULL_WIDTH_WINDOW + ': no longer uses owner-full-width; remove the exception');
+  return others;
+}
+
+/** Every stylesheet under src, and each component file that writes its styles inline. */
+function styleSheets(root) {
+  const src = path.join(root, 'src');
+  return fs
+    .readdirSync(src, { recursive: true })
+    .filter((name) => /\.(scss|ts)$/.test(name) && !name.endsWith('.spec.ts'))
+    .map((name) => {
+      const file = path.join(src, name);
+      return {
+        file: path.relative(root, file).split(path.sep).join('/'),
+        scss: fs.readFileSync(file, 'utf8'),
+      };
+    });
+}
+
 function collect(root) {
   const read = (file) => fs.readFileSync(file, 'utf8');
   const app = path.join(root, 'src', 'app');
@@ -377,7 +416,7 @@ if (require.main === module) {
   const base = readBase(root, ref ?? 'origin/master', !!ref);
   if (process.argv.includes('--list')) console.log(JSON.stringify(found, null, 2));
   const baseline = JSON.parse(fs.readFileSync(path.join(root, BASELINE), 'utf8'));
-  const problems = errors(found, baseline, base);
+  const problems = errors(found, baseline, base).concat(fullWidthErrors(styleSheets(root)));
   if (problems.length) {
     console.error('check-fields:\n' + problems.join('\n'));
     process.exitCode = 1;
@@ -388,4 +427,4 @@ if (require.main === module) {
     console.log('check-fields: ' + count + ' old controls left in the baseline');
   }
 }
-module.exports = { fieldSelectors, scan, errors, collect };
+module.exports = { fieldSelectors, scan, errors, collect, fullWidthErrors };

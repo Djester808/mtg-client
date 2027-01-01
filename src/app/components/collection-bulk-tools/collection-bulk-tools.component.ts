@@ -8,6 +8,7 @@ import {
   inject,
   Injector,
   Input,
+  NgZone,
   OnChanges,
   OnDestroy,
   Output,
@@ -36,7 +37,7 @@ import {
 } from '../../services/collection-metadata-api.service';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { storedAuth } from '../../services/auth-storage';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, neverReachedApi } from '../../utils/http-error.utils';
 import { CollectionCardDto, CollectionCardsChangedDto } from '../../models/collection.models';
 import { BinderChoices } from '../collection-filters/binder-choices';
 import { BinderLocations } from '../../services/binder-locations';
@@ -64,6 +65,9 @@ const TABS: readonly Tab[] = [
   { id: 'location', label: 'Set location' },
 ];
 const UNFILED_TABS = TABS.filter((t) => t.id !== 'location');
+const asOptions = (tabs: readonly Tab[]) => tabs.map((t) => ({ value: t.id, label: t.label }));
+const TAB_OPTIONS = asOptions(TABS);
+const UNFILED_OPTIONS = asOptions(UNFILED_TABS);
 
 /** "2 foil copies". */
 function finishCopies(n: number, finish: FinishInfo): string {
@@ -155,6 +159,19 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     { value: '', label: 'Unspecified' },
   ];
   selectedTags: string[] = [];
+  tagOptions: SelectMenuOption[] = [];
+  /** The tabs' words need more than two rows, so the dropdown stands in their place. */
+  readonly compact = signal(false);
+  private chooserFocus = false;
+  private first = true;
+  private watcher?: ResizeObserver;
+  private readonly zone = inject(NgZone);
+  @ViewChild('panel') private panel?: ElementRef<HTMLElement>;
+  @ViewChild('tablist') private tablist?: ElementRef<HTMLElement>;
+  @ViewChild('form') private form?: ElementRef<HTMLElement>;
+  @ViewChild('messages') private messages?: ElementRef<HTMLElement>;
+  @ViewChild('actions') private actions?: ElementRef<HTMLElement>;
+  @ViewChild('pair') private pair?: ElementRef<HTMLElement>;
   tag = '';
   condition = 'NM';
   /**
@@ -195,6 +212,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
       }
     }
     this.selectedTags = [...tags.values()].sort();
+    this.tagOptions = this.selectedTags.map((value) => ({ value, label: value }));
   }
 
   choose(action: BulkEditAction) {
@@ -206,21 +224,68 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     else this.choices.close();
   }
 
-  tabKey(event: KeyboardEvent, index: number) {
-    const last = this.tabs.length - 1;
-    const next: Record<string, number> = {
-      Home: 0,
-      End: last,
-      ArrowLeft: index === 0 ? last : index - 1,
-      ArrowRight: index === last ? 0 : index + 1,
-    };
-    const target = next[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    if (target === index) return;
-    this.choose(this.tabs[target].id);
-    const group = (event.currentTarget as HTMLElement).parentElement!;
-    (group.children[target] as HTMLButtonElement).focus();
+  /** The same choices as the dropdown's rows, built once so the list is not rebuilt. */
+  get tabOptions(): SelectMenuOption[] {
+    return this.binder?.enabled() ? TAB_OPTIONS : UNFILED_OPTIONS;
+  }
+
+  get tabLabel(): string {
+    return TABS.find((t) => t.id === this.action)!.label;
+  }
+
+  readonly tabId = (_: number, tab: Tab) => tab.id;
+
+  chooseFrom(id: string) {
+    if (id !== this.action) this.choose(id as BulkEditAction);
+  }
+
+  /** Whether the focus last sat on the tabs or their dropdown, which swap places. */
+  @HostListener('focusin', ['$event.target'])
+  onFocusIn(target: Element) {
+    this.chooserFocus = !!target.closest('.bulk-chooser');
+  }
+
+  /**
+   * The parts only a measure can settle (MtgEngine#1207): which form of the choice is shown,
+   * the room the foot takes from a scroll into view, and a message growing the window
+   * downward rather than lifting its top.
+   */
+  @ViewChild('body') set body(body: ElementRef<HTMLElement> | undefined) {
+    this.watcher?.disconnect();
+    this.watcher = undefined;
+    if (!body) return;
+    this.first = true;
+    this.watcher = new ResizeObserver(() => this.zone.run(() => this.fit()));
+    this.watcher.observe(body.nativeElement);
+    // The body is drawn before its parts are looked up.
+    queueMicrotask(() => {
+      for (const part of [this.messages, this.actions, this.pair])
+        if (part) this.watcher?.observe(part.nativeElement);
+    });
+  }
+
+  @HostListener('window:resize')
+  fit() {
+    const panel = this.panel?.nativeElement;
+    const tablist = this.tablist?.nativeElement;
+    if (!panel || !tablist) return;
+    const compact = !tablist.getClientRects().length;
+    const swapped = compact !== this.compact();
+    if (swapped) this.compact.set(compact);
+    const strayed = this.first && !panel.contains(document.activeElement);
+    this.first = false;
+    if ((swapped && this.chooserFocus) || strayed)
+      panel
+        .querySelector<HTMLElement>(compact ? '.bulk-act button' : '#bulk-' + this.action)
+        ?.focus({ preventScroll: true });
+
+    const foot = this.actions!.nativeElement.offsetHeight || this.pair!.nativeElement.offsetHeight;
+    this.form!.nativeElement.style.scrollPaddingBottom = foot + 'px';
+
+    const message = this.messages!.nativeElement.offsetHeight;
+    panel.style.marginTop = '';
+    if (message && panel.offsetHeight + message < window.innerHeight * 0.88)
+      panel.style.marginTop = message + 'px';
   }
 
   /**
@@ -443,7 +508,12 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         error: (e) => {
           this.busy.set(false);
           this.working.set(null);
-          this.error.set(describeHttpError(e, 'The bulk edit could not be applied. Try again.'));
+          // No answer from the API says what to do; a reason it gave keeps its own words.
+          this.error.set(
+            e.status !== 504 && neverReachedApi(e)
+              ? 'Not saved. Check your connection and try again.'
+              : describeHttpError(e, 'Not saved. Try again in a moment.'),
+          );
           this.stale.set(isStaleSelection(e));
           // No answer in time: it may have happened, so the page is read again.
           if (e.status === 504 || e.status === 0) this.changed.emit(null);
@@ -451,6 +521,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
       });
   }
   ngOnDestroy() {
+    this.watcher?.disconnect();
     this.choices.close();
   }
 }
