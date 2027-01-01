@@ -84,11 +84,11 @@
     <app-explore-insights [page]="p" (preview)="viewedCard.set($event)" />
     @if (p.kind === 'average' && p.hasPage) {
       @if (loggedIn()) {
-        <button (click)="copyAverage()" [disabled]="saving() || loading()">
+        <button class="copy-deck" (click)="copyAverage()" [disabled]="saving() || loading()">
           {{ saving() ? 'Copying…' : 'Copy to my decks' }}
         </button>
       } @else {
-        <a appSignInLink>Sign in to copy this deck</a>
+        <a appSignInLink class="copy-deck">Sign in to copy this deck</a>
       }
     }
     @if (p.commanders.length) {
@@ -222,8 +222,8 @@
     <ng-template #searchBox>
       <app-search-input
         class="is-field"
-        ariaLabel="Filter cards"
-        placeholder="Search…"
+        [ariaLabel]="isHome && compact() ? 'Filter this list' : 'Filter cards'"
+        [placeholder]="isHome && compact() ? 'Filter this list…' : 'Search…'"
         [value]="query()"
         (valueChange)="changeState('q', $event)"
       />

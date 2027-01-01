@@ -347,6 +347,22 @@ test('field rows, short and long choices fit with both fonts', async ({ page, co
               .soft(await findTextLayout(page, scope), description + scope)
               .toEqual({ cut: [], overlap: [] });
           }
+          // A phone's fields are in the sheets, which have to be open to be measured.
+          if (narrow) {
+            for (const owner of detail
+              ? ['app-explore']
+              : ['app-commander-directory', 'app-explore']) {
+              const trigger = page.locator(owner + ' .filters-trigger').first();
+              await trigger.click();
+              await settleLayout(page);
+              const fields = '.binder-panel:popover-open .sheet-fields';
+              expect
+                .soft(await findTextLayout(page, fields), description + fields)
+                .toEqual({ cut: [], overlap: [] });
+              await page.keyboard.press('Escape');
+              await expect(trigger).toBeFocused();
+            }
+          }
           // The directory's two-choice menu is on the page, or in its sheet on a phone.
           const sheet = !detail && narrow;
           if (sheet) await openFilters(page.locator('app-commander-directory'));

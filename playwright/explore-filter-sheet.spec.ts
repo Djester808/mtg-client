@@ -1,4 +1,4 @@
-import { type BrowserContext, type Page } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page } from '@playwright/test';
 import {
   test,
   expect,
@@ -26,13 +26,36 @@ const box = async (page: Page, selector: string) =>
 
 async function open(page: Page, context: BrowserContext, path: string, ready = '.explore-entry') {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await exploreApi(page);
+  const calls = await exploreApi(page);
   await openRoute(page, context, {
     id: 'explore-sheet',
     path,
     ready: path.includes('/community/') ? '.explore-search' : ready,
   });
+  return calls;
 }
+
+/** The words of a control that are drawn on more than one line. */
+const brokenWords = (control: Locator) =>
+  control.evaluate((el) => {
+    const broken: string[] = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      for (const word of node.textContent!.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index!);
+        range.setEnd(node, word.index! + word[0].length);
+        const tops = Array.from(range.getClientRects(), (r) => Math.round(r.top));
+        if (new Set(tops).size > 1) broken.push(word[0]);
+      }
+    }
+    return broken;
+  });
+
+const openDirectory = async (page: Page) => {
+  await page.locator('app-explore summary').click();
+  return page.locator('app-commander-directory');
+};
 
 test.describe('phone', () => {
   test.beforeEach(async ({}, info) => test.skip(info.project.name !== 'se-375', 'Phone layout'));
@@ -200,6 +223,126 @@ test.describe('phone', () => {
     await directory.getByRole('button', { name: 'Remove Color: Blue' }).click();
     await expect.poll(() => params(page)['d_identity']).toBeUndefined();
   });
+
+  for (const [width, height] of [
+    [667, 375],
+    [744, 900],
+    [960, 600],
+  ]) {
+    test(`a turn to ${width}x${height} with the sheet open keeps what was chosen in it`, async ({
+      page,
+      context,
+    }) => {
+      await open(page, context, PAGES.commander);
+      await filters(page).click();
+      await sheet(page).getByLabel('WITHOUT cards', { exact: true }).fill('Sol Ring');
+      await expect.poll(() => params(page)['without']).toBe('Sol Ring');
+      await sheet(page)
+        .getByRole('combobox', { name: /^Rarity:/ })
+        .click();
+      await page.getByRole('option', { name: 'Uncommon' }).click();
+      await expect.poll(() => params(page)['rarity']).toBe('uncommon');
+      await page.setViewportSize({ width, height });
+      await settleLayout(page);
+      await page.waitForTimeout(500);
+      expect(params(page)).toMatchObject({ without: 'Sol Ring', rarity: 'uncommon' });
+      await expect(page.locator('.explore-entry')).toHaveCount(4);
+    });
+  }
+
+  test('at 200% text no word of the Sort or search kind controls is broken', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120000);
+    for (const [path, control] of [
+      [PAGES.home, '.kind-field .asm-btn'],
+      [PAGES.home, 'app-explore .sheet-sort .asm-btn'],
+      [PAGES.commander, '.sheet-sort .asm-btn'],
+      [PAGES.directory, 'app-commander-directory .sheet-sort .asm-btn'],
+    ]) {
+      await open(page, context, path);
+      if (control.startsWith('app-commander')) await openDirectory(page);
+      for (const width of [320, 375]) {
+        await resize(page, { width, height: 667 });
+        for (const face of ['system', 'dejavu'] as const) {
+          await fonts(page, face);
+          await textScale(page, 2);
+          await settleLayout(page);
+          expect
+            .soft(await brokenWords(page.locator(control)), `${control} ${width} ${face}`)
+            .toEqual([]);
+        }
+      }
+      await textScale(page, 1);
+    }
+  });
+
+  test('the search on the home page says that it filters the list', async ({ page, context }) => {
+    await open(page, context, PAGES.home);
+    const search = page.locator('app-explore .sheet-search input');
+    await expect(search).toHaveAttribute('placeholder', 'Filter this list…');
+    await expect(search).toHaveAccessibleName('Filter this list');
+  });
+
+  test('a reload with the directory sheet open brings the directory back, and Back closes the sheet', async ({
+    page,
+    context,
+  }) => {
+    await open(page, context, PAGES.home);
+    let directory = await openDirectory(page);
+    await directory.locator('.filters-trigger').click();
+    await directory.getByRole('button', { name: 'Blue', exact: true }).click();
+    await expect.poll(() => params(page)['d_identity']).toBe('U');
+    await page.reload();
+    directory = page.locator('app-commander-directory');
+    const dialog = directory.getByRole('dialog', { name: 'Filters' });
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => params(page)['d_identity']).toBe('U');
+  });
+
+  test('Done in the directory asks for nothing it already has', async ({ page, context }) => {
+    const calls = await open(page, context, PAGES.home);
+    const asked = () => calls.filter((call) => call.startsWith('/api/explore/directory'));
+    const directory = await openDirectory(page);
+    await directory.locator('.filters-trigger').click();
+    await directory.getByRole('button', { name: 'Blue', exact: true }).click();
+    await expect.poll(() => asked().at(-1)).toContain('identity=U');
+    await expect(directory.locator('.directory-rows a').first()).toBeVisible();
+    const before = asked().length;
+    await directory.getByRole('button', { name: 'Done' }).click();
+    await expect.poll(() => page.evaluate(() => history.state?.filtersPanel)).toBeUndefined();
+    await expect.poll(() => params(page)['d_identity']).toBe('U');
+    await page.waitForTimeout(500);
+    expect(asked().slice(before)).toEqual([]);
+    // A later change is still asked for.
+    await directory.getByRole('button', { name: 'Remove Color: Blue' }).click();
+    await expect.poll(() => asked().length).toBe(before + 1);
+  });
+
+  for (const name of ['commander', 'average'] as const) {
+    test(`${name}: tabs, variant, insights and tools stand 8 px apart`, async ({
+      page,
+      context,
+    }) => {
+      await open(page, context, PAGES[name]);
+      const parts = [
+        '.view-links',
+        '.variant-label',
+        '.community-charts',
+        ...(name === 'average' ? ['.copy-deck'] : []),
+        '.sheet-tools',
+      ];
+      const boxes: Awaited<ReturnType<typeof box>>[] = [];
+      for (const part of parts) boxes.push(await box(page, part));
+      const gaps = boxes
+        .slice(1)
+        .map((next, i) => Math.round(next.y - boxes[i].y - boxes[i].height));
+      expect(gaps).toEqual(gaps.map(() => 8));
+    });
+  }
 
   test('nothing is cut or scrolls sideways, narrow and at large text', async ({
     page,

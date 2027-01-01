@@ -17,12 +17,22 @@ import { FilterChipsComponent } from '../../components/filter-chips/filter-chips
 import { COLOR_CHIPS } from '../../components/filter-chips/filter-chip-sets';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, map, of, Subject, startWith, switchMap, combineLatest } from 'rxjs';
+import {
+  catchError,
+  map,
+  of,
+  Subject,
+  startWith,
+  switchMap,
+  combineLatest,
+  distinctUntilChanged,
+  filter,
+} from 'rxjs';
 import { ExploreApiService, ExploreEntry } from '../../services/explore-api.service';
 import { loadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CollectionFiltersComponent } from '../../components/collection-filters/collection-filters.component';
-import { HostSheet } from '../../components/collection-filters/host-sheet';
+import { HostSheet } from '../../components/collection-filters/filter-tokens';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { directoryTokens } from '../explore-tokens';
 import { keptAddress } from '../kept-address';
@@ -48,7 +58,10 @@ export class CommanderDirectoryComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
-  private readonly reload = new Subject<void>();
+  private readonly reload = new Subject<number>();
+  private attempts = 0;
+  /** The sheet is giving its history entry back: the address in between is not a choice. */
+  private returning = false;
   readonly state = signal<Partial<Record<string, string>>>({});
   readonly colors = COLOR_CHIPS.filter((chip) => chip.code !== 'M');
   // The API ignores C alongside a color. Keep the original URL (even invalid input)
@@ -84,17 +97,21 @@ export class CommanderDirectoryComponent {
   /** Why the directory did not load, else null. */
   readonly failed = signal<string | null>(null);
   constructor() {
-    combineLatest([this.route.queryParamMap, this.reload.pipe(startWith(undefined))])
+    combineLatest([this.route.queryParamMap, this.reload.pipe(startWith(0))])
       .pipe(
-        map(([q]) => {
+        filter(() => !this.returning),
+        map(([q, attempt]) => {
           const p: Record<string, string> = {};
           for (const key of ['q', 'identity', 'mode', 'sort', 'dir', 'page', 'pageSize']) {
             const value = q.get('d_' + key);
             if (value != null) p[key] = value;
           }
-          return p;
+          return { p, attempt };
         }),
-        switchMap((p) => {
+        distinctUntilChanged(
+          (a, b) => a.attempt === b.attempt && JSON.stringify(a.p) === JSON.stringify(b.p),
+        ),
+        switchMap(({ p }) => {
           this.state.set(p);
           this.loading.set(true);
           this.failed.set(null);
@@ -143,7 +160,14 @@ export class CommanderDirectoryComponent {
       ),
       count: `${count} commander${total === 1 ? '' : 's'}`,
       clear: () => this.navigate({ d_q: null, d_identity: null, d_mode: null }),
-      keepAddress: () => keptAddress(this.router, this.route),
+      keepAddress: () => {
+        const restore = keptAddress(this.router, this.route);
+        this.returning = true;
+        return () => {
+          this.returning = false;
+          restore();
+        };
+      },
     };
   });
 
@@ -166,6 +190,6 @@ export class CommanderDirectoryComponent {
     });
   }
   retry(): void {
-    this.reload.next();
+    this.reload.next(++this.attempts);
   }
 }

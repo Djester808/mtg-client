@@ -329,10 +329,10 @@
     padding: 8px 16px 16px;
     h1 {
       font-size: calc(22px * var(--text-scale, 1));
-      margin: 0 0 4px;
+      margin: 0;
     }
     h2 {
-      margin: 12px 0 8px;
+      margin: 8px 0;
     }
   }
   // On the home page the link leads to the page it is on. The other words say again what the
@@ -347,9 +347,16 @@
   // The caption beside its dropdown, so the pair takes one line.
   .explore-search .kind-field {
     display: flex;
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     gap: 8px;
+  }
+  // "Commanders" at 200% text needs nearly the whole of a 320 px screen.
+  @include upto(360px) {
+    .explore-search .kind-field app-select-menu {
+      --asm-pad-x: 4px;
+      --asm-gap: 2px;
+    }
   }
   .explore-search {
     margin: 8px 0;
@@ -360,7 +367,7 @@
     flex-wrap: wrap;
     align-items: start;
     gap: 12px;
-    margin: 4px 0 8px;
+    margin: 0 0 8px;
     > div {
       flex: 1 1 10ch;
       min-width: 0;
@@ -385,8 +392,14 @@
       max-width: 100%;
     }
   }
+  // One step between tabs, variant, insights and tools.
   .view-links {
-    margin-bottom: 4px;
+    margin-bottom: 8px;
+  }
+  .copy-deck {
+    display: block;
+    width: fit-content;
+    margin: 8px 0;
   }
   // The sheet's button and the search stand as close to the list as the list's own parts do.
   .sheet-tools {

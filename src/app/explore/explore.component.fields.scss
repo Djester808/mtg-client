@@ -30,26 +30,27 @@
 // A phone's tools: the search on its own line, then Sort and the shared Filters button, with
 // the chips (`.filter-tokens`, the sheet's) under them.
 .sheet-tools {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'search search'
-    'sort facets';
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
   margin: 12px 0;
 }
 .sheet-search {
-  grid-area: search;
+  flex: 1 1 100%;
   min-width: 0;
 }
 .sheet-sort {
-  grid-area: sort;
   min-width: 0;
   app-select-menu {
     --asm-button-max: calc(240px * var(--text-scale, 1));
     --asm-gap: 6px;
   }
+}
+.sheet-tools ::ng-deep .filter-tokens {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 .sheet-fields {
   display: flex;

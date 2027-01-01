@@ -3,7 +3,7 @@ import { exploreSheet, exploreSorts } from './explore-sheet';
 import { readExploreAddress } from './explore-address';
 import { keptAddress } from './kept-address';
 import { CollectionFiltersComponent } from '../components/collection-filters/collection-filters.component';
-import { HostSheet } from '../components/collection-filters/host-sheet';
+import { HostSheet } from '../components/collection-filters/filter-tokens';
 import { BreakpointsService } from '../shared/breakpoints.service';
 import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
 import { SearchInputComponent } from '../components/search-input/search-input.component';
@@ -142,7 +142,8 @@ export class ExploreComponent {
   /** The reader left the list. Only the suggestions on their way are dropped. */
   private readonly listClosed = new Subject<void>();
   readonly refusal = signal('');
-  directoryOpen = false;
+  /** Open after a reload with its filter sheet open, so the sheet has a place to come back to. */
+  directoryOpen = history.state?.filtersPanel === 'directory';
   searchText = '';
   searchKind = 'commander';
   readonly visit = inject(ExploreVisitService);

@@ -1,4 +1,4 @@
-import { HostSheet } from '../components/collection-filters/host-sheet';
+import { HostSheet } from '../components/collection-filters/filter-tokens';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
 import {
   ExploreQuery,
