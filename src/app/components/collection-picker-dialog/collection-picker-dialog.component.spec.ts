@@ -199,6 +199,16 @@ describe('CollectionPickerDialogComponent', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
+  it('sends every copy of one finish, and none of the other', async () => {
+    const emit = spyOn(component.confirmed, 'emit');
+    await openCounts(5, 3);
+    await moveWith(['0', '3']);
+    expect(refusals()).toEqual([]);
+    expect(emit).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ quantity: 0, quantityFoil: 3 }),
+    );
+  });
+
   it('sends no move for a card with no copies in any finish', async () => {
     const emit = spyOn(component.confirmed, 'emit');
     await openCounts(0, 0);

@@ -207,6 +207,98 @@ describe('SuggestFieldComponent', () => {
     expect(line()).toBeNull();
   });
 
+  it('starts empty, under its own ids, and names its list "Suggestions"', () => {
+    const other = TestBed.createComponent(SuggestFieldComponent);
+    document.body.appendChild(other.nativeElement);
+    other.detectChanges();
+    const input: HTMLInputElement = other.nativeElement.querySelector('input');
+    expect([input.name, input.placeholder, input.value]).toEqual(['', '', '']);
+    expect(input.id).toMatch(/^suggest-\d+-input$/);
+    expect(input.id).not.toBe(field().id);
+    // Nothing was handed to it: no row, and no answer on its way.
+    input.value = 'S';
+    input.dispatchEvent(new Event('input'));
+    other.detectChanges();
+    expect(other.nativeElement.querySelector('[role=option]')).toBeNull();
+    expect(other.nativeElement.querySelector('.line').textContent).toBe('No match');
+    other.nativeElement.remove();
+    other.destroy();
+    type('r');
+    expect(list().getAttribute('aria-label')).toBe('Suggestions');
+    expect(field().getAttribute('aria-controls')).toBe(list().id);
+    expect(field().id).toBe(list().id + '-input');
+  });
+
+  it('leaves a composing key to the input method', () => {
+    type('r');
+    for (const key of ['Enter', 'Escape', 'ArrowDown']) {
+      const event = new KeyboardEvent('keydown', { key, isComposing: true, cancelable: true });
+      field().dispatchEvent(event);
+      fixture.detectChanges();
+      expect(event.defaultPrevented).withContext(key).toBeFalse();
+      expect(rows()).withContext(key).toEqual(['Ramp']);
+    }
+  });
+
+  it('keeps Escape from the dialog only while it has something to dismiss', () => {
+    let heard = 0;
+    const listen = () => heard++;
+    document.body.addEventListener('keydown', listen);
+    type('r');
+    press('Escape');
+    expect(heard).toBe(0);
+    press('Escape');
+    expect(heard).toBe(1);
+    document.body.removeEventListener('keydown', listen);
+  });
+
+  /** Marks a row and takes it away with an answer: the next Enter is held. */
+  const loseTheMark = () => {
+    set({ options: ['Rally', 'Ramp'] });
+    type('ra');
+    press('ArrowDown');
+    set({ options: ['Ramp'] });
+  };
+
+  it('hands Enter back to the form after a new letter, or once the field was left', () => {
+    loseTheMark();
+    type('ram');
+    expect(press('Enter')).toBeFalse();
+    loseTheMark();
+    blur();
+    expect(press('Enter')).toBeFalse();
+    loseTheMark();
+    set({ options: [] });
+    press('ArrowDown');
+    expect(press('Enter')).toBeFalse();
+  });
+
+  it('marks nothing on an arrow with no row to mark', () => {
+    set({ options: [], loading: true });
+    type('zz');
+    expect(press('ArrowDown')).toBeTrue();
+    set({ loading: false });
+    expect(press('Enter')).toBeFalse();
+  });
+
+  it('brings the marked row into a short list, and stops following scrolls when it goes', () => {
+    set({ options: Array.from({ length: 20 }, (_, i) => 'Ramp ' + i) });
+    type('r');
+    expect(list().matches(':popover-open')).toBeTrue();
+    Object.assign(list().style, { maxHeight: '60px', overflowY: 'auto' });
+    press('ArrowUp');
+    expect(list().scrollTop).toBeGreaterThan(0);
+    const fit = spyOn(fixture.componentInstance, 'fit');
+    document.body.dispatchEvent(new Event('scroll'));
+    expect(fit).toHaveBeenCalledTimes(1);
+    // The list's own scroll moves nothing.
+    list().dispatchEvent(new Event('scroll'));
+    expect(fit).toHaveBeenCalledTimes(1);
+    fixture.componentInstance.ngOnDestroy();
+    document.body.dispatchEvent(new Event('scroll'));
+    expect(fit).toHaveBeenCalledTimes(1);
+  });
+
   it('closes when it is left or turned off', () => {
     type('r');
     field().dispatchEvent(new Event('blur'));

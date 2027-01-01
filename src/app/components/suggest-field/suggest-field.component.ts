@@ -124,6 +124,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     this.value = value;
     this.marked = null;
     this.lost = false;
+    // mutation-gate equivalent `value.trim()`: both flags are only read as true or false.
     this.open = this.asked = !!value.trim();
     this.refresh();
     this.valueChange.emit(value);
@@ -177,6 +178,8 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
       if (!count) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;
       const at = this.active;
+      // mutation-gate equivalent `at <= 0`: up from row 0 reaches the last row either way.
+      // mutation-gate equivalent `step <= 0`: a step is 1 or -1, never 0.
       const next = at < 0 && step < 0 ? count - 1 : (at + step + count) % count;
       this.marked = shown[next];
       this.popup?.querySelectorAll('[role=option]')[next]?.scrollIntoView({ block: 'nearest' });
