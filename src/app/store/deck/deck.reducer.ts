@@ -354,13 +354,12 @@ export const deckReducer = createReducer(
   // A deck that never reached the screen did not load; a failed refresh of one that is on
   // screen leaves it there.
   on(DeckActions.loadDeckFailure, (state, { id, status, error }) => {
+    const failure = readFailure(status, error);
     const next = {
       ...state,
       loading: false,
       error,
-      failedDeck: state.activeDeck
-        ? state.failedDeck
-        : { id, status, failure: readFailure(status, error) },
+      failedDeck: state.activeDeck ? state.failedDeck : { id, status, ...(failure && { failure }) },
     };
     if (!next.activeDeck?.legalityCheck) return next;
     // A failed card write is counted as out until a read brings the deck back. This read failed,

@@ -199,9 +199,40 @@ for (const where of ['a shared deck', 'a profile'] as const) {
     const panel = page.locator('app-load-error:visible').filter({ hasText: 'block' });
     await expect(panel.locator('.empty-title')).toHaveText('Sign in to block this player');
     await expect(panel.getByRole('button', { name: 'Sign in' })).toBeFocused();
+    // The question fades out over the page: not the picture.
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await settleLayout(page);
     await capture(page, 'block-' + (deck ? 'deck' : 'profile') + '-' + info.project.name);
   });
 }
+
+test('unblock on a profile offers Sign in', async ({ page, context }) => {
+  const { profile } = JSON.parse(
+    readFileSync(join(__dirname, 'fixtures', 'my-profile.json'), 'utf8'),
+  ) as { profile: Record<string, unknown> };
+  await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+  await endSessionOnWrites(page, '**/api/safety/blocks/**');
+  await page.route('**/api/safety/blocks', (r) =>
+    r.fulfill({ json: [{ username: 'other-player', blockedAt: '2026-06-09T12:00:00Z' }] }),
+  );
+  await page.route('**/api/users/other-player', (r) =>
+    r.fulfill({ json: { ...profile, username: 'other-player' } }),
+  );
+  await page.route('**/api/users/other-player/comments*', (r) =>
+    r.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }),
+  );
+  await openRoute(page, context, {
+    id: 'unblock',
+    path: '/u/other-player',
+    ready: '.up-blocked',
+    signedIn: true,
+  });
+  await page.locator('.content-menu-btn').first().click();
+  await page.getByRole('menuitem', { name: /unblock/i }).click();
+  const panel = page.locator('app-load-error:visible').filter({ hasText: 'block' });
+  await expect(panel.locator('.empty-title')).toHaveText('Sign in to unblock this player');
+  await expect(panel.getByRole('button', { name: 'Sign in' })).toBeFocused();
+});
 
 // Forty comments down, the refused action answers where the reader is.
 test('hide on a far comment stays at that comment', async ({ page, context }) => {

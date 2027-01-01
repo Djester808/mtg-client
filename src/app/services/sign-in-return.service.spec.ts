@@ -142,9 +142,9 @@ describe('SignInReturn', () => {
     service.signIn();
     tick();
     service.finish();
-    // The step back itself, then the reader going on.
+    // The step back itself, then the reader going on, with the words not yet asked for:
+    // asking takes them.
     go('/kb');
-    expect(keep()).toBe('Sol Ring');
     go('/elsewhere');
     expect(keep()).toBeUndefined();
   }));

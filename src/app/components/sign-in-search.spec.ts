@@ -186,6 +186,20 @@ describe('A search that needs sign-in', () => {
     expect(sessionStorage.getItem('auth_ended')).toBeNull();
   });
 
+  it("removes this account's report drafts at a sign-out by hand, and no other draft", () => {
+    signInAs('other');
+    const token = 'x.' + btoa(JSON.stringify({ sub: 'me' })) + '.x';
+    localStorage.setItem('auth_token', token);
+    const keys = ['me.report.Post.p', 'me.comment.p', 'you.report.Post.p'].map(
+      (k) => 'compleat.draft.v1.' + k,
+    );
+    keys.forEach((k) => localStorage.setItem(k, '{}'));
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    expect(keys.map((k) => localStorage.getItem(k))).toEqual([null, '{}', '{}']);
+    keys.forEach((k) => localStorage.removeItem(k));
+  });
+
   it('leaves the page where it is when a later page of Home is refused', fakeAsync(() => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SearchHostComponent);

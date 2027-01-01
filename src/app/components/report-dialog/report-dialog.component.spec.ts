@@ -74,6 +74,23 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     localStorage.removeItem('auth_token');
   });
 
+  it('keeps the reason picked last, also after the note', async () => {
+    localStorage.setItem('auth_token', 'x.' + btoa(JSON.stringify({ sub: 'reader' })) + '.x');
+    await pick('Spam');
+    const note = el.querySelector('textarea')!;
+    note.value = 'buys likes';
+    note.dispatchEvent(new Event('input', { bubbles: true }));
+    await pick('Hate');
+
+    const next = TestBed.createComponent(ReportDialogComponent);
+    next.componentRef.setInput('kind', 'Comment');
+    next.componentRef.setInput('targetId', 'c-1');
+    next.detectChanges();
+    expect(next.componentInstance.reason).toBe('Hate');
+    next.destroy();
+    localStorage.clear();
+  });
+
   it('keeps Send disabled until a reason is picked', async () => {
     expect(send().disabled).toBeTrue();
     expect(el.querySelector('h2')?.textContent).toContain('Report comment');

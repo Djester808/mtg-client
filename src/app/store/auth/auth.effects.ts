@@ -1,5 +1,6 @@
 import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
 import { forgetKeptFilters } from '../../services/kept-filters';
+import { forgetDrafts } from '../../services/owner-drafts.service';
 import { SignInReturn } from '../../services/sign-in-return.service';
 import { Injectable } from '@angular/core';
 import {
@@ -84,7 +85,11 @@ export class AuthEffects {
         tap(({ expired, account }) => {
           this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
           if (expired) this.signInReturn.sessionEnded(account);
-          else this.signInReturn.forgetEnded();
+          else {
+            this.signInReturn.forgetEnded();
+            // A report is private, and the computer may be shared. Read before the token goes.
+            forgetDrafts('report');
+          }
           clearAuth();
           forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).

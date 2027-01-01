@@ -8,6 +8,7 @@
     (click)="$event.stopPropagation()"
     (ngSubmit)="send()"
     (input)="keep()"
+    (change)="keep()"
   >
     <div class="report-header">
       <h2 [id]="headingId">Report {{ noun }}</h2>
