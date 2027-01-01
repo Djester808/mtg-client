@@ -546,7 +546,9 @@ for (const [name, opener] of [
           await expect(button).toHaveAccessibleName(`Format: ${label}`);
           // In a wide face at large text these two need 217 and 227 px of words, and a 240 px
           // button (CLAUDE.md "Dropdowns") holds 202. At 320 px the text is smaller and they fit.
-          const excused = scale === 2 && width > 320 && (await wideFace(page));
+          // With a mouse at 640 px and wider the letters are small enough for both to fit.
+          const excused =
+            scale === 2 && width > 320 && (touch || width < 640) && (await wideFace(page));
           const words = await brokenWords(button.locator('.asm-label'));
           expect(
             excused ? words.filter((w) => w !== 'Commander' && w !== 'Oathbreaker') : words,

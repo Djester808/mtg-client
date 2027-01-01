@@ -431,13 +431,6 @@
     align-items: center;
     gap: 8px;
   }
-  // "Commanders" at 200% text needs nearly the whole of a 320 px screen.
-  @include upto(360px) {
-    :host-context([data-large-text]) .explore-search .kind-field app-select-menu {
-      --asm-pad-x: 4px;
-      --asm-gap: 2px;
-    }
-  }
   .explore-search {
     margin: 8px 0;
     gap: 8px;

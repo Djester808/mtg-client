@@ -69,17 +69,10 @@
   }
 }
 // At large text the sides, the gap and the arrow give their room to the words, so that
-// "Commanders" stays whole inside the 240 px limit.
+// "Moderately" and "Descending" stay whole inside the 240 px limit.
 :host-context([data-large-text]) button.asm-btn[aria-expanded] {
-  gap: min(var(--asm-gap, 4px), 4px);
-  padding-inline: min(var(--asm-pad-x, 8px), 8px);
-}
-// On the narrowest phones "Oathbreaker" needs the last few px of the sides and the gap.
-@include upto(360px) {
-  :host-context([data-large-text]) button.asm-btn[aria-expanded] {
-    gap: min(var(--asm-gap, 2px), 2px);
-    padding-inline: min(var(--asm-pad-x, 6px), 6px);
-  }
+  gap: min(var(--asm-gap, 2px), 2px);
+  padding-inline: min(var(--asm-pad-x, 4px), 4px);
 }
 .asm-chev {
   flex: none;
