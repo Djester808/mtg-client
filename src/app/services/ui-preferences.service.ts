@@ -9,6 +9,7 @@ export interface UiPreferences {
   startup: string;
   navigation: 'top' | 'compact' | 'expanded';
 }
+export const MAX_TEXT_SIZE = 160;
 export const UI_PREFERENCES_KEY = 'compleat.ui.preferences';
 export const STARTUP_DESTINATIONS = [
   { path: '/', label: 'Home' },
@@ -72,7 +73,7 @@ export class UiPreferencesService {
       hideCollectionValue: value.hideCollectionValue === true,
       textSize:
         typeof value.textSize === 'number' && Number.isFinite(value.textSize)
-          ? Math.min(160, Math.max(85, Math.round(value.textSize)))
+          ? Math.min(MAX_TEXT_SIZE, Math.max(85, Math.round(value.textSize)))
           : 100,
       highContrast: value.highContrast === true,
       reduceMotion:
@@ -90,6 +91,7 @@ export class UiPreferencesService {
   private apply() {
     const state = this.state();
     const root = this.document.documentElement;
+    root.style.setProperty('--max-text-scale', String(MAX_TEXT_SIZE / 100));
     root.style.setProperty('--text-scale', String(state.textSize / 100));
     root.classList.toggle('high-contrast', state.highContrast);
     root.classList.toggle('reduce-motion', state.reduceMotion);

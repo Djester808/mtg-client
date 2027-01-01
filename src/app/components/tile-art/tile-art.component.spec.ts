@@ -94,6 +94,67 @@ describe('Tile art recovery', () => {
   const tiles = (n: number) => Array.from({ length: n }, () => picture());
   const asking = (all: ReturnType<typeof tiles>) => all.filter((a) => a.asked());
 
+  it('uses the full text size from 150px on a failed face with room for the name', () => {
+    const a = picture();
+    a.f.componentRef.setInput('framed', true);
+    a.el.classList.add('fixed-face', 'scan');
+    a.el.setAttribute('data-large-text', '');
+    a.el.style.cssText = 'width:149px;--text-scale:2;font-family:"DejaVu Sans"';
+    a.fail();
+    const label = a.el.querySelector('b')!;
+    expect(label.textContent).toBe('Sol Ring');
+    const message = a.el.querySelector('.message')!;
+    expect(parseFloat(getComputedStyle(message).fontSize)).toBeCloseTo(13.41);
+    // Full size up to the app's 160%; past that it grows only with the face.
+    for (const scale of [1.6, 2])
+      for (const width of [150, 155, 159]) {
+        a.el.style.width = width + 'px';
+        a.el.style.setProperty('--text-scale', String(scale));
+        const size = Math.min(12 * scale, width * 0.128);
+        for (const text of [message, label])
+          expect(parseFloat(getComputedStyle(text).fontSize))
+            .withContext(`${width} at ${scale}`)
+            .toBeCloseTo(size);
+        expect(a.el.scrollHeight).toBe(a.el.clientHeight);
+      }
+  });
+
+  it('keeps long two-sided names whole from 150px to 159px at large and double text', () => {
+    const names = [
+      'Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel',
+      'Ulrich of the Krallenhorde // Ulrich, Uncontested Alpha',
+    ];
+    const cut: string[] = [];
+    for (const font of ['"DejaVu Sans"', '"Segoe UI"'])
+      for (const name of names) {
+        const a = picture();
+        a.f.componentRef.setInput('name', name);
+        a.f.componentRef.setInput('framed', true);
+        a.el.classList.add('fixed-face', 'scan');
+        a.el.setAttribute('data-large-text', '');
+        a.fail();
+        // A forum post's card also keeps its name below the quantity badge.
+        for (const top of [() => '8px', (scale: number) => `${12 + 16 * scale}px`])
+          for (const scale of [1.6, 2])
+            for (const width of [150, 155, 159]) {
+              a.el.style.cssText = `width:${width}px;--text-scale:${scale};font-family:${font};--tile-name-top:${top(scale)}`;
+              const where = `${font} ${width} x${scale} top ${top(scale)} ${name}`;
+              const message = a.el.querySelector('.message')!;
+              const label = message.querySelector('b')!;
+              if (message.scrollHeight > message.clientHeight) cut.push(`cut: ${where}`);
+              if (message.scrollWidth > message.clientWidth) cut.push(`wide: ${where}`);
+              // One box for each word: two mean the word broke over two lines.
+              for (const word of name.matchAll(/[A-Za-z]+/g)) {
+                const range = document.createRange();
+                range.setStart(label.firstChild!, word.index!);
+                range.setEnd(label.firstChild!, word.index! + word[0].length);
+                if (range.getClientRects().length > 1) cut.push(`split ${word[0]}: ${where}`);
+              }
+            }
+      }
+    expect(cut).toEqual([]);
+  });
+
   it('gives a small failed face to the whole two-sided name at large text', () => {
     const a = picture();
     const name = 'Archangel Avacyn // Avacyn, the Purifier';

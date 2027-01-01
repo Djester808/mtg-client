@@ -764,6 +764,22 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       expect(document.activeElement).toBe(el.querySelector('.scanner-modal'));
     }));
 
+    it('opens a guess at the top though focus never left the dialog', fakeAsync(() => {
+      const { identify } = camera();
+      const answer = new Subject<CardVisionResult>();
+      identify.and.returnValue(answer);
+      take();
+      const modal = el.querySelector<HTMLElement>('.scanner-modal')!;
+      modal.style.height = '120px';
+      modal.focus({ preventScroll: true });
+      modal.scrollTop = 40;
+      expect(modal.scrollTop).toBe(40);
+      answer.next(read);
+      render();
+      expect(el.querySelector('.guess-card')).not.toBeNull();
+      expect(modal.scrollTop).toBe(0);
+    }));
+
     it('lists several hits for the read text with their count and no best guess', fakeAsync(() => {
       const { search } = camera();
       search.and.returnValue(of([card, other]));
@@ -861,6 +877,26 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       art.querySelector('img')!.dispatchEvent(new Event('load'));
     }));
   });
+
+  it('opens above a late printing and leaves a reader scroll alone when it arrives', fakeAsync(() => {
+    const list = new Subject<PrintingDto[]>();
+    setup(() => list);
+    const modal = el.querySelector<HTMLElement>('.scanner-modal')!;
+    modal.style.height = '120px';
+    modal.scrollTop = 40;
+    expect(modal.scrollTop).toBe(40);
+    scan();
+    expect(modal.scrollTop).toBe(0);
+    modal.scrollTop = 50;
+    const reveal = spyOn(HTMLElement.prototype, 'scrollIntoView').and.callThrough();
+    list.next(PRINTINGS);
+    flushMicrotasks();
+    fixture.detectChanges();
+    tick(60);
+    expect(el.querySelector('.printing-thumb.selected')!.textContent).toContain('M11');
+    expect(reveal).not.toHaveBeenCalled();
+    expect(modal.scrollTop).toBe(50);
+  }));
 
   it('adds the printing the scanner identified, as a nonfoil, not the default printing', fakeAsync(() => {
     setup(() => of(PRINTINGS));

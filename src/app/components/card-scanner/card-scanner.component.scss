@@ -533,9 +533,9 @@
   }
 
   .reviewing {
-    // The actions stay in view up to 160% text, the app's largest setting. Past that they would
+    // The actions stay in view up to the app's largest text setting. Past that they would
     // take too much of the window: this length then outgrows any window and leaves them in the flow.
-    --past-app-text: calc(max(0, var(--text-scale, 1) - 1.6) * 1000vh);
+    --past-app-text: calc(max(0, var(--text-scale, 1) - var(--max-text-scale)) * 1000vh);
     height: 100%;
     // Keep a printing or finish brought into view by Tab clear of the footer.
     scroll-padding-bottom: max(
