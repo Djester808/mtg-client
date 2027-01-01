@@ -364,7 +364,7 @@ const open = async (
 // strip above the window and 8 px below it; at 375 x 667, 156 px with 45 above and 102 below;
 // at 667 x 375, 78 px with none above, 8 below and 54 between the dropdown and the field.
 const NO_ROOM: Record<string, RegExp> = {
-  'Edit selected 320x2': /^(Edit 1 |Edit action|Set location for |Location|Cancel)/,
+  'Edit selected 320x2': /^(Edit action|Location|Cancel)/,
   'Edit selected 375x2': /^(Edit action|Location)/,
   'Edit selected 667x2': /^(Edit action|Location)/,
 };

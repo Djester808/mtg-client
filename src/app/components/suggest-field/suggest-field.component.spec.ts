@@ -321,6 +321,22 @@ describe('SuggestFieldComponent', () => {
     expect(wide()).toBeCloseTo(input(), 0);
   });
 
+  it('read only: keeps the focus, shows no list and takes no key for itself', () => {
+    field().focus();
+    type('r');
+    set({ readOnly: true });
+    expect(field().readOnly).toBeTrue();
+    expect(document.activeElement).toBe(field());
+    expect(rows()).toEqual([]);
+    expect(press('ArrowDown')).toBeFalse();
+    expect(rows()).toEqual([]);
+    expect(press('Enter')).toBeFalse();
+    set({ readOnly: false });
+    expect(field().readOnly).toBeFalse();
+    press('ArrowDown');
+    expect(rows()).toEqual(['Ramp']);
+  });
+
   it('closes when it is left or turned off', () => {
     type('r');
     field().dispatchEvent(new Event('blur'));

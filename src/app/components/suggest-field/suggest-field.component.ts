@@ -48,6 +48,8 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   @Input() placeholder = '';
   @Input() maxLength: number | null = null;
   @Input() disabled = false;
+  /** Off to typing and to its list, yet still focused: for a host that is saving. */
+  @Input() readOnly = false;
   /** The list is exactly as wide as the field: for a host whose field fills its line. */
   @Input() fitField = false;
   @Output() readonly valueChange = new EventEmitter<string>();
@@ -102,7 +104,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
       this.marked = null;
       this.lost = true;
     }
-    if (this.disabled) this.close();
+    if (this.disabled || this.readOnly) this.close();
   }
 
   /** Builds the rows and the line again: after the text, the answer or `open` changed. */
@@ -155,7 +157,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   }
 
   key(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (event.isComposing || this.readOnly) return;
     const rows = this.rows;
     if (event.key === 'Escape') {
       // A list or a line it can dismiss, or a list still on its way, spends the key: the

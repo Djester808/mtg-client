@@ -218,6 +218,8 @@ p {
 
 // Drawn first, reached last: Tab goes Cancel, the main button, then Remove.
 .bulk-strip {
+  // Flex, so the button sits in no text line, which made the foot taller than its buttons.
+  display: flex;
   order: -1;
   max-width: 100%;
   // The quiet button's words, not its box, line up with the fields.
@@ -229,8 +231,8 @@ p {
   padding-inline: 16px;
 }
 
-// ctl-wrap: a label that outgrows its box wraps balanced ("Set location for 2 / cards" left a
-// word alone at 200% text) and the box grows a line, instead of the text spilling out of it.
+// ctl-wrap: a label that outgrows its box wraps balanced, leaving no word alone at 200% text,
+// and the box grows a line instead of the text spilling out of it.
 .bulk-apply {
   @include ctl-button(primary);
   @include ctl-wrap;
@@ -286,7 +288,8 @@ p {
   justify-content: center;
   flex: none;
   order: 0;
-  margin: -8px 0 0;
+  // 8 px under the pair, whatever the step of its padding.
+  margin: calc(8px - var(--gap)) 0 0;
   padding: 0 var(--gap) 8px;
 }
 

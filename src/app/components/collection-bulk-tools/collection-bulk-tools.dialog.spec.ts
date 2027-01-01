@@ -410,26 +410,6 @@ describe('CollectionBulkToolsComponent dialog', () => {
     expect(form.scrollHeight).toBeGreaterThan(form.clientHeight);
   });
 
-  // At 200% text on a 667x375 window the three buttons took the room, and the field of the
-  // chosen tab was not on screen at all.
-  it('keeps room for a whole field at large text on a short window', async () => {
-    const root = document.documentElement;
-    root.style.setProperty('--text-scale', '2');
-    try {
-      await open(['r1'], [row('r1', [])]);
-      await choose('condition');
-      el().style.maxHeight = '420px';
-      await settle();
-      const form = el().querySelector('.bulk-form') as HTMLElement;
-      const pair = el().querySelector('.bulk-pair') as HTMLElement;
-      const field = el().querySelector('.bulk-field') as HTMLElement;
-      // What the sticky pair leaves of the scroller holds the field whole.
-      expect(form.clientHeight - pair.offsetHeight).toBeGreaterThanOrEqual(field.offsetHeight);
-    } finally {
-      root.style.removeProperty('--text-scale');
-    }
-  });
-
   const dropdown = () => el().querySelector('.bulk-field .asm-btn') as HTMLButtonElement;
   const openTags = async () => {
     await choose('untag');

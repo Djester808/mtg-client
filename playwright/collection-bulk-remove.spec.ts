@@ -198,6 +198,15 @@ async function tabRows(dialog: Locator, where: string) {
   return rows;
 }
 
+/** Picks an edit from the tabs, or from the one dropdown where the tabs would not fit. */
+async function chooseAction(page: Page, dialog: Locator, name: string) {
+  const act = dialog.getByRole('combobox', { name: /^Edit action/ });
+  if (await act.isVisible()) {
+    await act.click();
+    await page.getByRole('option', { name }).click();
+  } else await dialog.getByRole('tab', { name }).click();
+}
+
 test('on a wishlist the three tabs sit on one row or are one dropdown, never two and one', async ({
   page,
   context,
@@ -265,14 +274,28 @@ test('Cancel, Apply and Remove fit and are whole targets at 320, 375 and 1280, a
       await expect(buttons.nth(1), where).toBeInViewport({ ratio: 1 });
       await buttons.last().scrollIntoViewIfNeeded();
       await expect(buttons.last(), where).toBeInViewport({ ratio: 1 });
-      // One row of three, or the pair with Remove under it (MtgEngine#1207).
-      const actionRows = await buttons.evaluateAll((all) => {
-        const tops = all.map((n) => Math.round(n.getBoundingClientRect().top));
-        return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
-      });
-      expect([[3], [2, 1], [1, 1, 1]], `${where}: action rows ${actionRows}`).toContainEqual(
-        actionRows,
-      );
+      // One row of three; on an upright phone, and in a short window at large text, Remove under
+      // the pair (MtgEngine#1207). Read with Set location too, the other action's words.
+      const stacked = width < 640 || (page.viewportSize()!.height <= 540 && scale === 2);
+      for (const name of ['Add tag', 'Set location']) {
+        await chooseAction(page, dialog, name);
+        await buttons.last().scrollIntoViewIfNeeded();
+        const [cancel, apply, remove] = await Promise.all(
+          ['.bulk-cancel', '.bulk-apply', '.bulk-remove'].map(
+            async (s) => (await dialog.locator(s).boundingBox())!,
+          ),
+        );
+        const at = `${where} ${name}`;
+        if (stacked) {
+          expect(remove.y, `${at}: Remove below the pair`).toBeGreaterThanOrEqual(
+            Math.max(cancel.y + cancel.height, apply.y + apply.height),
+          );
+        } else {
+          expect(Math.round(remove.y), `${at}: one row`).toBe(Math.round(cancel.y));
+          expect(Math.round(apply.y), `${at}: one row`).toBe(Math.round(cancel.y));
+          expect(remove.x + remove.width, `${at}: Remove at the left`).toBeLessThan(cancel.x);
+        }
+      }
       // Every button's label sits inside its own box.
       expect(
         await buttons.evaluateAll((all) =>

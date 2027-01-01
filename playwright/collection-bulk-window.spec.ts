@@ -108,6 +108,144 @@ for (const face of ['dejavu', 'system'] as const)
     }
   });
 
+/**
+ * The same steps at 200% text, where a foot may stack: Cancel, the main button and Remove then
+ * stand 8 px apart, and the window is read scrolled to its end.
+ */
+const footGaps = (dialog: Locator) =>
+  dialog.evaluate((panel) => {
+    const shown = (s: string) =>
+      Array.from(panel.querySelectorAll<HTMLElement>(s)).find((e) => e.getClientRects().length);
+    const box = (s: string) => shown(s)!.getBoundingClientRect();
+    const form = panel.querySelector('.bulk-form')!;
+    form.scrollTop = form.scrollHeight;
+    const p = panel.getBoundingClientRect();
+    const edge = parseFloat(getComputedStyle(panel).borderLeftWidth);
+    const footer = shown('.bulk-actions') ?? shown('.bulk-pair')!;
+    const line = parseFloat(getComputedStyle(footer).borderTopWidth);
+    const cancel = box('.bulk-cancel');
+    const apply = box('.bulk-apply');
+    const remove = box('.bulk-remove');
+    const under = remove.top >= apply.bottom;
+    const round = Math.round;
+    return {
+      lineToButtons: round(
+        Math.min(cancel.top, apply.top) - footer.getBoundingClientRect().top - line,
+      ),
+      betweenButtons: round(
+        apply.top >= cancel.bottom ? apply.top - cancel.bottom : apply.left - cancel.right,
+      ),
+      removeUnder: under ? round(remove.top - apply.bottom) : 8,
+      underButtons: round(p.bottom - edge - Math.max(apply.bottom, remove.bottom)),
+    };
+  });
+
+for (const face of ['dejavu', 'system'] as const)
+  test(`the steps hold at 200% text, in ${face}`, async ({ page, context }, info) => {
+    await fonts(page, face);
+    await openScreen(page, context, 'binder');
+    const dialog = await openEdit(page);
+    await textScale(page, 2);
+    for (const size of SIZES[info.project.name]) {
+      await resize(page, size);
+      await choose(page, dialog, 'Set condition');
+      const step = size.height <= 540 ? 12 : 16;
+      const stacked = size.width < 640 || size.height <= 540;
+      expect(await footGaps(dialog), `${size.width}x${size.height}`).toEqual({
+        lineToButtons: step,
+        betweenButtons: 8,
+        removeUnder: 8,
+        underButtons: stacked ? 8 : step,
+      });
+    }
+  });
+
+/** Draws the window as one over `count` cards, through the component's own counts. */
+const countCards = (dialog: Locator, count: number) =>
+  dialog.evaluate((el, count) => {
+    const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+    const component = ng['getOwningComponent'](el) as object;
+    Object.defineProperty(component, 'cardCount', { configurable: true, get: () => count });
+    Object.defineProperty(component, 'selection', {
+      configurable: true,
+      get: () => count + ' cards',
+    });
+    ng['applyChanges'](component);
+  }, count);
+
+const TABS = ['Add tag', 'Remove tag', 'Set condition', 'Set location'];
+
+for (const face of ['dejavu', 'system'] as const)
+  for (const scale of [1, 2] as const)
+    test(`the window's top holds between tabs at ${scale * 100}% text, in ${face}`, async ({
+      page,
+      context,
+    }, info) => {
+      await fonts(page, face);
+      await openScreen(page, context, 'binder');
+      await openEdit(page);
+      // By class: the count below renames the window.
+      const panel = page.locator('.bulk-panel');
+      await textScale(page, scale);
+      for (const count of [2, 120]) {
+        await countCards(panel, count);
+        for (const size of SIZES[info.project.name]) {
+          await resize(page, size);
+          const tops: number[] = [];
+          for (const name of TABS) {
+            await choose(page, panel, name);
+            tops.push((await panel.boundingBox())!.y);
+          }
+          expect(
+            Math.max(...tops) - Math.min(...tops),
+            `${size.width}x${size.height}, ${count} cards: tops ${tops.map(Math.round)}`,
+          ).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+
+// A phone on its side at large text: the field stands whole above the buttons that stay.
+test('the field is whole above the foot at large text on a short window', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'phone-landscape');
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const dialog = await openEdit(page);
+  await textScale(page, 2);
+  await resize(page, { width: 667, height: 375 });
+  await choose(page, dialog, 'Set condition');
+  const room = await dialog.evaluate((panel) => {
+    const height = (s: string) => panel.querySelector<HTMLElement>(s)!.offsetHeight;
+    const form = panel.querySelector<HTMLElement>('.bulk-form')!;
+    return { left: form.clientHeight - height('.bulk-pair'), field: height('.bulk-field') };
+  });
+  expect(room.left).toBeGreaterThanOrEqual(room.field);
+});
+
+// The field is off only to typing while it saves, so the focus has no reason to leave it.
+test('Enter in Tag name keeps the focus there after a refused save', async ({ page, context }) => {
+  await openScreen(page, context, 'binder');
+  let answer!: () => void;
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route('**/api/collections/*/cards/bulk', async (r) => {
+    await held;
+    await r.fulfill({ status: 500, json: {} });
+  });
+  const dialog = await openEdit(page);
+  const field = dialog.getByRole('combobox', { name: 'Tag name' });
+  await field.fill('Trade');
+  await field.press('Enter');
+  await expect(dialog).toHaveAttribute('aria-busy', 'true');
+  await expect(field, 'while it saves').toBeFocused();
+  await expect(field, 'while it saves').not.toBeEditable();
+  answer();
+  await expect(dialog.getByRole('alert')).toHaveText(REFUSED);
+  await expect(field, 'after the refusal').toBeFocused();
+  await expect(field).toBeEditable();
+});
+
 for (const scale of [1, 1.5, 2] as const)
   test(`a message leaves the main button in view at ${scale * 100}% text`, async ({
     page,

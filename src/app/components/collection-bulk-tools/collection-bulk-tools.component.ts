@@ -410,11 +410,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     });
   }
 
-  /** The submit button names the edit, and for a location how many cards it touches. */
+  /** The submit button names the edit alone; the title says how many cards it reaches. */
   get actionLabel(): string {
-    if (this.action === 'location')
-      return `${this.locationId === null ? 'Clear' : 'Set'} location for ${this.buttonCount}`;
-    return this.tabs.find((t) => t.id === this.action)!.label;
+    if (this.action === 'location' && this.locationId === null) return 'Clear location';
+    return this.tabLabel;
   }
 
   /** What the undo banner says the edit did. */

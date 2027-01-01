@@ -4,7 +4,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { fieldSelectors, scan, errors, fullWidthErrors } = require('./check-fields');
+const { fieldSelectors, scan, errors, fullWidthErrors, fitFieldErrors } = require('./check-fields');
 
 const one = (html, scss = '', global = '', selector = 'app-a') =>
   scan([{ file: 'a.html', html, scss, selector }], global)['a.html'];
@@ -256,6 +256,36 @@ test('the script fails a second window that takes the opt-out', (t) => {
   const result = repo.run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /y\.scss: owner-full-width is for the bulk edit window alone/);
+});
+
+const WINDOW_HTML = WINDOW.replace(/scss$/, 'html');
+const FIELD_HTML = 'src/app/components/suggest-field/suggest-field.component.html';
+const page = (file, html) => ({ file, html });
+const fits = '<app-suggest-field inputId="a" [fitField]="true" (valueChange)="x = $event" />';
+
+test('the list as wide as its field is for the bulk edit window alone', () => {
+  const own = page(FIELD_HTML, '<div [class.fit-field]="fitField"></div>');
+  assert.deepEqual(fitFieldErrors([own, page(WINDOW_HTML, fits)]), []);
+  for (const html of [fits, '<app-suggest-field [placeholder]="a > b" fitField />']) {
+    const problems = fitFieldErrors([page(WINDOW_HTML, fits), page('src/app/x/x.html', html)]);
+    assert.equal(problems.length, 1, html);
+    assert.match(problems[0], /^src\/app\/x\/x\.html: fitField is for the bulk edit window alone/);
+  }
+  const plain = page('src/app/x/x.html', '<app-suggest-field inputId="fitField" />');
+  assert.deepEqual(fitFieldErrors([page(WINDOW_HTML, fits), plain]), []);
+});
+
+test('a window that stops using fitField must drop the exception', () => {
+  const problems = fitFieldErrors([page(WINDOW_HTML, '<app-suggest-field />')]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /no longer uses fitField/);
+});
+
+test('the script fails a second window that takes fitField', (t) => {
+  const repo = repository(t, fits);
+  const result = repo.run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /x\.html: fitField is for the bulk edit window alone/);
 });
 
 test('the script reads local partials, fails with exit 1 and checks the base by itself', (t) => {

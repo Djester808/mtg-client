@@ -344,6 +344,29 @@ function fullWidthErrors(sheets) {
 }
 
 /** Every stylesheet under src, and each component file that writes its styles inline. */
+/**
+ * The same window's tag list is as wide as its field (`fitField`), past the list's own rule, so
+ * it is named here the same way. `templates` are { file, html }.
+ */
+const FIT_FIELD_WINDOW = FULL_WIDTH_WINDOW.replace(/scss$/, 'html');
+const SUGGEST_FIELD = /<app-suggest-field\b(?:"[^"]*"|'[^']*'|[^"'>])*>/g;
+function fitFieldErrors(templates) {
+  const uses = templates
+    .filter(({ html }) =>
+      (html.match(SUGGEST_FIELD) ?? []).some((tag) =>
+        /\s\[?fitField\b/.test(tag.replace(/="[^"]*"|='[^']*'/g, '')),
+      ),
+    )
+    .map(({ file }) => file);
+  const others = uses
+    .filter((file) => file !== FIT_FIELD_WINDOW)
+    .map((file) => file + ': fitField is for the bulk edit window alone (MtgEngine#1207)');
+  const present = templates.some(({ file }) => file === FIT_FIELD_WINDOW);
+  if (present && !uses.includes(FIT_FIELD_WINDOW))
+    others.push(FIT_FIELD_WINDOW + ': no longer uses fitField; remove the exception');
+  return others;
+}
+
 function styleSheets(root) {
   const src = path.join(root, 'src');
   return fs
@@ -401,12 +424,16 @@ if (require.main === module) {
   };
   const root = path.resolve(option('--root') ?? path.join(__dirname, '..'));
   const global = fs.readFileSync(path.join(root, 'src/styles/global.scss'), 'utf8');
-  const found = scan(collect(root), global);
+  const templates = collect(root);
+  const found = scan(templates, global);
   const ref = option('--base');
   const base = readBase(root, BASELINE, ref ?? 'origin/master', !!ref);
   if (process.argv.includes('--list')) console.log(JSON.stringify(found, null, 2));
   const baseline = JSON.parse(fs.readFileSync(path.join(root, BASELINE), 'utf8'));
-  const problems = errors(found, baseline, base).concat(fullWidthErrors(styleSheets(root)));
+  const problems = errors(found, baseline, base).concat(
+    fullWidthErrors(styleSheets(root)),
+    fitFieldErrors(templates),
+  );
   if (problems.length) {
     console.error('check-fields:\n' + problems.join('\n'));
     process.exitCode = 1;
@@ -417,4 +444,4 @@ if (require.main === module) {
     console.log('check-fields: ' + count + ' old controls left in the baseline');
   }
 }
-module.exports = { fieldSelectors, scan, errors, collect, fullWidthErrors };
+module.exports = { fieldSelectors, scan, errors, collect, fullWidthErrors, fitFieldErrors };

@@ -9,6 +9,7 @@
   [attr.maxlength]="maxLength"
   [placeholder]="placeholder"
   [disabled]="disabled"
+  [readOnly]="readOnly"
   [attr.aria-expanded]="!!rows.length"
   [attr.aria-controls]="rows.length ? listId : null"
   [attr.aria-activedescendant]="rows[active] === undefined ? null : listId + '-' + active"

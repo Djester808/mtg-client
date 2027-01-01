@@ -104,7 +104,7 @@ for (const size of SIZES) {
       }
       const apply = dialog.locator('button[type=submit]');
       // No location chosen yet: the action waits for one, so nothing is cleared by surprise.
-      await expect(apply).toHaveText('Set location for 2 cards');
+      await expect(apply).toHaveText('Set location');
       await expect(apply).toBeDisabled();
       await settle(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
@@ -131,7 +131,7 @@ for (const size of SIZES) {
       await search.press('Enter');
       // The picker hands focus back to its trigger, now naming the choice, inside Edit….
       await expect(dialog.getByRole('button', { name: 'Location: ' + LONG })).toBeFocused();
-      await expect(apply).toHaveText('Set location for 2 cards');
+      await expect(apply).toHaveText('Set location');
       const box = (await dialog.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(size.width);

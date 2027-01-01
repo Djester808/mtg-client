@@ -26,6 +26,7 @@ import {
   openDialog,
   openRoute,
   openScreen,
+  resize,
   routeFixtures,
   settle,
   sweepFixtures,
@@ -205,6 +206,27 @@ const SCREENS: Record<string, Screen> = {
       await page.locator('.tile-select').first().press('Space');
       await page.locator('.select-edit-btn').press('Enter');
       await page.locator('.bulk-panel').getByRole('tab', { name: 'Set condition' }).click();
+    },
+  },
+  // A short window, where the four tabs are one dropdown, on a card that has a tag.
+  'bulk editor, short': {
+    menus: of('app-collection-bulk-tools', 'Edit action', 'Tag'),
+    scope: '.bulk-panel',
+    open: async (page, context) => {
+      await binder()(page, context);
+      await page.route('**/api/collections/*/query', (r) =>
+        r.fulfill({
+          json: { ...collection, cards: collection.cards.map((c) => ({ ...c, tags: ['Ramp'] })) },
+        }),
+      );
+      await page.reload();
+      await page.locator('.intro-skip').press('Enter');
+      await page.locator('.collection-select').press('Enter');
+      await page.locator('.tile-select').first().press('Space');
+      await page.locator('.select-edit-btn').press('Enter');
+      await resize(page, { width: 440, height: 360 });
+      await page.locator('.bulk-act button').click();
+      await page.getByRole('option', { name: 'Remove tag' }).click();
     },
   },
   'Import cards': {
@@ -414,6 +436,14 @@ async function ownedName(button: Locator, name: string): Promise<string> {
   return `${owner}: ${name}`;
 }
 
+// OWNER 2027-01-01 (MtgEngine#1207, the approved sheet-new.png): in the bulk edit window alone a
+// dropdown is as wide as the tabs, not at most 240 px. Width only: every other rule holds there.
+const OWNER_WIDE = [
+  'app-collection-bulk-tools: Edit action',
+  'app-collection-bulk-tools: Tag',
+  'app-collection-bulk-tools: Condition',
+];
+
 /** Every rule a screen's menus break, as "<menu>: <rule>". */
 async function faults(
   page: Page,
@@ -426,14 +456,19 @@ async function faults(
   const all = await menus(page, scope);
   expect(all.length, 'dropdowns on this screen').toBeGreaterThan(0);
   for (const [name, button] of all) {
-    measured.add(await ownedName(button, name));
+    const owned = await ownedName(button, name);
+    measured.add(owned);
     await fill(button, { selected: ROWS[0], options: ROWS });
     // A renamed input would leave the short value in place, and the width would pass.
     await expect(button).toContainText(LONG);
     for (const scale of [1, 2] as const) {
       await textScale(page, scale);
       const width = (await button.boundingBox())!.width;
-      if (width > 240.5) found.push(`${name}: wider than 240 px at ${scale * 100}% text`);
+      if (OWNER_WIDE.includes(owned)) {
+        const tabs = (await page.locator('.bulk-panel .bulk-chooser').boundingBox())!.width;
+        if (Math.abs(width - tabs) > 0.5)
+          found.push(`${name}: not as wide as the tabs at ${scale * 100}% text`);
+      } else if (width > 240.5) found.push(`${name}: wider than 240 px at ${scale * 100}% text`);
     }
     await textScale(page, 1);
     if (await button.isDisabled()) continue;
