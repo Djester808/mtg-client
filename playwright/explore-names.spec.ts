@@ -153,7 +153,7 @@ function faults(page: Page) {
     }
     for (const link of Array.from(document.querySelectorAll('.related a')))
       broken(link, document.querySelector('.related')!.clientWidth);
-    for (const term of Array.from(document.querySelectorAll('.scatter td:first-child'))) {
+    for (const term of Array.from(document.querySelectorAll('.values td:first-child'))) {
       broken(term, term.closest('table')!.clientWidth);
     }
     return found;
@@ -189,9 +189,9 @@ for (const [kind, path] of Object.entries(PAGES)) {
       await expect(page.locator('.add-card')).toHaveCount(NAMES.length);
       if (await page.locator('.community-charts').count()) {
         await page.locator('.community-charts > summary').click();
-        await page.locator('.scatter summary').click();
+        await page.locator('.chart-values summary').click();
         // The chart values are checked below, so there must be some to check.
-        await expect(page.locator('.scatter td:first-child')).toHaveCount(NAMES.length);
+        await expect(page.locator('.values td:first-child')).toHaveCount(NAMES.length);
       }
       for (const view of ['rows', 'grid']) {
         if (view === 'grid') {

@@ -6,6 +6,7 @@
   border-radius: 12px;
   padding: 14px;
   color: var(--text-primary);
+  container: insights / inline-size;
 }
 // A phone's first screen belongs to the cards (MtgEngine#1195): closed, the box is its one row.
 @include upto($bp-phone) {
@@ -18,13 +19,13 @@ h2 {
   font-size: calc(16px * var(--text-scale, 1));
   margin: 10px 0;
 }
-// Charts stay together at the left, each as narrow as the collection's count table, so a value
-// stands close to its name (MtgEngine#1199).
+// As many charts as fit, each about as narrow as the collection's count table, so a value stands
+// close to its name and the row has no bare end (MtgEngine#1199). Empty tracks stay empty.
 .chart-grid {
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
-    minmax(min(100%, 240px), calc(17rem * var(--text-scale, 1)))
+    minmax(min(100%, calc(240px * var(--text-scale, 1))), 1fr)
   );
   gap: 20px;
   // A phone has one column and fills it.
@@ -99,6 +100,35 @@ circle:focus {
 }
 .scatter svg {
   max-height: 360px;
+}
+// A wide panel leaves no half empty (MtgEngine#1199): one or two charts and the values stand
+// left of the dot chart. More charts take the width, and the values stand beside the dot chart.
+@container insights (width >= 60em) {
+  .insights {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+    align-items: start;
+  }
+  .chart-grid {
+    grid-column: 1 / -1;
+  }
+  .split {
+    // The second row takes what the taller dot chart needs, so the values follow the charts.
+    grid-template-rows: auto 1fr;
+    .chart-grid {
+      grid-column: 1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .scatter {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      margin-top: 0;
+    }
+    .chart-values {
+      grid-column: 1;
+    }
+  }
 }
 
 // The chart values: the collection's figure table. It is only as wide as its words, so the

@@ -42,8 +42,10 @@
           }
           @if (p.kind === 'average') {
             <span
-              >{{ totalCards() | number }} cards +
-              {{ p.commanders.length | number }} commander(s)</span
+              >{{ totalCards() | number }} {{ totalCards() === 1 ? 'card' : 'cards' }}
+              @if (p.commanders.length; as count) {
+                + {{ count | number }} {{ count === 1 ? 'commander' : 'commanders' }}
+              }</span
             >
           }
         </div>
