@@ -91,7 +91,7 @@ async function choose(page: Page): Promise<void> {
   const sorted = page.waitForRequest(
     (r) => isQuery(r) && (r.postDataJSON() as { sort?: string }).sort === 'cmc',
   );
-  await page.getByRole('option', { name: 'CMC', exact: true }).click();
+  await page.getByRole('option', { name: 'Mana value', exact: true }).click();
   await sorted;
   await page.keyboard.press('Escape');
   await expect(view).toBeHidden();

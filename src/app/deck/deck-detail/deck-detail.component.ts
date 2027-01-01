@@ -114,6 +114,7 @@ import {
   DeckExportFormat,
 } from '../../services/deck-api.service';
 import {
+  CARD_GROUP_OPTIONS,
   CardGridFilterService,
   CardGroupMode,
   CardSection,
@@ -141,12 +142,10 @@ import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import {
-  DECK_GROUP_OPTIONS,
   DECK_LAYOUTS,
   DECK_SORTS,
   DeckLayout,
   DeckSort,
-  deckSections,
   GroupPrice,
   groupPrice,
   listDropGap,
@@ -309,8 +308,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
   sortMode: CardGroupMode = 'cmc';
 
-  /** The collection's groupings, in a deck's words. */
-  readonly sortModeOptions = DECK_GROUP_OPTIONS;
+  /** The collection's groupings. */
+  readonly sortModeOptions = CARD_GROUP_OPTIONS;
 
   /** The Format menu's two groups, from the list the deck dialogs use. */
   readonly formatGroups = [COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS];
@@ -1522,7 +1521,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private rebuildFreeColumns(deck: DeckDetailDto): void {
     this.selectedCardSlots.clear();
     const cards = deck.cards.filter((card) => !DeckCommanders.isSelected(deck, card));
-    const groups = deckSections(this.gridFilter.sections(cards, this.sortMode));
+    const groups = this.gridFilter.sections(cards, this.sortMode);
     this.freeColumns = groups.map((g) => ({
       id: randomUuid(),
       label: g.label,
@@ -2978,7 +2977,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const m = this.sortedMemo;
     if (m && m.from === sections && m.sort === this.deckSort && m.dir === this.sortDir)
       return m.sections;
-    const sorted = sortSections(deckSections(sections), this.deckSort, this.sortDir);
+    const sorted = sortSections(sections, this.deckSort, this.sortDir);
     this.sortedMemo = { from: sections, sort: this.deckSort, dir: this.sortDir, sections: sorted };
     return sorted;
   }

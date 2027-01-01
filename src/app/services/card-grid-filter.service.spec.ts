@@ -363,7 +363,12 @@ describe('CardGridFilterService', () => {
       creature({ id: 'b' }, { name: 'Small', manaValue: 1 }),
       creature({ id: 'c' }, { name: 'Also six', manaValue: 6 }),
     ];
-    expect(labels(svc, cards, 'cmc')).toEqual(['CMC 1', 'CMC 6', 'CMC 7+', 'Lands']);
+    expect(labels(svc, cards, 'cmc')).toEqual([
+      'Mana value 1',
+      'Mana value 6',
+      'Mana value 7+',
+      'Lands',
+    ]);
     // A land's mana value never puts it in a CMC bucket, even though it has one.
     expect(
       svc

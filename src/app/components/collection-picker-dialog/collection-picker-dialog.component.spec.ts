@@ -178,6 +178,13 @@ describe('CollectionPickerDialogComponent', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
+  it('sends no move for a card with no copies in any finish', async () => {
+    const emit = spyOn(component.confirmed, 'emit');
+    await openCounts(0, 0);
+    component.confirm();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
   it('can choose a new destination without an existing collection', () => {
     component.allowCreate = true;
     component.newName = 'New binder';

@@ -215,6 +215,8 @@ export class CollectionPickerDialogComponent implements OnChanges {
         return;
       }
     }
+    // A card with no copy in any finish has no field to mark, and nothing to move.
+    if (this.quantities && !this.normal && !this.foil && !this.etched) return;
     this.confirmed.emit({
       targetId: this.selectedId,
       checked: this.checked,

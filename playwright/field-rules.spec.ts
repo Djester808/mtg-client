@@ -889,6 +889,8 @@ test('a count the Move window cannot send says what to enter', async ({ page, co
     await expect(count, typed).toHaveAccessibleDescription('Enter 1.');
     const line = dialog.locator('.picker-count-error');
     await expect(line, typed).toBeInViewport({ ratio: 1 });
+    // One size for every error line: the shared save error's.
+    await expect(line, typed).toHaveCSS('font-size', '13px');
     expect((await rect(line)).top).toBeGreaterThanOrEqual((await rect(count)).bottom);
     expect(await count.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(
       await line.evaluate((el) => getComputedStyle(el).color),
@@ -1246,6 +1248,20 @@ test('the View panel dropdowns follow the field rules', async ({ page, context }
   const { found, seen } = await measure(page, view, info);
   expect(found).toEqual([]);
   expect(seen).toBe(2);
+});
+
+test('on a phone a long filter value takes the row before it wraps', async ({ page, context }) => {
+  test.skip(page.viewportSize()!.width >= 640, 'the desktop panel keeps its 240 px cap');
+  await openRichBinder(page, context);
+  const dialog = await openDialog(page, 'Filters');
+  const button = dialog.getByRole('combobox', { name: /^Location/ });
+  await button.click();
+  await page.getByRole('option', { name: LOCATIONS[1].name }).click();
+  await settle(page);
+  const box = await rect(button);
+  expect(box.right - box.left).toBeGreaterThan(240);
+  // The whole row but its padding; it stood on four lines at 240 px.
+  expect(await textLines(button.locator('.asm-label'))).toBe(3);
 });
 
 /** Group by and Sort by say their choice on one line, with the direction button beside it. */
