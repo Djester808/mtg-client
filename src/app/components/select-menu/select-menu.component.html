@@ -19,7 +19,7 @@
   (blur)="!open && touched()"
 >
   <app-set-icon *ngIf="selected?.iconCode as code" [setCode]="code" [setName]="selected?.title" />
-  <span class="asm-label" [class.is-placeholder]="!selected && !customFind"
+  <span appLabelWrap class="asm-label" [class.is-placeholder]="!selected && !customFind"
     ><ng-container *ngIf="selected?.buttonPrefix as prefix"
       ><span class="asm-prefix">{{ prefix }}</span
       >&ngsp;</ng-container

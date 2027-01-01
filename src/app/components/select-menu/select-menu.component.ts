@@ -19,6 +19,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
+import { LabelWrapDirective } from './label-wrap.directive';
 import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
@@ -38,7 +39,13 @@ export type { SelectMenuOption };
 @Component({
   selector: 'app-select-menu',
   standalone: true,
-  imports: [CommonModule, SetIconComponent, DialogFocusDirective, ScrollEdgesDirective],
+  imports: [
+    CommonModule,
+    SetIconComponent,
+    DialogFocusDirective,
+    ScrollEdgesDirective,
+    LabelWrapDirective,
+  ],
   providers: [
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SelectMenuComponent), multi: true },
   ],

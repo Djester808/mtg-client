@@ -40,6 +40,22 @@ describe('SelectMenuComponent', () => {
     expect(component.open).toBeFalse();
   });
 
+  it('gives 8 px above and below only once its words wrap', async () => {
+    const label: HTMLElement = fixture.nativeElement.querySelector('.asm-label');
+    // The observer reports after layout, and the class follows it.
+    const drawn = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    document.body.append(fixture.nativeElement);
+    label.style.lineHeight = '20px';
+    await drawn();
+    expect(button().classList).not.toContain('is-wrapped');
+    expect(getComputedStyle(button()).paddingTop).toBe('1px');
+    label.style.height = '40px';
+    await drawn();
+    expect(getComputedStyle(button()).paddingTop).toBe('8px');
+    fixture.nativeElement.remove();
+  });
+
   it('can be destroyed without opening', () => {
     expect(() => fixture.destroy()).not.toThrow();
   });

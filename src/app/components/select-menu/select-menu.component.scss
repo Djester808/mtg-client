@@ -24,13 +24,17 @@
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
-  // Wrapped words keep 8 px above and below. One line still fits the control's height.
-  padding-block: 8px;
+  padding-block: 1px;
   padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
   text-transform: none;
   letter-spacing: normal;
   line-height: 1.25;
   cursor: pointer;
+  // Wrapped words keep 8 px above and below. One line keeps the control's height at any
+  // text size, so the room is added only when the words wrap.
+  &.is-wrapped {
+    padding-block: 8px;
+  }
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
@@ -71,17 +75,10 @@
   }
 }
 // At large text the sides, the gap and the arrow give their room to the words, so that
-// "Commanders" stays whole inside the 240 px limit.
+// "Moderately" and "Descending" stay whole inside the 240 px limit.
 :host-context([data-large-text]) button.asm-btn[aria-expanded] {
-  gap: min(var(--asm-gap, 4px), 4px);
-  padding-inline: min(var(--asm-pad-x, 8px), 8px);
-}
-// On the narrowest phones "Oathbreaker" needs the last few px of the sides and the gap.
-@include upto(360px) {
-  :host-context([data-large-text]) button.asm-btn[aria-expanded] {
-    gap: min(var(--asm-gap, 2px), 2px);
-    padding-inline: min(var(--asm-pad-x, 6px), 6px);
-  }
+  gap: min(var(--asm-gap, 2px), 2px);
+  padding-inline: min(var(--asm-pad-x, 4px), 4px);
 }
 .asm-chev {
   flex: none;

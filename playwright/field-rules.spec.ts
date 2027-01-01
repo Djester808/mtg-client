@@ -26,7 +26,6 @@ import {
   sweepFixtures,
   test,
   textScale,
-  wideFace,
   type DialogName,
 } from './support/kit';
 import { brokenWords } from './support/insights';
@@ -1382,7 +1381,6 @@ test('at 200% on a phone a wrapped dropdown keeps 8 px and its words whole', asy
   test.skip(page.viewportSize()!.width >= 640, 'a phone');
   await openRichBinder(page, context);
   await fonts(page, 'system');
-  test.skip(await wideFace(page), 'the wide face breaks "Moderately" and "Commanders"');
   const filters = await openDialog(page, 'Filters');
   await filters.getByRole('combobox', { name: /^Location/ }).click();
   await page.getByRole('option', { name: LOCATIONS[1].name }).click();
