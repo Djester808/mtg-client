@@ -19,9 +19,10 @@
     [class.has-commander]="hasCommanders(head.deck?.format ?? null)"
     [class.is-awaited]="head.deck && isAwaited(head.deck)"
   >
-    <ng-container *ngIf="shownDeck(head.deck) as deck; else loadingHeader">
+    <ng-container *ngIf="head.deck as deck">
       <!-- Keep tab order in reading order in both the compact and wide headers. -->
       <div class="deck-line deck-line--title">
+        <!-- One Back button for every state, so a load that fails leaves the focus on it. -->
         <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
           <i class="bi bi-arrow-left" aria-hidden="true"></i>
           <span class="back-word" *ngIf="!compactHeader">Decks</span>
@@ -30,7 +31,7 @@
         <button
           type="button"
           class="deck-cover header-cover"
-          *ngIf="!toolsInRail"
+          *ngIf="!toolsInRail && !isLost(deck)"
           appNeedsConnection
           [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
           [title]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
@@ -40,22 +41,21 @@
           <app-header-cover-art [uri]="deck.coverUri" />
         </button>
 
-        <div class="deck-identity" [class.deck-line--facts]="!compactHeader">
+        <div class="deck-identity" [class.deck-line--facts]="!compactHeader" *ngIf="!isLost(deck)">
           <!-- Editable name -->
           <!-- A rename hides the name and keeps its place, so nothing moves (MtgEngine#1091). -->
           <div
             class="header-name-wrap"
             [class.is-renaming]="isRenaming"
-            [attr.inert]="isAwaited(deck) ? '' : null"
-            (dblclick)="startRename(deck)"
+            (dblclick)="!isAwaited(deck) && startRename(deck)"
             title="Double-click to rename"
           >
-            <h1
-              class="header-name"
-              [class.is-loading]="isAwaited(deck) && deck.name === 'Loading…'"
-            >
-              {{ deck.name }}
-            </h1>
+            <!-- "Loading…" is its own heading: the name that replaces it takes the focus. -->
+            @if (isAwaited(deck) && deck.name === 'Loading…') {
+              <h1 class="header-name is-loading">{{ deck.name }}</h1>
+            } @else {
+              <h1 class="header-name">{{ deck.name }}</h1>
+            }
             <button
               type="button"
               class="rename-btn"
@@ -114,7 +114,7 @@
           [busyText]="rename.saying ? 'Saving…' : ''"
           [error]="rename.error"
         />
-        <div class="deck-controls">
+        <div class="deck-controls" *ngIf="!isLost(deck)">
           <ng-container *ngIf="!compactHeader">
             <div class="deck-cmdr-space" *ngIf="hasCommanders(deck.format)">
               <ng-container *ngTemplateOutlet="commander"></ng-container>
@@ -236,7 +236,7 @@
       <div
         class="deck-line deck-line--facts"
         [class.is-filled]="commanderIconOnly"
-        *ngIf="compactHeader"
+        *ngIf="compactHeader && !isLost(deck)"
       >
         <ng-container *ngTemplateOutlet="rules"></ng-container>
         @if (hasCommanders(deck.format)) {
@@ -244,7 +244,7 @@
         }
       </div>
 
-      <div class="deck-line deck-line--actions" *ngIf="compactHeader">
+      <div class="deck-line deck-line--actions" *ngIf="compactHeader && !isLost(deck)">
         <ng-container
           *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
         ></ng-container>
@@ -267,15 +267,6 @@
         [ngTemplateOutletContext]="{ $implicit: deck }"
       ></ng-container>
     </ng-container>
-
-    <ng-template #loadingHeader>
-      <div class="deck-line deck-line--title">
-        <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
-          <i class="bi bi-arrow-left" aria-hidden="true"></i>
-          <span class="back-word" *ngIf="!compactHeader">Decks</span>
-        </button>
-      </div>
-    </ng-template>
   </header>
 
   <!-- No deck and no saved copy: say it did not load, never "Loading…" for ever (#447). A

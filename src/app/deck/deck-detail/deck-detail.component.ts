@@ -394,8 +394,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /** A deck that did not load has no header to draw, only the way back. */
-  shownDeck(deck: DeckDetailDto | null): DeckDetailDto | null {
-    return deck && this.isAwaited(deck) && this.deckLoadFailure() ? null : deck;
+  isLost(deck: DeckDetailDto): boolean {
+    return this.isAwaited(deck) && !!this.deckLoadFailure();
   }
 
   isAwaited(deck: DeckDetailDto): boolean {

@@ -1638,6 +1638,55 @@ describe('DeckDetailComponent — offline', () => {
     expect(el.textContent).toContain('Loading…');
     expect(el.querySelector('app-load-error')).toBeNull();
   });
+
+  it('gives the arrived name its own heading, never "Loading…" renamed in place', async () => {
+    const { store, fixture } = await setup();
+    const show = (activeDeck: DeckDetailDto | null) => {
+      store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck, loading: !activeDeck },
+      });
+      fixture.detectChanges();
+    };
+    show(null);
+    const el = fixture.nativeElement as HTMLElement;
+    const loading = el.querySelector<HTMLElement>('h1')!;
+    expect(loading.textContent!.trim()).toBe('Loading…');
+
+    show({ ...makeDeck([], 'commander'), id: 'deck-1', name: 'Arrived' });
+
+    // The route focus takes a new h1; one it already focused is left alone, unannounced.
+    const named = el.querySelector<HTMLElement>('h1')!;
+    expect(named.textContent!.trim()).toBe('Arrived');
+    expect(named).not.toBe(loading);
+    expect(loading.isConnected).toBeFalse();
+  });
+
+  it('keeps the focus on Back when the deck does not load', async () => {
+    const { store, fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: null, loading: true },
+    });
+    fixture.detectChanges();
+    const back = el.querySelector<HTMLElement>('.back-btn')!;
+    back.focus();
+
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: null, failedDeck: { id: 'deck-1', status: 0 } },
+    });
+    fixture.detectChanges();
+
+    expect(document.activeElement).toBe(back);
+    // Only the way back is left of the header.
+    const header = el.querySelector('.detail-header')!;
+    expect(header.querySelectorAll('button').length).toBe(1);
+    expect(header.querySelector('h1')).toBeNull();
+    el.remove();
+  });
 });
 
 // ── Export ───────────────────────────────────────────────────────────────────
@@ -8108,9 +8157,25 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(text('.deck-price')).toBe('$12.00');
     expect(text('.deck-cmdr-name')).toBe('Kenrith');
     expect(el.querySelector('.detail-header')!.classList).toContain('is-awaited');
-    expect(el.querySelector('.header-name-wrap')!.hasAttribute('inert')).toBeTrue();
+    // The name can take focus and be read (an inert box would refuse it); only a rename waits.
+    const heading = el.querySelector<HTMLElement>('.header-name')!;
+    expect(heading.closest('[inert]')).toBeNull();
+    el.querySelector('.header-name-wrap')!.dispatchEvent(new MouseEvent('dblclick'));
+    ctx.fixture.detectChanges();
+    expect(el.querySelector('.rename-input')).toBeNull();
     expect(el.querySelector('app-deck-check-announcer')).toBeNull();
     expect(text('.detail-body .loading-state')).toBe('Loading deck…');
+
+    // The arrived deck keeps the same heading, so the focus on it stays.
+    ctx.store.setState({
+      ...INITIAL_STATE,
+      deck: {
+        ...INITIAL_STATE.deck,
+        activeDeck: { ...makeDeck([], 'commander'), id: 'deck-1', name: 'Known Deck' },
+      },
+    });
+    ctx.fixture.detectChanges();
+    expect(el.querySelector<HTMLElement>('.header-name')).toBe(heading);
   });
 
   it('marks a partly unpriced deck and shows no price when nothing has one', async () => {

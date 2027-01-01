@@ -41,9 +41,12 @@
       >
         <!-- Three lines at most; a longer name offers itself in full (MtgEngine#431). -->
         <div class="header-title" toolsTitle appNameClamp=".header-name" #titleClamp="appNameClamp">
-          <h1 class="header-name" [class.is-loading]="isAwaited(col) && col.name === 'Loading…'">
-            {{ col.name }}
-          </h1>
+          <!-- "Loading…" is its own heading: the name that replaces it takes the focus. -->
+          @if (isAwaited(col) && col.name === 'Loading…') {
+            <h1 class="header-name is-loading">{{ col.name }}</h1>
+          } @else {
+            <h1 class="header-name">{{ col.name }}</h1>
+          }
           <app-name-clamp-toggle *ngIf="titleClamp.clamped()" [clamp]="titleClamp" />
         </div>
         <!-- On a short landscape screen the filter bar sits in the rail under the name, so

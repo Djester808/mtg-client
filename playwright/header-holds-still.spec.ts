@@ -169,6 +169,53 @@ test('an empty Commander deck says "Choose commander"', async ({ page }, info) =
   }
 });
 
+/** What has the keyboard: its tag and its words. */
+const focused = (page: Page) =>
+  page.evaluate(
+    () => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim()}`,
+  );
+
+// Opening a deck or binder puts the focus on the heading that names it, and it stays there
+// when the data arrives: from the list, and inside the app with no list row to name it.
+for (const kind of ['deck', 'binder'] as const)
+  for (const from of ['list', 'nothing known'] as const)
+    test(`${kind} opened with ${from} keeps the focus on its name`, async ({ page }) => {
+      await pageData(page, 'normal');
+      let release!: () => void;
+      const held = new Promise<void>((done) => (release = done));
+      await page.route(
+        kind === 'deck' ? '**/api/decks/' + deckId : '**/api/collections/' + binder.id + '/query',
+        async (route) => {
+          await held;
+          await route.fallback();
+        },
+      );
+      const screen = kind === 'deck' ? screens.decks : screens.collections;
+      const rows = from === 'list' ? [listRow(kind, 'normal')] : [];
+      await page.route(kind === 'deck' ? '**/api/decks' : '**/api/collections', (route) =>
+        route.fulfill({ json: rows }),
+      );
+      await openRoute(page, page.context(), {
+        id: kind + '-list',
+        path: screen.path,
+        ready: from === 'list' ? screen.item : screen.header,
+        signedIn: true,
+      });
+      if (from === 'list') await page.locator(screen.item).first().locator('h2 a').press('Enter');
+      // A move inside the app, as a card's menu or an import makes it.
+      else
+        await page.evaluate((path) => {
+          history.pushState({}, '', path);
+          dispatchEvent(new PopStateEvent('popstate'));
+        }, screens[kind].path);
+      await expect
+        .poll(() => focused(page), { timeout: 4000 })
+        .toBe(from === 'list' ? 'H1 Layout check' : 'H1 Loading…');
+      release();
+      await expect(page.locator(screens[kind].item).first()).toBeVisible();
+      await expect.poll(() => focused(page)).toBe('H1 Layout check');
+    });
+
 // A phone wraps the count line for cards without a price, and the binder list does not carry
 // the value, so the loading header cannot know that line (see MtgEngine#1194).
 test.fixme('binder with unpriced cards from a list holds still', async ({ page }, info) => {

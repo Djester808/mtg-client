@@ -2885,6 +2885,21 @@ describe('CollectionDetailComponent — load failure', () => {
     expect(el.querySelector('.header-cover')!.hasAttribute('inert')).toBeTrue();
   });
 
+  it('gives the arrived binder name its own heading, never "Loading…" renamed', async () => {
+    const { el, store, fixture } = await failed({ detailLoading: true });
+    const loading = el.querySelector<HTMLElement>('h1')!;
+
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: makeCollection() },
+    });
+    fixture.detectChanges();
+
+    const named = el.querySelector<HTMLElement>('h1')!;
+    expect(named.textContent!.trim()).toBe('Test');
+    expect(named).not.toBe(loading);
+    expect(loading.isConnected).toBeFalse();
+  });
+
   it('says Loading in the header while the first load is in flight', async () => {
     const { el } = await failed({ detailLoading: true });
     expect(el.querySelector('.detail-header .header-name')!.textContent!.trim()).toBe('Loading…');
