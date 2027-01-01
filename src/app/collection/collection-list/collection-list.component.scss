@@ -236,7 +236,7 @@
 }
 
 .form-textarea {
-  @include field-area(2);
+  @include field-area;
 }
 
 .limit-note {

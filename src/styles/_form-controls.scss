@@ -17,11 +17,11 @@
 }
 
 /// A longer text under the same rules (MtgEngine#889): include it after `ctl-field`. The box
-/// fills its line and grows downward by hand, from `$lines` at the least.
-@mixin field-area($lines) {
+/// fills its line and grows downward by hand; its `rows` say how tall it starts.
+@mixin field-area {
   width: 100%;
   height: auto;
-  min-height: calc(#{$lines} * 1.5em + 18px);
+  min-height: 72px;
   padding-block: 8px;
   font-weight: 400;
   line-height: 1.5;

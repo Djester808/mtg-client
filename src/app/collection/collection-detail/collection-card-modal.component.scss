@@ -30,5 +30,5 @@
 
 .modal-notes-input {
   @include ctl-field;
-  @include field-area(3);
+  @include field-area;
 }
