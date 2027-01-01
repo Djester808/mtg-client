@@ -127,6 +127,16 @@ describe('BoardOverlayDirective', () => {
     expect([board().scrollLeft, fixture.componentInstance.obscured]).toEqual([0, 0]);
   });
 
+  // The same press beside the narrow drawer, on a tile the drawer partly covers.
+  it('does not move the board for a pointer press beside the narrow drawer', async () => {
+    await draw({ panel: 300 });
+    el('.card-tile:last-child').focus({
+      preventScroll: true,
+      focusVisible: false,
+    } as FocusOptions);
+    expect(board().scrollLeft).toBe(0);
+  });
+
   it('says when a focused card cannot be panned out from under the wide drawer', async () => {
     await draw({ panel: 600, wide: true, far: 1900 });
     el('.card-tile:last-child').focus({ preventScroll: true });

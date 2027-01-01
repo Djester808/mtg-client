@@ -137,9 +137,9 @@ export class BoardOverlayDirective implements OnDestroy {
       parseFloat(this.host.style.getPropertyValue('--board-cover'));
     if (target.closest('app-card-grid-filters,.board-row,.free-bar')) return;
     const wide = this.host.querySelector(':scope > .is-wide.is-open');
-    // A pointer press beside the wide drawer focuses a tile's button. Panning then would move it
-    // from under the pointer and lose the press; only the keyboard needs the card brought out.
-    if (wide && !target.matches(':focus-visible')) return;
+    // A pointer press beside a drawer focuses a tile's button. Panning then would move it from
+    // under the pointer and lose the press; only the keyboard needs the card brought out.
+    if (!target.matches(':focus-visible')) return;
     if (rect.left < start + 4) board.scrollLeft += rect.left - start - 4;
     else if (rect.right > end - 4) board.scrollLeft += rect.right - end + 4;
     if (wide && card.getBoundingClientRect().left >= wide.getBoundingClientRect().left)
