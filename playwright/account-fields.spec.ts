@@ -459,3 +459,43 @@ test('password managers still find every field', async ({ page, context }) => {
     'delete-password|password|deletePassword|current-password',
   ]);
 });
+
+// MtgEngine#1200: the e-mail example reads as the message under it does, and is never cut.
+// DejaVu is the widest face the app is drawn in.
+test('the e-mail example is shown whole or not at all', async ({ page, context }) => {
+  await openRoute(page, context, { id: 'register', path: '/register', ready: '#email' });
+  const email = page.locator('#email');
+  await expect(email).toHaveAttribute('placeholder', 'you@example.com');
+  const shown: Record<string, boolean> = {};
+  for (const width of [320, 375, 1280]) {
+    for (const scale of [1, 1.25, 1.5, 1.6, 2] as const) {
+      await page.setViewportSize({ width, height: 700 });
+      await textScale(page, scale);
+      await settle(page);
+      const m = await email.evaluate((n: HTMLInputElement) => {
+        const drawn = getComputedStyle(n, '::placeholder');
+        const ink = document.createElement('canvas').getContext('2d')!;
+        ink.font = `${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily}`;
+        const box = getComputedStyle(n);
+        // From the border box: an input's `clientWidth` is not its padding box here.
+        const room = [
+          box.borderLeftWidth,
+          box.borderRightWidth,
+          box.paddingLeft,
+          box.paddingRight,
+        ].reduce((left, side) => left - parseFloat(side), n.offsetWidth);
+        return {
+          visible: drawn.color !== 'rgba(0, 0, 0, 0)',
+          need: ink.measureText(n.placeholder).width,
+          room,
+        };
+      });
+      const where = `${width} px at ${scale}`;
+      if (m.visible) expect.soft(m.need, `cut at ${where}`).toBeLessThanOrEqual(m.room);
+      shown[where] = m.visible;
+    }
+  }
+  expect(shown['320 px at 1'], 'shown where it fits').toBe(true);
+  expect(shown['375 px at 1.5'], 'shown where it fits').toBe(true);
+  expect(shown['1280 px at 2'], 'shown where it fits').toBe(true);
+});

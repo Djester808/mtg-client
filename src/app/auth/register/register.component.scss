@@ -1,3 +1,19 @@
 @use '../../../styles/auth-frame' as *;
 
 @include auth-frame;
+
+// The e-mail example is shown whole or not at all. The box's `em` is the phone field's own
+// font size; the example is 9.6em of DejaVu Sans, the widest face, beside 26 px of padding
+// and border.
+.email-box {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  font-size: calc(16px * var(--text-scale, 1));
+}
+
+@container (max-width: calc(9.6em + 26px)) {
+  #email::placeholder {
+    color: transparent;
+  }
+}

@@ -23,17 +23,19 @@
 
       <div class="field-group">
         <label class="field-label" for="email">Email</label>
-        <input
-          id="email"
-          class="auth-field"
-          type="email"
-          formControlName="email"
-          autocomplete="email"
-          placeholder="you@mail.com"
-          aria-describedby="email-note"
-          [attr.readonly]="loading() ? '' : null"
-          [attr.aria-invalid]="problem('email') ? 'true' : null"
-        />
+        <div class="email-box">
+          <input
+            id="email"
+            class="auth-field"
+            type="email"
+            formControlName="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            aria-describedby="email-note"
+            [attr.readonly]="loading() ? '' : null"
+            [attr.aria-invalid]="problem('email') ? 'true' : null"
+          />
+        </div>
         <app-field-note
           id="email-note"
           hint="We send a code to this address"
