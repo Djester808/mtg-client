@@ -583,10 +583,10 @@
   @include touch {
     @include phone-review(1);
 
-    // A long location takes several lines and its button brings its own room: more round it
-    // pushes the actions out of their place.
-    .scanner-session {
-      padding-block: 1px;
+    // A long location takes several lines. The room for them comes from round the short
+    // title, so the actions keep their place.
+    .scanner-header {
+      padding-block: 4px;
     }
   }
 }

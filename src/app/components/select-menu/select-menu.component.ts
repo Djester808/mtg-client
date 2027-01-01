@@ -11,7 +11,6 @@ import {
   Output,
   EventEmitter,
   ElementRef,
-  ViewChild,
   HostListener,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -20,6 +19,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
+import { LabelWrapDirective } from './label-wrap.directive';
 import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
@@ -39,7 +39,13 @@ export type { SelectMenuOption };
 @Component({
   selector: 'app-select-menu',
   standalone: true,
-  imports: [CommonModule, SetIconComponent, DialogFocusDirective, ScrollEdgesDirective],
+  imports: [
+    CommonModule,
+    SetIconComponent,
+    DialogFocusDirective,
+    ScrollEdgesDirective,
+    LabelWrapDirective,
+  ],
   providers: [
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SelectMenuComponent), multi: true },
   ],
@@ -174,20 +180,6 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
 
   /** Keyboard opens and programmatic opens also replace the previous menu. */
   private static openInstance: SelectMenuComponent | null = null;
-
-  private labelObserver?: ResizeObserver;
-
-  /** CSS cannot tell that words wrapped, so the label's height says it. */
-  @ViewChild('label') set label(ref: ElementRef<HTMLElement> | undefined) {
-    this.labelObserver?.disconnect();
-    const label = ref?.nativeElement;
-    if (!label) return;
-    this.labelObserver = new ResizeObserver(() => {
-      const line = parseFloat(getComputedStyle(label).lineHeight);
-      label.parentElement!.classList.toggle('is-wrapped', label.offsetHeight > line * 1.5);
-    });
-    this.labelObserver.observe(label);
-  }
 
   constructor(
     private host: ElementRef<HTMLElement>,
@@ -546,7 +538,6 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   }
 
   ngOnDestroy(): void {
-    this.labelObserver?.disconnect();
     if (this.open) this.releaseMenu();
     this.movedMenu?.remove();
     this.movedMenu = null;
