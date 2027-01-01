@@ -372,6 +372,18 @@ describe('TileMenuComponent', () => {
       expect(note?.textContent?.trim()).toBe(NEEDS_CONNECTION);
     });
 
+    it('gives no reason when every item works offline', () => {
+      host.items = host.items.map((i) => ({ ...i, offlineOk: true }));
+
+      expect(openAt(300, 40).querySelector('.menu-note')).toBeNull();
+    });
+
+    it('gives the reason when one item needs the server', () => {
+      host.items = host.items.map((item, i) => ({ ...item, offlineOk: i > 0 }));
+
+      expect(openAt(300, 40).querySelector('.menu-note')).not.toBeNull();
+    });
+
     it('does nothing when an item is pressed, and stays open on the reason', () => {
       const menu = openAt(300, 40);
 

@@ -60,15 +60,19 @@ const past = async (page: Page, side: 'start' | 'end') => {
 
 const phones = (project: string) => ['se-375', 'phone-landscape'].includes(project);
 
-test('Free arrange shows rename and remove before a touch', async ({ page, context }, info) => {
+test('Free arrange shows options before a touch and offers rename and remove', async ({
+  page,
+  context,
+}, info) => {
   test.skip(!info.project.use.hasTouch);
   await open(page, context, 0);
   await capture(page, 'free-controls');
-  for (const selector of ['.col-edit-hint', '.col-remove-btn']) {
-    const button = cols(page).first().locator(selector);
-    await expect(button).toBeInViewport();
-    expect.soft(await button.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
-  }
+  const button = cols(page).first().locator('.col-options');
+  await expect(button).toBeInViewport();
+  await expect(button).toHaveCSS('opacity', '1');
+  await button.tap();
+  for (const name of ['Rename', 'Remove column'])
+    await expect(page.getByRole('menuitem', { name })).toBeVisible();
 });
 
 for (const width of [320, 375]) {

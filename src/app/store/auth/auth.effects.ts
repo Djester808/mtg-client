@@ -1,9 +1,16 @@
 import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
 import { forgetKeptFilters } from '../../services/kept-filters';
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { Injectable } from '@angular/core';
-import { Router } from '@angular/router';
+import {
+  NavigationCancel,
+  NavigationCancellationCode,
+  NavigationEnd,
+  NavigationError,
+  Router,
+} from '@angular/router';
 import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
-import { catchError, filter, map, of, switchMap, tap, takeUntil } from 'rxjs';
+import { catchError, filter, map, of, switchMap, take, tap, takeUntil } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { OfflineReadCache } from '../../services/offline-read-cache.service';
 import { AuthActions } from './auth.actions';
@@ -64,7 +71,7 @@ export class AuthEffects {
           forgetKeptFilters();
           const { token, username } = action;
           saveAuth(token, username, !('rememberMe' in action) || action.rememberMe !== false);
-          this.router.navigate(['/']);
+          this.signInReturn.finish();
         }),
       ),
     { dispatch: false },
@@ -74,13 +81,17 @@ export class AuthEffects {
     () =>
       this.actions$.pipe(
         ofType(AuthActions.logout),
-        tap(() => {
+        tap(({ expired }) => {
           this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
+          if (expired) this.signInReturn.sessionEnded();
           clearAuth();
           forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).
           void this.offlineReads.clear();
-          this.router.navigate(['/login']);
+          // A public page stays. Guarded pages must still leave private data
+          // behind, as must an explicit sign-out.
+          if (!expired) void this.router.navigate(['/login']);
+          else this.leaveGuardedPage();
         }),
       ),
     { dispatch: false },
@@ -103,10 +114,38 @@ export class AuthEffects {
     { dispatch: false },
   );
 
+  /**
+   * A page still on its way here has passed its guard already, so the one that
+   * counts is where the navigation ends, not the one on screen.
+   */
+  private leaveGuardedPage(): void {
+    const leave = () => {
+      const route = this.router.routerState.snapshot.root.firstChild;
+      if (route?.routeConfig?.canActivate?.length) this.signInReturn.signIn();
+    };
+    if (!this.router.getCurrentNavigation()) return leave();
+    const replaced = [
+      NavigationCancellationCode.Redirect,
+      NavigationCancellationCode.SupersededByNewNavigation,
+    ];
+    this.router.events
+      .pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd ||
+            event instanceof NavigationError ||
+            (event instanceof NavigationCancel && !replaced.includes(event.code!)),
+        ),
+        take(1),
+      )
+      .subscribe(leave);
+  }
+
   constructor(
     private actions$: Actions,
     private authService: AuthService,
     private router: Router,
+    private signInReturn: SignInReturn,
     private offlineReads: OfflineReadCache,
   ) {}
 }

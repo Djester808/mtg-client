@@ -10,6 +10,17 @@ import { motionReduced, ReorderMotionDirective } from './reorder-motion.directiv
 class MotionHostComponent {
   columns: unknown = [];
 }
+@Component({
+  standalone: true,
+  imports: [ReorderMotionDirective],
+  template: `<div [appReorderMotion]="columns">
+    <div class="free-card" data-card-id="one"></div>
+    <div class="free-card" data-card-id="one"></div>
+  </div>`,
+})
+class CopiesHostComponent {
+  columns: unknown = [];
+}
 describe('Original board reordering motion', () => {
   afterEach(() => document.documentElement.classList.remove('reduce-motion'));
   it('honors both saved and system reduced motion', () => {
@@ -38,6 +49,21 @@ describe('Original board reordering motion', () => {
     );
     f.destroy();
     expect(cancel).toHaveBeenCalled();
+  }));
+  it('leaves copies of one card still when nothing has moved', fakeAsync(() => {
+    spyOn(window, 'matchMedia').and.returnValue({ matches: false } as MediaQueryList);
+    const f = TestBed.createComponent(CopiesHostComponent);
+    f.detectChanges();
+    const copies = Array.from<HTMLElement>(f.nativeElement.querySelectorAll('.free-card'));
+    const moves = copies.map((copy, i) => {
+      spyOn(copy, 'getBoundingClientRect').and.returnValue(new DOMRect(10, 10 + 45 * i, 50, 70));
+      return spyOn(copy, 'animate');
+    });
+    f.componentInstance.columns = [1];
+    f.detectChanges();
+    tick(20);
+    for (const animate of moves) expect(animate).not.toHaveBeenCalled();
+    f.destroy();
   }));
   it('skips motion for reduced preferences and offscreen cards', fakeAsync(() => {
     document.documentElement.classList.add('reduce-motion');

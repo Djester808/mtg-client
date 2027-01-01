@@ -16,7 +16,7 @@ export const AuthActions = createActionGroup({
     'Register Success': props<{ token: string; username: string }>(),
     'Register Failure': props<{ error: string }>(),
 
-    Logout: emptyProps(),
+    Logout: (expired?: boolean) => ({ expired }),
 
     'Restore Session': emptyProps(),
   },

@@ -288,14 +288,23 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
     await expect(headers).toHaveCount(2);
     await capture(page, 'free-' + width);
     for (const header of await headers.all()) {
-      const label = (await header.locator('.free-col-label').boundingBox())!;
+      const line = await header.locator('.free-col-label').evaluate((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return Array.from(words.getClientRects()).pop()!.toJSON();
+      });
       const count = (await header.locator('.group-count').boundingBox())!;
-      // A column of 176 px or more (11em) has the count beside its name; a narrower one under.
-      if ((await header.evaluate((n) => n.clientWidth)) >= 176) {
-        expect.soft(count.x).toBeGreaterThanOrEqual(label.x + label.width);
+      if (count.y >= line.bottom) {
+        expect.soft(count.x).toBeCloseTo((await header.boundingBox())!.x, 0);
+        expect.soft(count.y - line.bottom).toBeLessThan(6);
+        const button = (await header.locator('.col-options').boundingBox())!;
+        expect.soft(button.x - line.right).toBeLessThan(count.width + 6);
       } else {
-        expect.soft(count.y).toBeGreaterThanOrEqual(label.y + label.height - 0.5);
-        expect.soft(count.x).toBeCloseTo(label.x, 0);
+        expect.soft(count.x - line.right).toBeGreaterThan(0);
+        expect.soft(count.x - line.right).toBeLessThanOrEqual(6);
+        expect
+          .soft(Math.abs(count.y + count.height / 2 - line.y - line.height / 2))
+          .toBeLessThan(3);
       }
     }
   }
@@ -320,8 +329,13 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
     expect
       .soft(
         await label.evaluate((n) => {
-          const { x, y, width, height } = n.getBoundingClientRect();
-          return document.elementFromPoint(x + width / 2, y + height / 2) === n;
+          // An inline name's bounding box can have a gap between two fragments.
+          const words = document.createRange();
+          words.selectNodeContents(n);
+          return Array.from(words.getClientRects()).every(
+            ({ x, y, width, height }) =>
+              document.elementFromPoint(x + width / 2, y + height / 2) === n,
+          );
         }),
       )
       .toBe(true);
@@ -336,7 +350,7 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
       }
       await capture(page, 'desktop-actions-zoom', page.locator('.free-bar'));
     }
-    await fits(page.locator('.free-col-label'));
+    await fits(page.locator('.free-col-title'));
   }
 });
 

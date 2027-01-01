@@ -1,0 +1,28 @@
+@use '../../styles/breakpoints' as *;
+@use '../../styles/controls' as *;
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 8px;
+}
+.field {
+  @include ctl-caption;
+  app-select-menu {
+    --asm-button-max: calc(240px * var(--text-scale, 1));
+    --asm-gap: 6px;
+  }
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  color: var(--text-secondary);
+}
+.name-field {
+  width: 260px;
+  @include upto($bp-phone) {
+    width: 100%;
+  }
+}
