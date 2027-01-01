@@ -102,7 +102,8 @@ circle:focus {
   max-height: 360px;
 }
 // A wide panel leaves no half empty (MtgEngine#1199): one or two charts and the values stand
-// left of the dot chart. More charts take the width, and the values stand beside the dot chart.
+// left of the dot chart. More charts take the width. Under them the dot chart has the width too,
+// with the values' button beside its heading; open values take the right half.
 @container insights (width >= 60em) {
   .insights {
     display: grid;
@@ -112,6 +113,38 @@ circle:focus {
   }
   .chart-grid {
     grid-column: 1 / -1;
+  }
+  .insights:not(.split) {
+    row-gap: 24px;
+    .scatter,
+    .chart-values {
+      grid-row: 2;
+    }
+    .scatter {
+      grid-column: 1 / -1;
+      margin-top: 0;
+      // The heading is as high as the values' button, so their words line up.
+      h2 {
+        display: flex;
+        align-items: center;
+        min-height: $tap-min;
+        margin-top: 0;
+      }
+      h2,
+      p {
+        max-width: calc(50% - 12px);
+      }
+    }
+    .scatter.beside {
+      grid-column: 1;
+      h2,
+      p {
+        max-width: none;
+      }
+    }
+    .chart-values {
+      grid-column: 2;
+    }
   }
   .split {
     // The second row takes what the taller dot chart needs, so the values follow the charts.

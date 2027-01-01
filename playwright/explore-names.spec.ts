@@ -134,15 +134,17 @@ function faults(page: Page) {
       if (!button) continue;
       const a = box(button);
       const b = box(info);
+      // The room beside the button is the name's line; the figures may run under the button.
+      const line = box(name.parentElement!).width;
       const probe = document.createElement('span');
       probe.style.cssText = 'display:block;width:9ch;height:0';
       name.append(probe);
       const nine = probe.getBoundingClientRect().width;
       probe.remove();
       const sameLine = a.top < b.bottom && a.bottom > b.top;
-      if (sameLine && b.width < Math.min(nine, room) - 0.5)
+      if (sameLine && line < Math.min(nine, room) - 0.5)
         found.push(
-          `"${name.textContent!.trim().slice(0, 20)}" has ${b.width.toFixed(0)} px beside ` +
+          `"${name.textContent!.trim().slice(0, 20)}" has ${line.toFixed(0)} px beside ` +
             `its button, under 9ch (${nine.toFixed(0)} px)`,
         );
       // Under the name, the button starts where the name does.

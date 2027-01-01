@@ -72,14 +72,19 @@ const MANY_CHARTS = Array.from({ length: 7 }, (_, i) => ({
 interface Options {
   charts?: typeof CHARTS;
   commanders?: number;
+  /** The name of a card that has no price. */
+  unpriced?: string;
 }
 
 async function open(
   page: Page,
   context: Parameters<typeof openRoute>[1],
   signedIn: boolean,
-  { charts = CHARTS, commanders: count = 0 }: Options = {},
+  { charts = CHARTS, commanders: count = 0, unpriced }: Options = {},
 ) {
+  const cards = NAMES.map(entry).map((e) =>
+    e.name === unpriced ? { ...e, card: { ...e.card, prices: null } } : e,
+  );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.route('**/api/explore/**', (r) =>
     r.fulfill({
@@ -90,7 +95,7 @@ async function open(
         hasPage: true,
         fetchedAt: '2026-06-12T00:00:00Z',
         source: 'edhrec',
-        sections: [{ tag: 'artifact', title: 'Artifacts', cards: NAMES.map(entry) }],
+        sections: [{ tag: 'artifact', title: 'Artifacts', cards }],
         similar: [],
         charts,
         commanders: NAMES.slice(0, count).map(entry),
@@ -270,8 +275,10 @@ test('Add card is the one main button of the dialog', async ({ page, context }) 
     dialog.getByRole('button', { name }).evaluate((el) => getComputedStyle(el).backgroundColor);
   await expect.poll(() => fill('Add card')).toBe(accent);
   expect(await fill('Cancel')).not.toBe(accent);
-  const inks = await readInk(page, '.explore-dialog');
-  expect(faintInks(inks.inks)).toEqual([]);
+  // The button fades in from its off look, so the words are read until it is done.
+  await expect
+    .poll(async () => faintInks((await readInk(page, '.explore-dialog')).inks))
+    .toEqual([]);
 });
 
 /** Boxes of the card rows of the first group: left, top, and the reach to the button. */
@@ -338,6 +345,93 @@ test('a narrower page and large text keep one column of cards', async ({ page, c
   }
 });
 
+/** For each card row: the lines its figures take, its height and where its price stands. */
+const priceRows = (page: Page) =>
+  page.locator('.explore-entry').evaluateAll((rows) =>
+    rows.map((row) => {
+      const figures = Array.from(row.querySelectorAll('.entry-metrics span'), (s) =>
+        s.getBoundingClientRect(),
+      );
+      const name = row.querySelector('.entry-info a')!.getBoundingClientRect();
+      const price = row.querySelector('.entry-price')?.getBoundingClientRect();
+      const head = row.querySelector('.entry-info a')!.parentElement!.getBoundingClientRect();
+      return {
+        name: row.querySelector('.entry-info a')!.textContent!.trim(),
+        lines: new Set(figures.map((f) => Math.round(f.top))).size,
+        height: row.getBoundingClientRect().height,
+        priceBeside: price ? price.left >= name.right && price.top < name.bottom : null,
+        priceEnd: price ? head.right - price.right : null,
+        prices: (row.textContent!.match(/\$/g) ?? []).length,
+      };
+    }),
+  );
+
+for (const signedIn of [false, true]) {
+  test(`at 1280 the price stands by the name and the figures take one line, signed ${signedIn ? 'in' : 'out'}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'A wide page');
+    await open(page, context, signedIn, { unpriced: 'Arcane Signet' });
+    for (const face of ['system', 'dejavu'] as Face[]) {
+      await fonts(page, face);
+      await settleLayout(page);
+      const rows = await priceRows(page);
+      expect(rows.length, face).toBe(NAMES.length);
+      for (const row of rows) {
+        const at = `${face} ${row.name}`;
+        expect.soft(row.lines, at).toBe(1);
+        expect.soft(row.prices, at).toBe(row.name === 'Arcane Signet' ? 0 : 1);
+        if (row.name !== 'Arcane Signet') {
+          expect.soft(row.priceBeside, at).toBe(true);
+          expect.soft(row.priceEnd, at).toBeLessThanOrEqual(1);
+        }
+      }
+      // A card without a price leaves no gap: as high as one with a price and a short name.
+      const heightOf = (name: string) => rows.find((r) => r.name === name)!.height;
+      expect.soft(heightOf('Arcane Signet'), face).toBeCloseTo(heightOf('Sol Ring'), 0);
+    }
+  });
+}
+
+test('signed out the link to copy the deck is the row button', async ({ page, context }, info) => {
+  await open(page, context, false);
+  const link = page.locator('a.copy-deck');
+  await expect(link).toHaveText('Sign in to copy this deck');
+  const touch = !!info.project.use.hasTouch;
+  for (const width of [375, 1280]) {
+    await resize(page, { width, height: 667 });
+    await settleLayout(page);
+    expect
+      .soft((await link.boundingBox())!.height, `${width}`)
+      .toBeCloseTo(ctlHeight(touch, width), 0);
+    const look = await link.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.borderTopWidth, s.textDecorationLine];
+    });
+    expect.soft(look, `${width}`).toEqual(['1px', 'none']);
+  }
+});
+
+test('the values closed beside many charts leave no half empty', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'A wide page');
+  for (const charts of [MANY_CHARTS, []]) {
+    await open(page, context, true, { charts });
+    await page.locator('.community-charts > summary').click();
+    const panel = (await page.locator('.community-charts').boundingBox())!;
+    const middle = panel.x + panel.width / 2;
+    const plot = (await page.locator('.scatter svg').boundingBox())!;
+    // The dot chart is centred in the whole panel, and its button stands beside the heading.
+    expect.soft(plot.x + plot.width / 2, `${charts.length}`).toBeCloseTo(middle, -1);
+    const summary = (await page.locator('.chart-values summary').boundingBox())!;
+    expect.soft(summary.x, `${charts.length}`).toBeGreaterThanOrEqual(middle);
+    expect.soft(summary.y + summary.height, `${charts.length}`).toBeLessThanOrEqual(plot.y);
+  }
+});
+
 /** The boxes of the parts of the Detailed insights panel. */
 const insights = (page: Page) =>
   page.locator('.community-charts').evaluate((root) => {
@@ -388,22 +482,48 @@ test('two small charts stand left of the dot chart, its values under it', async 
   }
 });
 
-test('many charts fill the width, with the values beside the dot chart', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'A wide page');
-  await open(page, context, true, { charts: MANY_CHARTS });
-  await openValues(page);
-  const at = await insights(page);
-  const ends = await page
-    .locator('.chart-grid section')
-    .evaluateAll((all) => all.map((s) => s.getBoundingClientRect().right));
-  expect.soft(Math.max(...ends)).toBeGreaterThan(at.panel.right - 60);
-  expect.soft(at.title.top).toBeGreaterThanOrEqual(at.charts.bottom);
-  expect.soft(at.values.left).toBeGreaterThanOrEqual(at.plot.right);
-  expect.soft(at.values.top).toBeLessThan(at.plot.bottom);
-});
+for (const [count, charts] of [
+  [0, []],
+  [7, MANY_CHARTS],
+] as const) {
+  test(`with ${count} charts the values stand beside the dot chart, headings in line`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'A wide page');
+    await open(page, context, true, { charts: [...charts] });
+    await openValues(page);
+    // The middle of the words of both headings.
+    const middleOf = (selector: string) =>
+      page.locator(selector).evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el.firstChild!);
+        const r = range.getClientRects()[0];
+        return r.top + r.height / 2;
+      });
+    expect
+      .soft(Math.abs((await middleOf('.scatter h2')) - (await middleOf('.chart-values summary'))))
+      .toBeLessThanOrEqual(2);
+    const title = (await page.locator('.scatter h2').boundingBox())!;
+    const plot = (await page.locator('.scatter svg').boundingBox())!;
+    const values = (await page.locator('.chart-values').boundingBox())!;
+    expect.soft(values.x).toBeGreaterThanOrEqual(plot.x + plot.width);
+    expect.soft(values.y).toBeLessThan(plot.y + plot.height);
+    if (count) {
+      const panel = (await page.locator('.community-charts').boundingBox())!;
+      const boxes = await page.locator('.chart-grid section').evaluateAll((all) =>
+        all.map((s) => ({
+          right: s.getBoundingClientRect().right,
+          bottom: s.getBoundingClientRect().bottom,
+        })),
+      );
+      expect
+        .soft(Math.max(...boxes.map((b) => b.right)))
+        .toBeGreaterThan(panel.x + panel.width - 60);
+      expect.soft(title.y - Math.max(...boxes.map((b) => b.bottom))).toBeCloseTo(24, -1);
+    }
+  });
+}
 
 for (const [count, words] of [
   [0, '5 cards'],

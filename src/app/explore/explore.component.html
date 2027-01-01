@@ -437,11 +437,21 @@
               <!-- The button goes under the name when beside it the name would get too little. -->
               <div class="entry-body">
                 <div class="entry-info">
-                  @if (entry.card) {
-                    <a [routerLink]="link(entry)">{{ entry.name }}</a>
-                  } @else {
-                    <strong>{{ entry.name }}</strong>
-                  }
+                  <!-- The price stands by the name, so the figures keep one line. -->
+                  <div class="entry-head">
+                    @if (entry.card) {
+                      <a [routerLink]="link(entry)">{{ entry.name }}</a>
+                    } @else {
+                      <strong>{{ entry.name }}</strong>
+                    }
+                    @if (
+                      entry.card?.prices?.usd !== null && entry.card?.prices?.usd !== undefined
+                    ) {
+                      <span class="entry-price">{{
+                        entry.card?.prices?.usd | currency: 'USD'
+                      }}</span>
+                    }
+                  </div>
                   <div class="entry-metrics">
                     @if (page()?.kind === 'average') {
                       <span
@@ -459,11 +469,6 @@
                     }
                     @if (entry.synergy !== null) {
                       <span>{{ entry.synergy | percent: '1.0-1' }} synergy</span>
-                    }
-                    @if (
-                      entry.card?.prices?.usd !== null && entry.card?.prices?.usd !== undefined
-                    ) {
-                      <span>{{ entry.card?.prices?.usd | currency: 'USD' }}</span>
                     }
                   </div>
                   @if (!entry.card) {
