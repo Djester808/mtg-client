@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import baseline from '../tools/baselines/fields.json';
+import collections from './fixtures/collections.json';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { openDeckDrawer, pickMore } from './support/deck-page';
@@ -21,6 +22,7 @@ import {
   settle,
   sweepFixtures,
   test,
+  textScale,
   type DialogName,
 } from './support/kit';
 
@@ -414,8 +416,8 @@ test('New Collection and rename follow the field rules', async ({ page, context 
   await page.getByRole('menuitem', { name: 'Rename' }).click();
   const rename = page.locator('.rename-input');
   const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
-  // The field takes the name's place beside the tile's menu button; at 1280 that is under 260 px.
-  const beside = (await line(rename)) - height + 4;
+  // The field takes the name's place: its line ends at the tile's menu button, under 260 px at 1280.
+  const beside = await line(rename);
   expect(await wide(rename)).toBe(phone ? beside : Math.min(260, beside));
   const { kind, rules } = await look(rename, height);
   expect([kind, ...rules]).toEqual(['input']);
@@ -459,9 +461,29 @@ test('copy details and locations follow the field rules', async ({ page, context
   expect(await wide(renamed)).toBe(phone ? await line(renamed) : 260);
   const second = await measure(page, manager.locator('.lm-rename'), info);
   expect([second.seen, ...second.found]).toEqual([1]);
-  // Cancel and Save name end at the right, as in the other windows.
-  const save = manager.getByRole('button', { name: 'Save name' });
-  expect((await rect(save)).right).toBe((await rect(manager.locator('.lm-rename'))).right);
+});
+
+test('the location rename keeps Cancel and Save name whole on a narrow screen at 200% text', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: LOCATIONS }));
+  await openScreen(page, context, 'binder');
+  await textScale(page, 2);
+  const card = await openDialog(page, 'Card modal');
+  await card.getByRole('tab', { name: 'Owned details' }).click();
+  await card.locator('.cm-manage').click();
+  const manager = page.locator('app-location-manager, .lm-overlay').last();
+  await manager.getByRole('button', { name: 'Rename Red binder' }).click();
+  await settle(page);
+  const form = await rect(manager.locator('.lm-rename'));
+  for (const name of ['Cancel', 'Save name']) {
+    const button = await rect(manager.getByRole('button', { name, exact: true }));
+    expect(button.left, name).toBeGreaterThanOrEqual(form.left);
+    expect(button.right, name).toBeLessThanOrEqual(form.right);
+  }
 });
 
 const rect = async (target: Locator) => {
@@ -493,12 +515,86 @@ test('renaming a collection moves nothing in its tile', async ({ page, context }
   expect(at.right).toBeLessThanOrEqual(before.menu.left);
   expect(at.top).toBeGreaterThanOrEqual(before.tile.top);
   expect(at.top).toBeLessThan(name.bottom);
-  expect(at.bottom).toBeLessThanOrEqual(before.count.top + 2);
+  // The field stops short of the description under it.
+  expect(at.bottom).toBeLessThanOrEqual((await rect(tile.locator('.col-desc'))).top);
   await page.keyboard.press('Escape');
   await expect(field).toHaveCount(0);
   await settle(page);
   expect(await parts()).toEqual(before);
 });
+
+test('a collection tile opens from its cover, its description and its count', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binders');
+  await settle(page);
+  for (const part of ['.col-cover', '.col-desc', '.card-count']) {
+    const at = await rect(page.locator('.collection-card').first().locator(part));
+    // The point, not the part: the link's own layer is what has to take the click.
+    await page.mouse.click((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+    await expect(page, part).toHaveURL(/\/collection\/[^/]+$/);
+    // Back, not a reload: a reload draws the start-up splash over the list.
+    await page.goBack();
+    await settle(page);
+  }
+});
+
+for (const scale of [1, 2] as const) {
+  test(`a refused rename of a long name says why under its field at ${scale * 100}% text`, async ({
+    page,
+    context,
+  }) => {
+    await fonts(page, 'dejavu');
+    await openScreen(page, context, 'binders');
+    const name = 'Trade binder with every spare card from the last three sets and more';
+    await page.route('**/api/collections', async (r) => {
+      const [first, ...rest] = collections;
+      await r.fulfill({ json: [{ ...first, name }, ...rest] });
+    });
+    await page.route('**/api/collections/*', (r) =>
+      r.request().method() === 'PUT'
+        ? r.fulfill({ status: 400, json: { detail: 'That name is taken.' } })
+        : r.fallback(),
+    );
+    await page.reload();
+    await settle(page);
+    // After the load: the app writes its own text size as it boots.
+    await textScale(page, scale);
+    const tile = page.locator('.collection-card').first();
+    const title = await rect(tile.locator('.col-name'));
+    const before = await rect(tile);
+    await tile.locator('.menu-btn').click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    const field = tile.locator('.rename-input');
+    await settle(page);
+    // A long name keeps its lines, so the tile keeps its size (focus may scroll the page).
+    const size = (box: Awaited<ReturnType<typeof rect>>) => [
+      box.right - box.left,
+      box.bottom - box.top,
+    ];
+    expect(size(await rect(tile))).toEqual(size(before));
+    await field.fill('Taken');
+    await field.press('Enter');
+    const reason = tile.locator('.save-error');
+    await expect(reason).toBeVisible();
+    await settle(page);
+    const [box, said] = [await rect(field), await rect(reason)];
+    expect(said.top - box.bottom).toBeGreaterThanOrEqual(0);
+    expect(said.top - box.bottom).toBeLessThanOrEqual(8);
+    // The sentence uses the room the name held: the tile grows only past it.
+    const room = title.bottom - said.top;
+    const grew = size(await rect(tile))[1] - size(before)[1];
+    expect(grew).toBeLessThanOrEqual(Math.max(0, said.bottom - said.top - room) + 2);
+
+    // A narrower window wraps the name anew; the field stays at the name's first line.
+    await page.setViewportSize({ width: page.viewportSize()!.width - 55, height: 700 });
+    await settle(page);
+    const narrow = [await rect(field), await rect(tile.locator('.col-name'))];
+    expect(narrow[0].bottom - narrow[1].top).toBeLessThanOrEqual(45);
+    expect(narrow[0].bottom - narrow[1].top).toBeGreaterThanOrEqual(20);
+  });
+}
 
 test('copy details stand in lines, and the notes grow with their text', async ({
   page,

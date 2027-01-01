@@ -100,7 +100,7 @@
             <!-- Name or rename input -->
             <!-- The name keeps its room while the field stands in its place: nothing moves. -->
             <div class="col-name-slot" [class.is-renaming]="renamingColId === col.id">
-              <h2 class="col-name">
+              <h2 class="col-name" #nameEl>
                 <a
                   class="col-link"
                   [routerLink]="['/collection', col.id]"
@@ -109,29 +109,33 @@
                   >{{ col.name }}</a
                 >
               </h2>
-              <input
+              <div
+                class="col-rename"
                 *ngIf="renamingColId === col.id"
-                class="rename-input"
-                aria-label="Collection name"
-                [ngModel]="renameDraft"
-                (ngModelChange)="renameDraft = $event; rename.reset()"
-                [maxlength]="limits.name"
-                [readonly]="rename.busy"
-                [attr.aria-invalid]="rename.error ? true : null"
-                [attr.aria-describedby]="rename.error ? 'col-rename-error' : null"
-                (click)="$event.stopPropagation()"
-                (keydown.enter)="$event.preventDefault(); commitRename(col)"
-                (keydown.escape)="cancelRename()"
-                (blur)="commitRename(col, $event.relatedTarget === null, true)"
-                autofocus
-              />
+                [style.--name-h.px]="nameEl.getBoundingClientRect().height"
+              >
+                <input
+                  class="rename-input"
+                  aria-label="Collection name"
+                  [ngModel]="renameDraft"
+                  (ngModelChange)="renameDraft = $event; rename.reset()"
+                  [maxlength]="limits.name"
+                  [readonly]="rename.busy"
+                  [attr.aria-invalid]="rename.error ? true : null"
+                  [attr.aria-describedby]="rename.error ? 'col-rename-error' : null"
+                  (click)="$event.stopPropagation()"
+                  (keydown.enter)="$event.preventDefault(); commitRename(col)"
+                  (keydown.escape)="cancelRename()"
+                  (blur)="commitRename(col, $event.relatedTarget === null, true)"
+                  autofocus
+                />
+                <app-save-status
+                  errorId="col-rename-error"
+                  [busyText]="rename.busy ? 'Saving…' : ''"
+                  [error]="rename.error"
+                />
+              </div>
             </div>
-            <app-save-status
-              *ngIf="renamingColId === col.id"
-              errorId="col-rename-error"
-              [busyText]="rename.busy ? 'Saving…' : ''"
-              [error]="rename.error"
-            />
             <p class="col-desc" *ngIf="col.description">
               {{ col.description }}
             </p>

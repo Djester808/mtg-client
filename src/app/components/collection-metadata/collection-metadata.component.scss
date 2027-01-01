@@ -35,8 +35,8 @@
     align-items: flex-start;
     gap: 12px 16px;
   }
-  // One column each, so a sentence under one field never moves the other. Both columns fit a
-  // phone; at large text they stack.
+  // One column each, so a sentence under one field never moves the other. Both columns share a
+  // line from 360 px; at 320 px and at large text they stack.
   .cm-money > .cm-field {
     flex: 0 1 calc(150px * var(--text-scale, 1));
     min-width: 0;

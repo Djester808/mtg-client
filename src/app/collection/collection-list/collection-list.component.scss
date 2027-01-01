@@ -179,42 +179,48 @@
   }
 }
 
-// The name's place. The hidden name holds its room, and the rename field lies over it beside the
-// menu button, so nothing in the tile moves when a rename starts or ends (MtgEngine#889).
-.col-name-slot {
+// While renaming, the name keeps its room and the field with its status is drawn over it: nothing
+// in the tile moves, and a refusal stands right under the field, in the room of a long name
+// (MtgEngine#889). Never positioned: the link's `::after` must reach the whole tile.
+.col-name-slot.is-renaming .col-name {
+  visibility: hidden;
+}
+
+// Pulled up by the name's height (`--name-h`, measured by the template). A flex box stands beside
+// the menu button, which gives the field and the status their width.
+.col-rename {
   // One line of the name, as `library-name` draws it.
   --name-line: calc(15px * var(--text-scale, 1) * 1.3);
-  position: relative;
+  // How far the field's lower edge passes the name's line. Below it the description starts.
+  --drop: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: calc(-1 * var(--name-h));
+  min-height: var(--name-h);
 
   @include upto($bp-phone) {
     --name-line: max(24px, calc(15px * var(--text-scale, 1) * 1.3));
+    // A 44 px field needs this much to stay inside the tile's top.
+    --drop: 4px;
+    align-items: stretch;
   }
 
-  &.is-renaming .col-name {
-    visibility: hidden;
+  app-save-status {
+    margin-top: var(--drop);
   }
 }
 
 // The shared field, as the deck list's: its height, 16 px on touch and the red edge of a refusal.
 // A name's width on a desktop, the tile's on a phone.
 .rename-input {
-  // What the menu button takes from the name's line.
-  $menu: calc(var(--ctl-h) - 4px);
-
   @include ctl-field;
   @include field-size(260px);
-  // Its lower edge just under the name's, so the rest of it takes the tile's top padding.
-  position: absolute;
-  top: calc(var(--name-line) + 6px - var(--ctl-h));
-  left: 0;
-  max-width: calc(100% - #{$menu});
+  // It takes one line of the name in the layout: the rest of it reaches into the tile's top padding.
+  margin: calc(var(--name-line) + var(--drop) - var(--ctl-h)) 0 calc(-1 * var(--drop));
   font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: 0.04em;
-
-  @include upto($bp-phone) {
-    width: calc(100% - #{$menu});
-  }
 }
 
 // ---- Create modal ----------------------------------------
