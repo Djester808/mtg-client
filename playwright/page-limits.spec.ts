@@ -28,15 +28,15 @@ type Size = '375' | '1280';
 type Data = 'normal' | 'full';
 type Auth = 'in' | 'out';
 
+/** One allowed finding: a second one on the page, or the same one grown worse, fails. */
 interface Known {
   rule: Rule;
-  /** Part of the finding's key: a heading's words, a control's name. */
+  /** The finding's whole key: the heading's words, or every button the rule counted. */
   key: string;
+  /** A heading's size and weight today. */
+  font?: string;
   sizes?: Size[];
-  data?: Data;
   auth?: Auth;
-  /** What the limit counts today, by size: one more fails, and one fewer asks for a new number. */
-  count?: Partial<Record<Size, number>>;
   /** The issue that holds the fault. */
   note: `MtgEngine#${number}${string}`;
 }
@@ -63,8 +63,12 @@ const route = (id: string): SnapshotRoute => ROUTES.find((r) => r.id === id)!;
 const signIn = (r: SnapshotRoute): SnapshotRoute => ({ ...r, signedIn: true });
 const REDESIGN = 'MtgEngine#1200: redesign waiting';
 const WEAK = 'MtgEngine#1205';
-const headings = (keys: string[], note: Known['note'], extra: Partial<Known> = {}): Known[] =>
-  keys.map((key) => ({ rule: 'weak-heading', key, note, ...extra }));
+const headings = (
+  keys: string[],
+  font: string,
+  note: Known['note'],
+  extra: Partial<Known> = {},
+): Known[] => keys.map((key) => ({ rule: 'weak-heading', key, font, note, ...extra }));
 
 /** The collection and deck headers of a phone carry five commands by the owner's choice. */
 const APPROVED_HEADER: Row['higher'] = {
@@ -125,7 +129,7 @@ const TABLE: Row[] = [
     route: COMMANDER_ROUTE,
     header: '.cd-hero',
     atLeast: { controls: 10, headings: 5 },
-    known: headings(['Atraxa'], WEAK, { sizes: ['375'] }),
+    known: headings(["Atraxa, Praetors' Voice"], '25.6 px 700', WEAK, { sizes: ['375'] }),
   },
   {
     page: 'Explore',
@@ -146,16 +150,7 @@ const TABLE: Row[] = [
     auth: ['out', 'in'],
     header: 'header.detail-header',
     atLeast: { controls: 2, headings: 2 },
-    known: [
-      {
-        rule: 'primary',
-        key: 'Post Comment',
-        auth: 'in',
-        count: { '375': 2, '1280': 2 },
-        note: WEAK,
-      },
-      ...headings(['Mana Curve', 'Card Types', 'Comments'], WEAK),
-    ],
+    known: [...headings(['Mana Curve', 'Card Types', 'Comments 0'], '12 px 700', WEAK)],
   },
   {
     page: 'Tools',
@@ -174,7 +169,7 @@ const TABLE: Row[] = [
     route: route('kb'),
     header: 'header.kb-top',
     atLeast: { controls: 6, headings: 1 },
-    known: headings(['MTG Rules'], WEAK),
+    known: headings(['MTG Rules'], '13 px 400', WEAK),
   },
   {
     page: 'Players',
@@ -188,7 +183,7 @@ const TABLE: Row[] = [
     auth: ['out', 'in'],
     header: 'header.up-hero',
     atLeast: { controls: 2, headings: 2 },
-    known: headings(['Colours played'], WEAK),
+    known: headings(['Colours played'], '12 px 700', WEAK),
   },
   // Profile, Settings, Security, Sign in and Create account have a redesign waiting
   // (MtgEngine#1200): they are measured as they are today.
@@ -197,7 +192,7 @@ const TABLE: Row[] = [
     route: signIn({ id: 'account', path: '/account', ready: '.pe-input' }),
     header: 'header.pe-header',
     atLeast: { controls: 4, headings: 2 },
-    known: headings(['Photo', 'About you', 'Only you can see this'], REDESIGN),
+    known: headings(['Photo', 'About you', 'Only you can see this'], '12 px 700', REDESIGN),
   },
   {
     page: 'Settings',
@@ -207,6 +202,7 @@ const TABLE: Row[] = [
     // A phone lists the categories alone, with no section heading.
     known: headings(
       ['Accessibility', 'Text size', 'High contrast', 'Reduce motion', 'Reset accessibility'],
+      '12 px 700',
       REDESIGN,
       { sizes: ['1280'] },
     ),
@@ -217,12 +213,6 @@ const TABLE: Row[] = [
     header: 'main header',
     atLeast: { controls: 6, headings: 4 },
     known: [
-      {
-        rule: 'primary',
-        key: 'Delete my account',
-        count: { '375': 5, '1280': 5 },
-        note: REDESIGN,
-      },
       ...headings(
         [
           'Email verification',
@@ -232,13 +222,27 @@ const TABLE: Row[] = [
           'Change email',
           'Signed-in devices',
           'Hidden and blocked',
-          'Blocked players',
-          'Hidden decks and comments',
           'Delete account',
         ],
+        '12 px 700',
         REDESIGN,
       ),
+      ...headings(['Blocked players', 'Hidden decks and comments'], '13 px 700', REDESIGN),
     ],
+  },
+  {
+    page: 'Build with AI',
+    route: signIn({ id: 'deck-build', path: '/deck/build', ready: '.ab-title' }),
+    header: null,
+    noHeader: 'a form under its own title',
+    atLeast: { controls: 2, headings: 1 },
+  },
+  {
+    page: 'Recover account',
+    route: { id: 'recover', path: '/recover-account', ready: '#recovery-email' },
+    header: null,
+    noHeader: 'a lone card with its own title',
+    atLeast: { controls: 2, headings: 1 },
   },
   {
     page: 'Sign in',
@@ -275,29 +279,24 @@ async function openRow(page: Page, row: Row, data: Data, auth: Auth) {
 }
 
 /** Findings no known entry covers, and known entries nothing matched. */
-function unexpected(found: Finding[], known: Known[], size: Size): string[] {
+function unexpected(found: Finding[], known: Known[]): string[] {
   const out: string[] = [];
-  const hit = new Set<Known>();
+  const left = [...known];
   for (const f of found) {
-    const entry = known.find((k) => k.rule === f.rule && f.key.includes(k.key));
-    if (!entry) {
-      out.push(`${f.rule}: ${f.detail} — ${f.key}`);
-      continue;
-    }
-    hit.add(entry);
-    const count = entry.count?.[size];
-    if (count !== undefined && count !== f.count)
-      out.push(`${f.rule}: ${f.count} today, the known fault says ${count} — ${f.key}`);
+    // Each entry covers one finding.
+    const at = left.findIndex(
+      (k) => k.rule === f.rule && k.key === f.key && (!k.font || f.detail.startsWith(k.font + ',')),
+    );
+    if (at < 0) out.push(`${f.rule}: ${f.detail} — ${f.key}`);
+    else left.splice(at, 1);
   }
-  for (const k of known)
-    if (!hit.has(k)) out.push(`fixed: take it off the list — ${k.rule} "${k.key}" (${k.note})`);
+  for (const k of left)
+    out.push(`fixed or changed: take it off the list — ${k.rule} "${k.key}" (${k.note})`);
   return out;
 }
 
-const applies = (k: Known, size: Size, data: Data, auth: Auth) =>
-  (!k.sizes || k.sizes.includes(size)) &&
-  (!k.data || k.data === data) &&
-  (!k.auth || k.auth === auth);
+const applies = (k: Known, size: Size, auth: Auth) =>
+  (!k.sizes || k.sizes.includes(size)) && (!k.auth || k.auth === auth);
 
 /** The app's signed-in pages have no signed-out form: `auth` only says more for a public one. */
 function authsOf(row: Row): Auth[] {
@@ -342,31 +341,31 @@ test.describe('page limits', () => {
               JSON.stringify({ findings, seen, opened }, null, 2) + '\n',
             );
           }
-          const known = (row.known ?? []).filter((k) => applies(k, size, data, auth));
-          expect(unexpected(findings, known, size), `${row.page} at ${size}`).toEqual([]);
+          const known = (row.known ?? []).filter((k) => applies(k, size, auth));
+          expect(unexpected(findings, known), `${row.page} at ${size}`).toEqual([]);
         });
       }
 
-  test('a known fault is held to its number and is dropped once repaired', () => {
-    const known: Known[] = [
-      {
-        rule: 'header-buttons',
-        key: 'Add',
-        count: { '375': 7 },
-        note: 'MtgEngine#1: a built example',
-      },
-    ];
-    const found = (count: number): Finding[] => [
-      { rule: 'header-buttons', key: 'Back | Add', detail: count + ' buttons', count },
-    ];
-    expect(unexpected(found(7), known, '375')).toEqual([]);
-    expect(unexpected(found(8), known, '375')).toEqual([
-      'header-buttons: 8 today, the known fault says 7 — Back | Add',
+  test('a known fault covers only itself and is dropped once repaired', () => {
+    const note = 'MtgEngine#1: a built example' as const;
+    const two: Known[] = [{ rule: 'primary', key: 'Copy | Post', note }];
+    const primary = (key: string): Finding => ({ rule: 'primary', key, detail: 'two' });
+    expect(unexpected([primary('Copy | Post')], two)).toEqual([]);
+    // Another button in a listed one's place, or one more.
+    expect(unexpected([primary('Share | Post')], two)).toEqual([
+      'primary: two — Share | Post',
+      'fixed or changed: take it off the list — primary "Copy | Post" (' + note + ')',
     ]);
-    expect(unexpected([], known, '375')).toEqual([
-      'fixed: take it off the list — header-buttons "Add" (MtgEngine#1: a built example)',
-    ]);
-    expect(unexpected(found(7), [], '375')).toEqual(['header-buttons: 7 buttons — Back | Add']);
+    const small = headings(['Photo'], '12 px 700', note);
+    const photo = (font: string, key = 'Photo'): Finding => ({
+      rule: 'weak-heading',
+      key,
+      detail: font + ', over 13 px 600',
+    });
+    expect(unexpected([photo('12 px 700')], small)).toEqual([]);
+    expect(unexpected([photo('11 px 700')], small)).toHaveLength(2);
+    expect(unexpected([photo('12 px 700'), photo('12 px 700')], small)).toHaveLength(1);
+    expect(unexpected([photo('12 px 700', 'Photo credit')], small)).toHaveLength(2);
   });
 });
 
@@ -421,9 +420,70 @@ test.describe('page limits can fail', () => {
       '</header>';
     await built(page, old, 'header');
     const { findings } = await measureLimits(page, 'header');
-    expect(findings).toEqual([
-      expect.objectContaining({ rule: 'header-buttons', count: phone ? 5 : 7 }),
+    expect(findings.map((f) => `${f.rule}: ${f.detail}`)).toEqual([
+      `header-buttons: ${phone ? '5 buttons in the header, 3' : '7 buttons in the header, 6'} allowed`,
     ]);
+  });
+
+  test('primary: not a button that cannot be pressed here, but a submit and a toggle off', async ({
+    page,
+  }) => {
+    const add = `<button style="${PURPLE}">Add</button>`;
+    const other = (attrs: string, name = 'Save') =>
+      `<button ${attrs} style="${PURPLE}">${name}</button>`;
+    const unseen =
+      other('disabled') +
+      other('aria-disabled="true"') +
+      `<div role="status">${other('', 'Undo')}</div>` +
+      `<button style="${PURPLE};position:fixed;left:-300px">Drawer</button>` +
+      other('aria-pressed="true"', 'On');
+    expect(await built(page, add + unseen)).toEqual([]);
+    expect(await built(page, add + other('aria-pressed="false"', 'Off'))).toEqual([
+      'primary: Add | Off',
+    ]);
+    expect(await built(page, add + other('aria-expanded="true"', 'More'))).toEqual([
+      'primary: Add | More',
+    ]);
+    const shaded = `<button style="background:linear-gradient(#b800e0,#9800ba)">Go</button>`;
+    expect(await built(page, add + shaded)).toEqual(['primary: Add | Go']);
+    const submit = `<input type="submit" value="Send" style="${PURPLE}">`;
+    expect(await built(page, add + submit)).toEqual(['primary: Add | Send']);
+  });
+
+  test('header-buttons: a link counts when it is drawn as a button', async ({ page }, info) => {
+    const most = SIZES[info.project.name] === '375' ? 3 : 6;
+    const header = (link: string) =>
+      '<header>' + '<button>b</button>'.repeat(most) + `<a href="#" ${link}>go</a></header>`;
+    const over = async (link: string) => (await built(page, header(link), 'header')).length;
+    expect(await over('')).toBe(0);
+    expect(await over('style="background:#444"')).toBe(1);
+    expect(await over('style="border:1px solid #888"')).toBe(1);
+  });
+
+  test('empty-panel: a sheet is a panel at any size, the page ground is none', async ({ page }) => {
+    const cover = (tag: string, attrs = '') =>
+      `<${tag} ${attrs} aria-label="Sheet" style="position:fixed;inset:0;background:#333">
+        <p style="width:60px">one two three four five six</p></${tag}>`;
+    expect(await built(page, cover('div'))).toEqual([]);
+    expect(await built(page, cover('aside'))).toEqual(['empty-panel: Sheet']);
+    expect(await built(page, cover('div', 'role="dialog"'))).toEqual(['empty-panel: Sheet']);
+  });
+
+  test('empty-panel: a cut name in an empty panel, and no fault in a full one', async ({
+    page,
+  }) => {
+    const panel = (body: string, size = 'width:100%;height:400px') =>
+      `<section aria-label="Card" style="${size};background:#333">${body}</section>`;
+    // One line of text with no space round it, so only the cut can report it.
+    const style = 'width:60px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
+    const cut = `<div style="${style}">Brinelin, the Moon Kraken</div>`;
+    expect(await built(page, panel(cut))).toEqual(['empty-panel: Card']);
+    const [finding] = (await measureLimits(page, null)).findings;
+    expect(finding.detail).toContain('and a name is cut');
+    // The same wrapped words in a panel that a button fills.
+    const full = `<p style="width:60px">one two three four</p>
+      <button style="display:block;width:210px;height:80px">Go</button>`;
+    expect(await built(page, panel(full, 'width:220px;height:160px'))).toEqual([]);
   });
 
   test('same-panel: two header buttons that open one panel', async ({ page }) => {
@@ -445,6 +505,27 @@ test.describe('page limits can fail', () => {
     expect(await press('p')).toEqual(['same-panel: Rules | Status']);
   });
 
+  test('same-panel: two buttons with one name, and a press writes nothing', async ({ page }) => {
+    const sent: string[] = [];
+    await page.route('**/api/**', (r) => {
+      sent.push(r.request().method());
+      return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: {} });
+    });
+    const call = (method: string) => `fetch('http://limits.test/api/decks',{method:'${method}'})`;
+    const markup = `<header>
+        <button onclick="p.hidden=false;${call('POST')}">Status</button>
+        <button onclick="p.hidden=false;${call('GET')}">Status</button>
+      </header>
+      <aside id="p" hidden aria-label="Deck status">status</aside>
+      <script>addEventListener('keydown', e => { if (e.key === 'Escape') p.hidden = true })</script>`;
+    await built(page, markup, 'header');
+    const { findings } = await samePanel(page, 'header', async () => {
+      await built(page, markup, 'header');
+    });
+    expect(findings.map((f) => f.key)).toEqual(['Status | Status']);
+    expect(sent).toEqual(['GET']);
+  });
+
   test('empty-strip: a hole in a row, and not left and right groups', async ({ page }) => {
     const row = (justify: string, extra = '') =>
       `<div style="display:flex;width:100%;justify-content:${justify}">
@@ -454,12 +535,18 @@ test.describe('page limits can fail', () => {
     expect(await built(page, row('flex-start', 'margin-left:50%'))).toEqual([
       'empty-strip: Sort | View',
     ]);
-    // Words in the gap fill it: it is not an empty strip.
-    const titled = row('flex-start').replace(
-      '</button>',
-      '</button><span style="flex:1">A title that runs the whole way across to it</span>',
-    );
-    expect(await built(page, titled)).toEqual([]);
+    // Words in the gap fill it. The second button stops short of the right edge, so only the
+    // words keep this row from being reported.
+    const gap = (filler: string) => row('flex-start').replace('</button>', '</button>' + filler);
+    expect(await built(page, gap('<span style="width:50%">Words</span>'))).toEqual([]);
+    expect(await built(page, gap('<span style="width:50%"></span>'))).toEqual([
+      'empty-strip: Sort | View',
+    ]);
+    // A wrapper with no box of its own is not the row.
+    const wrapped = `<div style="display:flex;width:100%"><div style="display:contents">
+      <button style="width:15%">Sort</button>
+      <button style="width:15%;margin-left:50%">View</button></div></div>`;
+    expect(await built(page, wrapped)).toEqual(['empty-strip: Sort | View']);
   });
 
   test('empty-panel: a narrow column that wraps in an empty panel', async ({ page }) => {
@@ -470,8 +557,9 @@ test.describe('page limits can fail', () => {
     // Air alone is no fault: nothing is squeezed.
     expect(await built(page, panel(340, 'Short'))).toEqual([]);
     expect(await built(page, panel(60, words))).toEqual(['empty-panel: Notes']);
+    // Nothing here wraps: only the scroll squeezes it.
     const scroller = `<section aria-label="Log" style="width:100%;height:400px;background:#333">
-      <div style="width:80px;height:40px;overflow:auto">${words} ${words}</div></section>`;
+      <div style="width:80px;height:40px;overflow:auto"><div style="height:200px">x</div></div></section>`;
     expect(await built(page, scroller)).toEqual(['empty-panel: Log']);
   });
 
@@ -489,5 +577,17 @@ test.describe('page limits can fail', () => {
     const role =
       '<div><div role="heading" aria-level="2" style="font-size:12px">Photo</div><p>Text</p></div>';
     expect(await built(page, role)).toEqual(weak);
+    // A drawn initial, and a second heading, are not the text under the first one.
+    const strong = (tag: string, words: string) =>
+      `<${tag} style="font:700 16px sans-serif;margin:0">${words}</${tag}>`;
+    const between = (middle: string) =>
+      `<div>${strong('h2', 'Photo')}${middle}<p>Resized on this device.</p></div>`;
+    const initial = '<div aria-hidden="true" style="font:700 30px sans-serif">F</div>';
+    expect(await built(page, between(initial))).toEqual([]);
+    expect(await built(page, between(strong('h3', 'Crop')))).toEqual([]);
+    // Bare text, in a parent that starts above the heading.
+    const bare =
+      '<div><h2 style="font:400 14px sans-serif">Photo</h2>Resized on this device.</div>';
+    expect(await built(page, bare)).toEqual(weak);
   });
 });

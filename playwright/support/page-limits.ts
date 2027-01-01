@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { settle } from './settle';
+import { settle, settleLayout } from './settle';
 
 // Limits a whole page has to stay within (MtgEngine#1165): each is a number measured on the
 // drawn boxes, so a header that grows over several correct changes is caught by its sum. The
@@ -40,8 +40,6 @@ export interface Finding {
   key: string;
   /** The measured number. */
   detail: string;
-  /** What `header-buttons` and `primary` counted, so a known fault can be held to it. */
-  count?: number;
 }
 
 export interface Measured {
@@ -81,7 +79,13 @@ function read(
         return el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
       };
       const label = (el: Element) =>
-        (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || '')
+        (
+          el.getAttribute('aria-label') ||
+          el.textContent ||
+          el.getAttribute('value') ||
+          el.getAttribute('placeholder') ||
+          ''
+        )
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 40);
@@ -94,23 +98,32 @@ function read(
         probe.remove();
         return rgb(value);
       };
-      const accents = [colour('--accent'), colour('--accent-hover')];
+      const accent = colour('--accent');
       const isAccent = (c: number[]) =>
-        (c[3] ?? 1) >= 0.9 &&
-        accents.some((a) => [0, 1, 2].every((i) => Math.abs(a[i] - c[i]) < 9));
+        (c[3] ?? 1) >= 0.9 && [0, 1, 2].every((i) => Math.abs(accent[i] - c[i]) < 9);
       const filled = (el: Element) => {
         const s = getComputedStyle(el);
         if (isAccent(rgb(s.backgroundColor))) return true;
         return (s.backgroundImage.match(/rgba?\([^)]*\)/g) ?? []).some((c) => isAccent(rgb(c)));
       };
-      /** A choice that is on, not an action: a tab, a radio, a switch, an open toggle. */
+      /** A choice, not an action: a tab, a radio, a switch, a toggle that is on. */
       const chosen = (el: Element) =>
         el.matches(
-          '[aria-pressed],[aria-checked],[aria-selected],[aria-current],[aria-expanded="true"],' +
+          '[aria-pressed=true],[aria-checked=true],[aria-selected=true],' +
+            '[aria-current]:not([aria-current=false]),' +
             '[role=tab],[role=radio],[role=switch],[role=checkbox],[role=option]',
         );
+      /** A button that can be pressed on this screen now: not off, off to a side or a toast's. */
+      const offered = (el: Element) => {
+        if (el.matches(':disabled,[aria-disabled=true]')) return false;
+        if (el.closest('[role=status],[role=alert]')) return false;
+        const r = el.getBoundingClientRect();
+        return r.right > 0 && r.left < innerWidth && r.bottom + scrollY > 0;
+      };
       const buttons = (within: Element) =>
-        Array.from(within.querySelectorAll('button,[role=button],a[href]')).filter((el) => {
+        Array.from(
+          within.querySelectorAll('button,[role=button],a[href],input[type=submit]'),
+        ).filter((el) => {
           if (!drawn(el)) return false;
           if (!el.matches('a')) return true;
           // A link counts when it is drawn as a button: a fill or a border of its own.
@@ -200,10 +213,11 @@ function read(
       const isPanel = (el: Element) => {
         const r = el.getBoundingClientRect();
         if (!drawn(el) || r.width < 200 || r.height < 150) return false;
-        // The page's own ground is no panel: a column centred on it has air beside it by design.
+        // A side panel or a sheet is a panel at any size: on a phone it covers the page.
+        if (el.matches('aside,[role=dialog]')) return true;
+        // The page's own ground is not: a column centred on it has air beside it by design.
         const whole = root.getBoundingClientRect();
         if (r.width >= whole.width * 0.95 && r.height >= whole.height * 0.95) return false;
-        if (el.matches('aside,[role=dialog]')) return true;
         const s = getComputedStyle(el);
         const edged = parseFloat(s.borderTopWidth) > 0 && (rgb(s.borderTopColor)[3] ?? 1) > 0;
         const ground = (rgb(s.backgroundColor)[3] ?? 1) > 0 && s.backgroundColor !== 'transparent';
@@ -246,7 +260,8 @@ function read(
         const wrapped = texts.some(
           (t) =>
             panel.contains(t.node) &&
-            t.rects.length > 1 &&
+            // Lines, not boxes: a cut name has two boxes side by side.
+            new Set(t.rects.map((x) => Math.round(x.top))).size > 1 &&
             t.rects.reduce((sum, x) => sum + x.width, 0) <= width - 32 &&
             t.node.parentElement!.getBoundingClientRect().width < width * use,
         );
@@ -258,7 +273,7 @@ function read(
       ).filter(isPanel);
       return {
         primary: buttons(root)
-          .filter((el) => filled(el) && !chosen(el))
+          .filter((el) => filled(el) && !chosen(el) && offered(el))
           .map(label),
         header: headerButtons(),
         strips: things
@@ -304,7 +319,10 @@ async function weakHeadings(page: Page, minPx: number) {
           // A drawn initial or icon is a picture, not the text under the heading.
           if (parent.closest('[aria-hidden=true]')) continue;
           if (headings.some((h) => h.contains(parent))) continue;
-          const r = parent.getBoundingClientRect();
+          // The text's own box: bare text sits in a parent that starts above the heading.
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const r = range.getBoundingClientRect();
           if (r.top < own.bottom - 4 || r.left >= own.right || r.right <= own.left) continue;
           if (r.top < top) {
             top = r.top;
@@ -338,7 +356,7 @@ export async function measureLimits(
   header: string | null,
   limits: Limits = LIMITS,
 ): Promise<Measured> {
-  await settle(page);
+  await settleLayout(page);
   const width = page.viewportSize()!.width;
   const raw = await read(page, header, limits.emptyStrip, limits.panelUse);
   const headings = await weakHeadings(page, limits.headingPx);
@@ -348,7 +366,6 @@ export async function measureLimits(
       rule: 'primary',
       key: raw.primary.join(' | '),
       detail: `${raw.primary.length} purple buttons, ${limits.primary} allowed`,
-      count: raw.primary.length,
     });
   const most = width < BP_PHONE ? limits.headerButtons.phone : limits.headerButtons.desktop;
   if (raw.header && raw.header.length > most)
@@ -356,7 +373,6 @@ export async function measureLimits(
       rule: 'header-buttons',
       key: raw.header.join(' | '),
       detail: `${raw.header.length} buttons in the header, ${most} allowed`,
-      count: raw.header.length,
     });
   for (const s of raw.strips)
     findings.push({
@@ -446,7 +462,7 @@ async function pressEach(
       .getByRole('button')
       .filter({ visible: true })
       .and(page.locator(':not([aria-label^="Back"])'));
-  const opened = new Map<string, string>();
+  const opened = new Map<string, { place: number; label: string }>();
   const findings: Finding[] = [];
   const count = await buttons().count();
   for (let i = 0; i < count; i++) {
@@ -460,10 +476,11 @@ async function pressEach(
     await settle(page);
     const fresh = (await surfaces(page)).filter((s) => !before.includes(s));
     for (const surface of fresh) {
+      // By place in the header, not by name: two buttons may carry the same words.
       const other = opened.get(surface);
-      if (other !== undefined && other !== label)
-        findings.push({ rule: 'same-panel', key: `${other} | ${label}`, detail: surface });
-      else opened.set(surface, label);
+      if (other && other.place !== i)
+        findings.push({ rule: 'same-panel', key: `${other.label} | ${label}`, detail: surface });
+      else opened.set(surface, { place: i, label });
     }
     if (!fresh.length) {
       // A press that opens nothing (rename) still changes the header: start clean.
