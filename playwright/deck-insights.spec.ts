@@ -15,7 +15,7 @@ import {
   resize,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
-import { brokenTableWords, showTables } from './support/insights';
+import { brokenTableWords, brokenWords, partedShares, showTables } from './support/insights';
 import fixture from './fixtures/deck-detail.json';
 const panel = 'app-deck-insights';
 const article = (key: string) => panel + ' [data-section="' + key + '"]';
@@ -355,40 +355,13 @@ for (const face of ['system', 'dejavu'] as const) {
         info.project.name === 'se-375' ? [320, 360, 375, { width: 667, height: 375 }] : [1920],
       scales: [2],
       each: async ({ where }) => {
-        const broken = await page.locator(article('colorBalance') + ' table').evaluate((table) => {
-          const walker = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
-          const found: string[] = [];
-          for (let node = walker.nextNode(); node; node = walker.nextNode())
-            for (const word of node.textContent!.matchAll(/[^\s]+/g)) {
-              const range = document.createRange();
-              range.setStart(node, word.index);
-              range.setEnd(node, word.index + word[0].length);
-              if (range.getClientRects().length > 1) found.push(word[0]);
-            }
-          return found;
-        });
-        expect(broken, where).toEqual([]);
-        // A share leaves its count only where the two do not fit side by side.
-        const parted = await page.locator(article('colorBalance') + ' tbody td').evaluateAll(
-          (all) =>
-            all.filter((td) => {
-              const [count, share] = [td.querySelector('b'), td.querySelector('b + span')];
-              if (!count || !share?.textContent) return false;
-              // The words' own boxes: a block share is as wide as its cell.
-              const words = (e: Element) => {
-                const range = document.createRange();
-                range.selectNodeContents(e);
-                return range.getBoundingClientRect();
-              };
-              const a = words(count);
-              const b = words(share);
-              const gap = parseFloat(getComputedStyle(td).fontSize);
-              const under = b.top >= a.bottom - 1;
-              // Side by side, the two must not read as one number.
-              return under ? a.width + b.width + gap <= td.clientWidth : b.left - a.right < gap / 4;
-            }).length,
+        expect(await brokenWords(page.locator(article('colorBalance') + ' table')), where).toEqual(
+          [],
         );
-        expect(parted, where).toBe(0);
+        expect(
+          await partedShares(page.locator(article('colorBalance') + ' tbody td')),
+          where,
+        ).toEqual([]);
         await noCutText(page, article('colorBalance'), { where });
         await noOverlappingText(page, article('colorBalance'), { where });
         await capture(page, 'colors-' + face + '-' + where.replace(/\W+/g, '-'));
