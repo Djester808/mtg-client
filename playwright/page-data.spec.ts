@@ -152,6 +152,27 @@ function compare(normal: Record<string, number>, full: Record<string, number>, l
   expect.soft(diff, label + ' (px)').toEqual([]);
 }
 
+/**
+ * The header names the commander where the whole name fits, else it shows the icon alone
+ * (MtgEngine#1186). In either form the button says the whole name. True when the words are
+ * hidden from the eye.
+ */
+async function commanderAsIcon(page: Page, size: Size) {
+  const button = page.locator('.detail-header .tool-btn--cmdr');
+  await expect(button).toHaveAccessibleName(
+    {
+      empty: 'Commander: none chosen',
+      normal: /^Commander: (?!none chosen).+/,
+      full: 'Commander: Brinelin, the Moon Kraken + Tormod, the Desecrator',
+    }[size],
+  );
+  return button.evaluate(
+    (b) =>
+      b.classList.contains('is-spare') &&
+      getComputedStyle(b.querySelector('.deck-cmdr-slot')!).visibility === 'hidden',
+  );
+}
+
 async function check(page: Page, screen: Screen, size: Size, variant: Name) {
   const label = screen + ' ' + size + ' ' + variant;
   const boxes = await show(page, screen, size, variant);
@@ -199,18 +220,11 @@ async function check(page: Page, screen: Screen, size: Size, variant: Name) {
     scope,
     clamped ? ['.header-title .header-name'] : [],
   );
-  // Known fault, MtgEngine#1186: from 1600 px the header cuts a long commander name. A title
-  // is no way to read a name; only this one entry is let through until #1186 is fixed. The
-  // hover text must still not lose either commander.
-  const commanderCut = screen === 'deck' && size === 'full' && page.viewportSize()!.width >= 1600;
-  if (commanderCut)
-    await expect(page.locator('.detail-header .tool-btn--cmdr')).toHaveAttribute(
-      'title',
-      'Brinelin, the Moon Kraken + Tormod, the Desecrator',
-    );
+  const iconOnly = screen === 'deck' && (await commanderAsIcon(page, size));
+  // The icon form keeps the words in a box of no width, unseen. Only that box is let through.
   const clipped = (
     await findClippedControls(page, scope, ['[inert]', 'app-card-search-panel:not(.is-open)'])
-  ).filter((entry) => !(commanderCut && entry.includes(' deck-cmdr-name content ')));
+  ).filter((entry) => !(iconOnly && entry.includes(' deck-cmdr-slot content ')));
   const hits = await controlOverlaps(page);
   const scroll = await findHorizontalScroll(page, scope);
   for (const [kind, list] of Object.entries({ cut, overlap, clipped, scroll, hits }))
@@ -284,18 +298,9 @@ test('deck header grows for a long name only, never for tags', async ({ page }) 
   // Under the same name: header height, button places and the first card, as on the lists.
   // A phone has its own case below: a high price takes a line of its own there.
   if (page.viewportSize()!.width >= 640) {
-    // The commander button is as wide as its name (up to a cap). In the wide header its group
-    // is at the right, so the status button before it starts that much further left (148 px at
-    // 1920). Exactly that much, and nothing else.
-    const key = (end: string) => Object.keys(tagged).find((k) => k.endsWith(end))!;
-    const cmdr = key('tool-btn--cmdr width');
-    const wider = page.viewportSize()!.width >= 1280 ? tagged[cmdr] - normal[cmdr] : 0;
-    const status = key('deck-status-btn x');
-    compare(
-      fixed(normal),
-      fixed({ ...tagged, [status]: tagged[status] + wider }),
-      'deck normal to full',
-    );
+    // The commander button is as wide as its name, or as its icon. In the wide header it
+    // stands first of the buttons at the right, so no other button moves with it.
+    compare(fixed(normal), fixed(tagged), 'deck normal to full');
   }
   compare(fixed(plain), fixed(tagged), 'deck 0 to 30 tags');
   const short = await deckName(page, 'short');
