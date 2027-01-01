@@ -15,9 +15,11 @@ import {
   ctlHeight,
   expect,
   fonts,
+  noCutText,
   openDialog,
   openRoute,
   openScreen,
+  resize,
   routeFixtures,
   settle,
   sweepFixtures,
@@ -540,7 +542,7 @@ test(TOUCH_WIDE, async ({ page, context }) => {
     { width: 744, height: 1133 },
     { width: 667, height: 375 },
   ]) {
-    await page.setViewportSize(size);
+    await resize(page, size);
     await settle(page);
     const tile = page.locator('.collection-card').first();
     await tile.locator('.menu-btn').click();
@@ -1119,9 +1121,11 @@ test('the Move Card window keeps each count and its total on one line', async ({
   for (const width of narrowWidths(info)) {
     for (const scale of [1, 2] as const) {
       const where = `${width} at ${scale * 100}%`;
-      await page.setViewportSize({ width, height: 700 });
+      await resize(page, { width, height: 700 });
       await textScale(page, scale);
       await settle(page);
+      // The example in the new collection's field fits too.
+      await noCutText(page, '.picker-field:has(.picker-name)', { where });
       const blocks: { left: number; top: number }[] = [];
       for (const [finish, count] of [
         ['Regular', 12],
@@ -1167,7 +1171,7 @@ test('the condition dropdown says its words on one line where the row has room',
   const button = dialog.getByRole('combobox', { name: /^Condition/ });
   for (const width of info.project.name === 'se-375' ? [375] : [1280]) {
     for (const scale of [1, 2] as const) {
-      await page.setViewportSize({ width, height: 667 });
+      await resize(page, { width, height: 667 });
       await textScale(page, scale);
       await settle(page);
       expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(1);
