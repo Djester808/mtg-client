@@ -30,16 +30,34 @@ export class SignInReturn {
   /** The note of the ended account, also where storage refused it. */
   private ended: string | null = null;
   private endedAt: string | null = null;
+  /** The session ran out before the app's first page: that page is still to come. */
+  private startedEnded = false;
 
   constructor() {
     // A guest who moves on leaves the ended session behind: whoever signs in next is any reader.
     this.router.events?.subscribe((e) => {
       if (!(e instanceof NavigationEnd)) return;
       const url = e.urlAfterRedirects;
+      if (this.startedEnded) {
+        this.startedEnded = false;
+        // The app's own first page, not a move: where a redirect led, or the page a guard
+        // sends the reader back to once signed in.
+        this.tie(this.router.parseUrl(url).queryParams['returnUrl'] ?? url);
+        return;
+      }
       const at = this.noted(ENDED_AT, this.endedAt);
       if (at && path(url) !== at && !SIGN_IN_PAGES.includes(this.firstSegment(url)))
         this.forgetEnded();
     });
+  }
+
+  private tie(url: string): void {
+    this.endedAt = path(url);
+    try {
+      sessionStorage.setItem(ENDED_AT, this.endedAt);
+    } catch {
+      // Kept in memory, as the name is.
+    }
   }
 
   private noted(key: string, kept: string | null): string | null {
@@ -57,16 +75,17 @@ export class SignInReturn {
   sessionEnded(account: string | null | undefined = storedAuth('auth_username')): void {
     if (!account) return;
     this.ended = account;
-    // A page on its way counts: the reader asked for it while still signed in.
-    const heading = this.router.getCurrentNavigation?.()?.extractedUrl.toString();
-    this.endedAt = path(heading ?? this.router.url ?? '');
     // A full or refused storage must not stop the sign-out that follows.
     try {
       sessionStorage.setItem(ENDED, account);
-      sessionStorage.setItem(ENDED_AT, this.endedAt);
     } catch {
       // Kept in memory: only a reload of the sign-in page forgets it.
     }
+    // Before the first page has been reached the router has no address yet: the browser does.
+    this.startedEnded = !this.router.navigated;
+    // A page on its way counts: the reader asked for it while still signed in.
+    const heading = this.router.getCurrentNavigation?.()?.extractedUrl.toString();
+    this.tie(this.startedEnded ? this.location.path() : (heading ?? this.router.url));
   }
 
   /** A sign-out by hand ends the note, and so does the sign-in that reads it. */
@@ -74,6 +93,7 @@ export class SignInReturn {
     const ended = this.noted(ENDED, this.ended);
     this.ended = null;
     this.endedAt = null;
+    this.startedEnded = false;
     try {
       sessionStorage.removeItem(ENDED);
       sessionStorage.removeItem(ENDED_AT);

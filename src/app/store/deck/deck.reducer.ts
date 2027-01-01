@@ -4,7 +4,7 @@ import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
-import { FailureKind, LoadFailure, saysMore, signInOnly } from '../../utils/http-error.utils';
+import { FailureKind, LoadFailure, saysMore } from '../../utils/http-error.utils';
 import { changesVerdict, unjudged } from './deck-check';
 
 type MetaEdit = Omit<ReturnType<typeof DeckActions.updateDeckMeta>, 'type'>;
@@ -146,11 +146,11 @@ function failCheck(
 
 /** Why a read did not load, where its words say more than the panel's own advice. */
 function readFailure(
-  kind: FailureKind | undefined,
+  kind: FailureKind,
   status: number | undefined,
   message: string,
 ): LoadFailure | undefined {
-  return kind === 'sign-in' || saysMore(status) ? { kind: kind ?? 'server', message } : undefined;
+  return kind === 'sign-in' || saysMore(status) ? { kind, message } : undefined;
 }
 
 /** An answer counts only for the deck as it is on screen, with nothing still being saved. */
@@ -364,7 +364,8 @@ export const deckReducer = createReducer(
     if (!next.activeDeck?.legalityCheck) return next;
     // A failed card write is counted as out until a read brings the deck back. This read failed,
     // so drop the count: kept, it would turn away the answer to every "Try again".
-    return failCheck({ ...next, pendingCardUpdates: {} }, id, error, signInOnly({ kind }).kind);
+    const signIn = kind === 'sign-in' ? kind : undefined;
+    return failCheck({ ...next, pendingCardUpdates: {} }, id, error, signIn);
   }),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({

@@ -752,7 +752,7 @@ describe('DeckListComponent — offline', () => {
     ctx.fixture.detectChanges();
     expect(notice.holding()).toBeTrue();
 
-    answer(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    answer(DeckActions.loadDecksFailure({ error: 'No', status: 500, kind: 'server' }));
     const panel = el.querySelector('app-load-error.stale-rows')!;
     expect(panel.textContent).toContain('Showing what was last loaded.');
     panel.querySelector('button')!.click();
@@ -795,7 +795,9 @@ describe('DeckListComponent — offline', () => {
     const notice = TestBed.inject(OfflineNoticeService);
     notice.showingSaved(1);
     TestBed.inject(ActionsSubject).next(DeckActions.loadDecksSuccess({ decks: [] }));
-    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    TestBed.inject(ActionsSubject).next(
+      DeckActions.loadDecksFailure({ error: 'No', status: 500, kind: 'server' }),
+    );
     ctx.store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true } });
     ctx.fixture.detectChanges();
 
@@ -826,6 +828,7 @@ describe('DeckListComponent — offline', () => {
       DeckActions.loadDecksFailure({
         error: 'Too many requests. Try again in 37 seconds.',
         status: 429,
+        kind: 'server',
       }),
     );
     store.setState({ ...INITIAL_STATE, deck });

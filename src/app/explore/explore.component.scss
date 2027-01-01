@@ -377,7 +377,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: end;
-    gap: 12px;
+    gap: 8px;
     // The shared control height: as tall as the fields above (MtgEngine#1196). The shared
     // edge is under 3:1 until MtgEngine#454, so these take the form's.
     @include form-edge;

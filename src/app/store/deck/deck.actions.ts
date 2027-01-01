@@ -19,7 +19,7 @@ export const DeckActions = createActionGroup({
     // Load all
     'Load Decks': emptyProps(),
     'Load Decks Success': props<{ decks: DeckDto[] }>(),
-    'Load Decks Failure': props<{ error: string; status?: number; kind?: FailureKind }>(),
+    'Load Decks Failure': props<{ error: string; status?: number; kind: FailureKind }>(),
 
     // Load one
     'Load Deck': props<{ id: string }>(),
@@ -28,7 +28,7 @@ export const DeckActions = createActionGroup({
       id: string;
       status: number;
       error: string;
-      kind?: FailureKind;
+      kind: FailureKind;
     }>(),
 
     // Create

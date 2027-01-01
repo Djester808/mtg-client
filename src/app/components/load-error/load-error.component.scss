@@ -44,16 +44,18 @@
   text-align: start;
 }
 
-// In a dialog: the words under its heading, then one row that ends in the main button.
+// In a dialog: the words under its heading, a section's step, then one row that ends in the
+// main button.
 :host([inline][dialog]) {
   flex-direction: column;
   align-items: stretch;
+  gap: 16px;
   padding: 8px 0 0;
   text-align: start;
 
   .le-actions {
     justify-content: flex-end;
-    gap: 12px;
+    gap: 8px;
   }
 
   .le-action {

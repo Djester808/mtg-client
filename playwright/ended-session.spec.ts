@@ -72,6 +72,25 @@ async function offered(page: Page, info: TestInfo, words: string, name: string, 
   }
 }
 
+test('the add dialog says what signing in shows when the decks are refused', async ({
+  page,
+  context,
+}) => {
+  await exploreApi(page);
+  await page.route('**/api/auth/refresh', (r) => r.fulfill({ status: 401 }));
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 204 }));
+  await page.route('**/api/decks', (r) => r.fulfill({ status: 401 }));
+  await openRoute(page, context, {
+    id: 'explore-decks',
+    path: PAGES.commander,
+    ready: '.add-card',
+    signedIn: true,
+  });
+  await page.getByRole('button', { name: 'Add Sol Ring to a deck' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add to a deck' });
+  await expect(dialog.locator('.empty-title')).toHaveText('Sign in to see your decks');
+});
+
 // The refresh answers for the account a second tab signed in, so the read keeps its 401.
 for (const [name, path] of [
   ['the decks list', '/deck'],
@@ -112,6 +131,19 @@ for (const face of ['dejavu', 'system'] as const) {
       await dialog.getByRole('button', { name: 'Add card' }).click();
       await offered(page, info, 'Sign in to add this card', 'add-' + face);
       await expect(dialog.getByRole('button', { name: 'Add card' })).toHaveCount(0);
+      // 16 px from the words to the buttons, 8 px between them, also where they stack
+      // (the phone ends this at 320 px and 200% text).
+      await settleLayout(page);
+      const gaps = await dialog.locator('app-load-error').evaluate((el) => {
+        const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+        const [one, two] = [box('.le-second'), box('.le-action')];
+        return [
+          box('.le-actions').top - box('.le-text').bottom,
+          one.top === two.top ? two.left - one.right : two.top - one.bottom,
+        ].map(Math.round);
+      });
+      console.log('add dialog gaps words-buttons, between buttons: ' + gaps);
+      expect(gaps).toEqual([16, 8]);
       // Closing hands the keyboard to what stands where the card's button was.
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await expect(dialog).toHaveCount(0);
@@ -242,6 +274,19 @@ test('unblock on a profile offers Sign in', async ({ page, context }) => {
   const panel = page.locator('app-load-error:visible').filter({ hasText: 'block' });
   await expect(panel.locator('.empty-title')).toHaveText('Sign in to unblock this player');
   await expect(panel.getByRole('button', { name: 'Sign in' })).toBeFocused();
+  // One 16 px step above and below what the panel draws: its words and its button, which
+  // share a line where they fit.
+  await settleLayout(page);
+  const gaps = await panel.evaluate((el) => {
+    const box = (e: Element) => e.getBoundingClientRect();
+    const drawn = [el.querySelector('.empty-title')!, el.querySelector('button')!].map(box);
+    return [
+      Math.min(...drawn.map((d) => d.top)) - box(el.previousElementSibling!).bottom,
+      box(el.nextElementSibling!).top - Math.max(...drawn.map((d) => d.bottom)),
+    ].map(Math.round);
+  });
+  console.log('profile gaps above, below: ' + gaps);
+  expect(gaps).toEqual([16, 16]);
 });
 
 // Forty comments down, the refused action answers where the reader is.
