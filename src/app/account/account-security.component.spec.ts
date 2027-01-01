@@ -172,4 +172,38 @@ describe('Account management screens', () => {
     expect(page.password).toBe('');
     fixture.destroy();
   });
+  it('sends no recovery request for a missing field, says which and goes to it', async () => {
+    const fixture = TestBed.createComponent(AccountRecoveryComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.append(host);
+    const page = fixture.componentInstance;
+    const press = async (id: string) => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      host.querySelector<HTMLElement>(`#${id}`)!.closest('form')!.requestSubmit();
+      fixture.detectChanges();
+    };
+    const said = (id: string) => host.querySelector(`#${id}-note [role="alert"]`)!.textContent!.trim();
+
+    await press('recovery-email');
+    expect(api.forgot).not.toHaveBeenCalled();
+    expect(said('recovery-email')).toBe('Enter an email like you@example.com.');
+    expect(document.activeElement!.id).toBe('recovery-email');
+
+    page.email = 'nissa@example.test';
+    await press('recovery-email');
+    expect(api.forgot).toHaveBeenCalled();
+
+    await press('reset-code');
+    expect(said('reset-code')).toBe('Enter all six digits.');
+    expect(document.activeElement!.id).toBe('reset-code');
+
+    page.code = '123456';
+    await press('reset-code');
+    expect(said('reset-password')).toBe('Use at least 8 characters.');
+    expect(document.activeElement!.id).toBe('reset-password');
+    expect(api.reset).not.toHaveBeenCalled();
+    host.remove();
+    fixture.destroy();
+  });
 });

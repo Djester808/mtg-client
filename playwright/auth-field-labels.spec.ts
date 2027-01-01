@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { textScale } from './support/kit';
 import { ROUTES } from './routes';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
@@ -110,10 +109,13 @@ test('register: the mismatch error sits under Confirm password on its left edge'
   await page.locator('#confirmPassword').fill('battery-staple');
   await page.locator('#confirmPassword').blur();
 
-  const error = page.locator('app-register #confirmPassword ~ .field-error');
+  const error = page.locator('app-register #confirmPassword-note .field-error');
   await expect(error).toHaveText('Passwords must match.');
   // A screen reader hears the error when it appears, not only when the field is revisited.
-  await expect(page.getByRole('alert')).toHaveText('Passwords must match.');
+  // Every field keeps its alert box in the page; only this one speaks.
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveText(
+    'Passwords must match.',
+  );
   const { label: e, field: f } = await boxes(error, page.locator('#confirmPassword'));
   expect(e.y - (f.y + f.height), 'error sits one 8 px step under its field').toBe(8);
   expect(e.x, 'error shares the field left edge').toBe(f.x);
@@ -125,23 +127,8 @@ test('register: the mismatch error sits under Confirm password on its left edge'
   await expect(page.locator('#confirmPassword')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('#confirmPassword')).toHaveAttribute(
     'aria-describedby',
-    await error.getAttribute('id').then((id) => id ?? 'missing'),
+    'confirmPassword-note',
   );
-  noUnansweredApi(api);
-});
-
-test('register: at 200% text a label rule moves to the next line whole, never splits', async ({
-  page,
-  context,
-}) => {
-  const api = await openRoute(page, context, route('register'));
-  await textScale(page, 2);
-  const hints = page.locator('app-register .field-label-hint');
-  await expect(hints).toHaveCount(2);
-  const pieces = await hints
-    .filter({ hasText: '(8–128 characters)' })
-    .evaluate((n) => n.getClientRects().length);
-  expect(pieces, '(8–128 characters) is one box').toBe(1);
   noUnansweredApi(api);
 });
 
@@ -158,7 +145,8 @@ test('register: the strength hint sits under Password, and gaps between fields m
   const gaps = tops.slice(1).map((b, i) => b.y - (tops[i].y + tops[i].height));
   expect(new Set(gaps).size, `gaps between field groups ${gaps}`).toBe(1);
   expect(gaps[0] % 4, 'group gap is on the 4 px scale').toBe(0);
-  const hint = page.locator('app-register #password ~ .field-hint');
+  await page.locator('#password').fill('fixture-only-1');
+  const hint = page.locator('app-register #password-note .field-hint');
   await expect(hint).toContainText('Password strength');
   const { label: h, field: f } = await boxes(hint, page.locator('#password'));
   expect(h.y - (f.y + f.height)).toBe(8);

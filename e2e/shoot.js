@@ -32,7 +32,7 @@ const ROUTES = [
   { id: 'explore', path:'/community/explore', auth:false, label:'EDHREC Explore', ready:'app-explore' },
   { id: 'home', path: '/', auth: false, label: 'Home / search' },
   { id: 'login', path: '/login', auth: false, label: 'Sign in', ready:'app-login .remember-choice' },
-  { id: 'register', path: '/register', auth: false, label: 'Create account', ready:'app-register .auth-terms' },
+  { id: 'register', path: '/register', auth: false, label: 'Create account', ready:'app-register .terms-link' },
   { id: 'kb', path: '/kb', auth: false, label: 'Knowledge base' },
   { id: 'not-found', path: '/no-such-page', auth: false, label: 'Page not found', ready: 'app-not-found .nf-home' },
   { id: 'forum', path: '/community/forum', auth: false, label: 'Community — forum' },

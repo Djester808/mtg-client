@@ -21,21 +21,33 @@
   .auth-card {
     width: 100%;
     height: fit-content;
-    // 12 px above: with the keyboard up at 375 × 407 the Sign in button still ends in view.
-    padding: 12px 16px 24px;
+    // 8 px above: with the keyboard up at 375 × 407 the Sign in button still ends in view.
+    padding: 8px 16px 24px;
 
     @include from($bp-phone) {
       @include preferences-card;
       margin-block: auto;
-      max-width: calc(384px * var(--text-scale, 1));
+      // A 320 px column of fields, its 32 px sides and the border.
+      max-width: calc(320px * var(--text-scale, 1) + 66px);
       padding: 24px 32px;
     }
   }
 
   h1 {
     @include preferences-title;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
     overflow-wrap: anywhere;
+  }
+
+  // The line under a field belongs to it: a step before the next label says so.
+  .field-group + .field-group {
+    margin-top: 8px;
+  }
+
+  // The words under and between the fields are the controls' size.
+  .auth-split,
+  .auth-link {
+    font-size: calc(13px * var(--text-scale, 1));
   }
 
   .auth-form {

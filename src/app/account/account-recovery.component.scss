@@ -1,4 +1,5 @@
 @use '../../styles/auth-frame' as *;
+@use '../../styles/breakpoints' as *;
 
 @include auth-frame;
 
@@ -6,9 +7,16 @@ a.submit-btn {
   text-decoration: none;
 }
 
-// A code is a number: a small box on every screen.
+// The field widths of the account forms: a code is a small box on every screen, a password
+// 260 px from the phone breakpoint up.
 .auth-form .code-field {
-  width: calc(104px * var(--text-scale, 1));
+  width: calc(88px * var(--text-scale, 1));
+}
+
+@include from($bp-phone) {
+  #reset-password {
+    width: calc(260px * var(--text-scale, 1));
+  }
 }
 
 .recovery-notice {

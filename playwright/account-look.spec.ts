@@ -60,10 +60,14 @@ const purple = (page: Page) =>
 const boxOf = async (page: Page, selector: string) =>
   (await page.locator(selector).first().boundingBox())!;
 
-/** The places of what must not move when an error comes. */
+/**
+ * The places under the heading of what must not move when an error comes. Measured from the
+ * heading, so that focus scrolling a short screen moves nothing here.
+ */
 const places = async (page: Page, selectors: string[]) => {
+  const top = (await boxOf(page, 'h1')).y;
   const result: Record<string, number> = {};
-  for (const s of selectors) result[s] = Math.round((await boxOf(page, s)).y);
+  for (const s of selectors) result[s] = Math.round((await boxOf(page, s)).y - top);
   return result;
 };
 
@@ -171,16 +175,17 @@ test('the fields keep their names, types and autocomplete', async ({ page, conte
         }),
       ids,
     );
+  // No name attribute, as before: account-fields.spec.ts holds what a password manager reads.
   expect(await attrs(['username', 'password'])).toEqual([
-    ['username', 'username', 'text', 'username', 'username'],
-    ['password', 'password', 'password', 'current-password', 'password'],
+    ['username', '', 'text', 'username', 'username'],
+    ['password', '', 'password', 'current-password', 'password'],
   ]);
   await openRoute(page, context, route('register'));
   expect(await attrs(['username', 'email', 'password', 'confirmPassword'])).toEqual([
-    ['username', 'username', 'text', 'username', 'username'],
-    ['email', 'email', 'email', 'email', 'email'],
-    ['password', 'password', 'password', 'new-password', 'password'],
-    ['confirmPassword', 'confirmPassword', 'password', 'new-password', 'confirmPassword'],
+    ['username', '', 'text', 'username', 'username'],
+    ['email', '', 'email', 'email', 'email'],
+    ['password', '', 'password', 'new-password', 'password'],
+    ['confirmPassword', '', 'password', 'new-password', 'confirmPassword'],
   ]);
 });
 

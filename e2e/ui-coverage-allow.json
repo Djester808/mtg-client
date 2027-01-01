@@ -1,4 +1,5 @@
 {
+  "src/app/components/field-note/field-note.component.ts": "One line under a field on the sign-in, register and reset pages, which shoot.js captures. playwright/account-look.spec.ts measures it empty, with an error and at 200% text.",
   "src/app/components/chart-type-toggle/chart-type-toggle.component.ts": "The chart switch on the commander page's charts. playwright/chart-type-toggle.spec.ts measures its buttons, focus ring and keys there, and forced-colors-selection.spec.ts its chosen look.",
   "src/app/components/tile-art/no-art.component.ts": "Words or an icon inside the deck and binder tiles, both lists captured as routes. playwright/tile-art.spec.ts measures them on phone and desktop at both text sizes.",
   "src/app/components/name-clamp-toggle/name-clamp-toggle.component.ts": "One button under the binder title in the collection header; the long binder title case in playwright/open-state.spec.ts opens it.",

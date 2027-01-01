@@ -46,9 +46,9 @@ async function security(page: Page, context: Parameters<typeof openRoute>[1]) {
 async function saidUnder(page: Page, field: Locator, sentence: string) {
   await expect(field, 'the field names its error').toHaveAttribute('aria-describedby', /.+/);
   const id = await field.getAttribute('aria-describedby');
-  const error = page.locator('#' + id);
+  // The named element is the alert, or (the sign-in frame's field note) holds it.
+  const error = page.locator(`#${id}[role=alert], #${id} [role=alert]`);
   await expect(error).toHaveText(sentence);
-  await expect(error).toHaveAttribute('role', 'alert');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(error.locator('i.bi'), 'an icon, not colour alone').toBeVisible();
   const [f, e] = [(await field.boundingBox())!, (await error.boundingBox())!];
@@ -158,11 +158,12 @@ test('login says a refusal under the password and keeps its first line on screen
   await page.locator('#username').fill('nissa');
   await page.locator('#password').fill('fixture-only-1');
   await page.locator('#password').press('Enter');
-  const id = 'login-error';
+  const id = 'password-note';
   await expect(page.locator('#password')).toHaveAttribute('aria-describedby', id);
+  await expect(page.locator(`#${id} .field-error`)).toBeVisible();
   const [field, error] = [
     (await page.locator('#password').boundingBox())!,
-    (await page.locator('#' + id).boundingBox())!,
+    (await page.locator(`#${id} .field-error`).boundingBox())!,
   ];
   expect(error.y - (field.y + field.height)).toBeGreaterThan(0);
   expect(error.y - (field.y + field.height)).toBeLessThanOrEqual(16);
@@ -292,7 +293,10 @@ test('the terms box takes a press that leaves a short password behind', async ({
   const terms = page.locator('input[formcontrolname=acceptedTerms]');
   await press(page, terms);
   await expect(terms).toBeChecked();
-  await expect(page.locator('#password-error'), 'said once the press is over').toBeVisible();
+  await expect(
+    page.locator('#password-note .field-error'),
+    'said once the press is over',
+  ).toBeVisible();
 });
 
 test('the deck privacy button takes a press that leaves a short name behind', async ({
@@ -384,7 +388,7 @@ test('at 200% text register keeps every error and its heading in the card', asyn
   await page.locator('#username').fill('a b');
   await page.locator('#email').fill('nope');
   await page.locator('#email').blur();
-  await expect(page.locator('#email-error')).toBeVisible();
+  await expect(page.locator('#email-note .field-error')).toBeVisible();
   await settle(page);
   const out = await page.locator('app-register > div').evaluate((wrap) => {
     const card = wrap.firstElementChild!.getBoundingClientRect();

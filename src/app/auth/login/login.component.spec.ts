@@ -1,3 +1,4 @@
+import { selectAuthLoading } from '../../store/auth/auth.selectors';
 import { TestBed } from '@angular/core/testing';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { provideRouter } from '@angular/router';
@@ -20,5 +21,41 @@ describe('Login persistence choice', () => {
     expect(dispatch).toHaveBeenCalledWith(
       AuthActions.login({ username: 'TestUser', password: 'TestPassword', rememberMe: false }),
     );
+  });
+  it('says what is missing under each field and goes to the first of them', () => {
+    const fixture = TestBed.createComponent(LoginComponent);
+    document.body.append(fixture.nativeElement);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    const host = fixture.nativeElement as HTMLElement;
+    expect(c.missing('username')).withContext('before the press').toBeFalse();
+    c.form.patchValue({ username: 'TestUser' });
+    c.submit();
+    expect(c.missing('username')).toBeFalse();
+    expect(c.missing('password')).toBeTrue();
+    expect(document.activeElement).toBe(host.querySelector('#password'));
+    c.form.patchValue({ username: '' });
+    c.submit();
+    expect(document.activeElement).toBe(host.querySelector('#username'));
+    host.remove();
+  });
+
+  it('says a refused name or password in the reader’s words and other failures as sent', () => {
+    const c = TestBed.createComponent(LoginComponent).componentInstance;
+    expect(c.sentence('Invalid credentials.')).toBe('That username or password is wrong.');
+    expect(c.refused('Invalid credentials.')).toBeTrue();
+    expect(c.sentence('Too many attempts.')).toBe('Too many attempts.');
+    expect(c.refused('Too many attempts.')).toBeFalse();
+    expect(c.sentence(null)).toBeNull();
+  });
+
+  it('sends nothing while a sign-in is on its way', () => {
+    TestBed.inject(MockStore).overrideSelector(selectAuthLoading, true);
+    const c = TestBed.createComponent(LoginComponent).componentInstance;
+    const dispatch = spyOn(TestBed.inject(MockStore), 'dispatch');
+    c.form.patchValue({ username: 'TestUser', password: 'TestPassword' });
+    c.submit();
+    expect(dispatch).not.toHaveBeenCalled();
+    TestBed.inject(MockStore).resetSelectors();
   });
 });

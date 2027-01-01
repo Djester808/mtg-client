@@ -4,7 +4,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
-import { RegisterComponent } from '../auth/register/register.component';
 import { CollectionImportComponent } from '../components/collection-import/collection-import.component';
 import { ExploreComponent } from '../explore/explore.component';
 import { ExploreInsightsComponent } from '../explore/explore-insights/explore-insights.component';
@@ -16,12 +15,7 @@ import { importPrinting, importRow } from '../utils/collection-import.spec';
 describe('Native disclosure rows', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [
-        RegisterComponent,
-        CollectionImportComponent,
-        ExploreComponent,
-        ExploreInsightsComponent,
-      ],
+      imports: [CollectionImportComponent, ExploreComponent, ExploreInsightsComponent],
       providers: [
         provideRouter([]),
         provideMockStore({ initialState: { auth: {} } }),
@@ -82,10 +76,6 @@ describe('Native disclosure rows', () => {
     expect(getComputedStyle(row).borderBottomRightRadius).toBe('0px');
     expect(row.offsetHeight).toBe(height);
   }
-
-  it('marks the terms when opened', () => {
-    check(render(TestBed.createComponent(RegisterComponent)), 'Read the terms of use');
-  });
 
   it('marks the commander directory when opened', () => {
     check(render(TestBed.createComponent(ExploreComponent)), 'Browse the full commander directory');
