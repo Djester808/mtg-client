@@ -198,6 +198,31 @@ describe('Collection filters and the Back button', () => {
     expect(opening).not.toHaveBeenCalled();
   });
 
+  // The binder's header draws its tools unseen while it loads (MtgEngine#1194): a panel opened
+  // then takes no focus, the page's name takes it, and that closes the panel.
+  it('opens on its entry once the page is drawn, not while it is unseen', async () => {
+    land({ navigationId: 3 });
+    isTouch.set(true);
+    state = { ...held };
+    fixture.destroy();
+    fixture = TestBed.createComponent(CollectionFiltersComponent);
+    fixture.componentRef.setInput('filters', new CardFilters());
+    const host = fixture.nativeElement as HTMLElement;
+    host.style.visibility = 'hidden';
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await settle();
+    expect(expanded()).toBe('false');
+    host.style.visibility = '';
+    await settle();
+    expect(expanded()).toBe('true');
+    expect(document.activeElement).toBe(query('.done'));
+    expect(pushed).not.toHaveBeenCalled();
+  });
+
   it('stays closed when built while its entry is being given back', async () => {
     isTouch.set(true);
     click('.filters-trigger');

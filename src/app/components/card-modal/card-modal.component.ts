@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { TileArtComponent } from '../tile-art/tile-art.component';
 import { loadFailure } from '../../utils/http-error.utils';
 import { CardCommunityComponent } from '../card-community/card-community.component';
@@ -211,7 +212,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     if (m && m.rulings === rulings && m.label === label) return m.value;
     const value: InfoTabItem[] = [
       { key: 'details', label: 'Details' },
-      { key: 'rulings', label: rulings ? `Rulings (${rulings})` : 'Rulings' },
+      { key: 'rulings', label: rulings ? `Rulings (${formatCount(rulings)})` : 'Rulings' },
       { key: 'prices', label: 'Prices' },
       { key: 'history', label: 'History' },
     ];

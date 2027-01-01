@@ -13,8 +13,8 @@
         {{ size().text === '1' ? 'card' : 'cards' }}
       </strong>
       <span class="stat-label"
-        >{{ stats().lands }} {{ stats().lands === 1 ? 'land' : 'lands' }} · average mana value
-        {{ stats().avgCmc }}</span
+        >{{ stats().lands | number }} {{ stats().lands === 1 ? 'land' : 'lands' }} · average mana
+        value {{ stats().avgCmc }}</span
       >
     </div>
     @if (label()) {
@@ -100,7 +100,7 @@
             </th>
             @for (amount of [row.needed, row.made]; track $index) {
               <td role="cell">
-                <b>{{ amount.count }}</b> <span>{{ amount.share }}</span>
+                <b>{{ amount.count | number }}</b> <span>{{ amount.share }}</span>
               </td>
             }
           </tr>
@@ -116,7 +116,7 @@
                   [style.background-color]="row.color"
                 ></i>
               }
-              <span>{{ colors().rest[0].made.count }} each made</span>
+              <span>{{ colors().rest[0].made.count | number }} each made</span>
             </td>
           </tr>
         }

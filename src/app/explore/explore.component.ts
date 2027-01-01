@@ -1,4 +1,11 @@
-import { moveThroughSuggestions, placeSuggestions } from './explore-suggestions';
+import { formatCount } from '../utils/format-count';
+import { moveThroughSuggestions, placeSuggestions, suggestionRows } from './explore-suggestions';
+import { exploreSheet, exploreSorts } from './explore-sheet';
+import { readExploreAddress } from './explore-address';
+import { keptAddress } from './kept-address';
+import { CollectionFiltersComponent } from '../components/collection-filters/collection-filters.component';
+import { HostSheet } from '../components/collection-filters/filter-tokens';
+import { BreakpointsService } from '../shared/breakpoints.service';
 import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
 import { SearchInputComponent } from '../components/search-input/search-input.component';
 import { SignInReturn } from '../services/sign-in-return.service';
@@ -26,7 +33,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { combineLatest, of, Subject, timer, throwError, EMPTY, Subscription } from 'rxjs';
+import { combineLatest, of, Subject, throwError, EMPTY, Subscription } from 'rxjs';
 import {
   catchError,
   switchMap,
@@ -36,9 +43,6 @@ import {
   finalize,
   mergeMap,
   takeUntil,
-  map,
-  filter,
-  withLatestFrom,
 } from 'rxjs/operators';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
 import { DeckApiService, DeckDto } from '../services/deck-api.service';
@@ -51,7 +55,6 @@ import {
   signInMessage,
   SIGN_IN_LIST,
   SIGN_IN_SEARCH,
-  afterSearchPause,
   loadFailure,
   refusedQuery,
   searchPause,
@@ -69,6 +72,7 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
     ExploreInsightsComponent,
     CommanderDirectoryComponent,
     CollectionUndoComponent,
+    CollectionFiltersComponent,
     CommonModule,
     FormsModule,
     RouterModule,
@@ -119,7 +123,7 @@ export class ExploreComponent {
   readonly variants = computed(() =>
     (this.page()?.variants ?? []).map((v) => ({
       value: v.key,
-      label: v.decks === null ? v.label : v.label + ' · ' + v.decks + ' decks',
+      label: v.decks === null ? v.label : v.label + ' · ' + formatCount(v.decks) + ' decks',
     })),
   );
   readonly sections = computed(() => [
@@ -139,24 +143,44 @@ export class ExploreComponent {
   /** The reader left the list. Only the suggestions on their way are dropped. */
   private readonly listClosed = new Subject<void>();
   readonly refusal = signal('');
-  directoryOpen = false;
+  /** Open after a reload with its filter sheet open, so the sheet has a place to come back to. */
+  directoryOpen = history.state?.filtersPanel === 'directory';
   searchText = '';
   searchKind = 'commander';
   readonly visit = inject(ExploreVisitService);
   destination = '';
   quantity = 1;
-  readonly visibleSections = computed(() => {
-    const page = this.page();
-    const source = page?.sections ?? [
-      { tag: 'directory', title: this.directoryTitle(), cards: this.directory() },
-    ];
-    return this.queryRules.run(source, {
-      ...this.advanced(),
-      q: this.query(),
-      section: this.section(),
-      sort: this.sort(),
-    });
-  });
+  private readonly listQuery = computed<ExploreQuery>(() => ({
+    ...this.advanced(),
+    q: this.query(),
+    section: this.section(),
+    sort: this.sort(),
+  }));
+  readonly visibleSections = computed(() => this.queryRules.run(this.source(), this.listQuery()));
+  private readonly screen = inject(BreakpointsService);
+  /** A phone, upright or on its side: search, Sort and Filters stand above the list. */
+  readonly compact = computed(() => this.screen.isPhone() || this.screen.isShortLandscape());
+  readonly sortOptions = computed(() => exploreSorts(this.compact()));
+  readonly isHome = !this.route.snapshot.paramMap?.get('id');
+  readonly sheet = computed<HostSheet>(() =>
+    exploreSheet({
+      query: this.listQuery(),
+      sections: this.sections(),
+      source: this.source(),
+      visible: this.visibleSections(),
+      noun: this.page() ? 'card' : 'result',
+      rules: this.queryRules,
+      change: (key, value) => this.changeState(key, value),
+      write: (keys) => this.navigate(keys),
+      keepAddress: () => keptAddress(this.router, this.route),
+    }),
+  );
+  private readonly source = computed(
+    () =>
+      this.page()?.sections ?? [
+        { tag: 'directory', title: this.directoryTitle(), cards: this.directory() },
+      ],
+  );
   readonly totalCards = computed(
     () =>
       this.page()?.sections.reduce((n, s) => n + s.cards.reduce((q, c) => q + c.quantity, 0), 0) ??
@@ -182,64 +206,29 @@ export class ExploreComponent {
       .subscribe(() => {
         if (this.pending()) this.readDestinations();
       });
-    this.typedSearch
-      .pipe(
-        switchMap((q) =>
-          q.trim().length < 2
-            ? of([])
-            : timer(200).pipe(
-                switchMap(() => this.api.search(q.trim(), this.searchKind)),
-                afterSearchPause(),
-                catchError((err) => {
-                  const failure = loadFailure(err, 'search');
-                  if (!failure.refused && failure.message !== SIGN_IN_SEARCH) return of([]);
-                  // One message at a time: an older failed search gives way.
-                  if (this.failedSearch) this.clearFailure();
-                  this.refusal.set(failure.message);
-                  // The older suggestions do not answer these words.
-                  return of([]);
-                }),
-                // A closed list stays closed; a refusal of its words is still said.
-                withLatestFrom(
-                  this.listClosed.pipe(
-                    map(() => true),
-                    startWith(false),
-                  ),
-                ),
-                filter(([, closed]) => !closed),
-                map(([rows]) => rows),
-              ),
-        ),
-        takeUntilDestroyed(this.destroy),
-      )
+    suggestionRows(
+      this.typedSearch,
+      this.listClosed,
+      (q) => this.api.search(q, this.searchKind),
+      (message) => {
+        // One message at a time: an older failed search gives way.
+        if (this.failedSearch) this.clearFailure();
+        this.refusal.set(message);
+      },
+    )
+      .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((rows) => this.suggestions.set(rows.slice(0, 6)));
     const route = inject(ActivatedRoute);
     let resume = !!saved?.asked;
     combineLatest([route.paramMap, route.queryParamMap, this.reload.pipe(startWith(0))])
       .pipe(
         tap(([, query]) => {
-          this.sort.set(
-            ['decks', 'synergy', 'inclusion', 'price', 'name', 'mv'].includes(
-              query.get('sort') ?? '',
-            )
-              ? query.get('sort')!
-              : 'decks',
-          );
-          this.advanced.set({
-            dir: query.get('dir') === 'asc' ? 'asc' : 'desc',
-            group: ['mv', 'rarity', 'price'].includes(query.get('group') ?? '')
-              ? query.get('group')!
-              : 'category',
-            color: query.get('color') ?? '',
-            type: query.get('type') ?? '',
-            rarity: query.get('rarity') ?? '',
-            with: query.get('with') ?? '',
-            without: query.get('without') ?? '',
-            limit: Math.max(1, Math.min(5000, Number(query.get('limit')) || 40)),
-          });
-          this.query.set(query.get('q') ?? '');
-          this.section.set(query.get('section') ?? '');
-          this.view.set(query.get('view') === 'grid' ? 'grid' : 'rows');
+          const address = readExploreAddress(query);
+          this.sort.set(address.sort);
+          this.advanced.set(address.advanced);
+          this.query.set(address.q);
+          this.section.set(address.section);
+          this.view.set(address.view);
         }),
         distinctUntilChanged(
           ([oldParams, oldQuery, oldReload], [params, query, reload]) =>
@@ -289,11 +278,16 @@ export class ExploreComponent {
       });
   }
   changeState(key: string, value: string): void {
+    this.navigate({ [key]: value || null });
+  }
+  private navigate(queryParams: Record<string, string | null>): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { [key]: value || null },
+      queryParams,
       queryParamsHandling: 'merge',
       replaceUrl: true,
+      // The open filter sheet marks its history entry here; a replaced address keeps the mark.
+      state: { ...history.state },
     });
   }
   /** The search that failed, which Try again repeats. */

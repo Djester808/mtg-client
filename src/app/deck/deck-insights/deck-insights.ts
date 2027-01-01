@@ -1,4 +1,5 @@
 import { TemplateRef } from '@angular/core';
+import { formatCount } from '../../utils/format-count';
 import { InsightCard } from '../../components/insight-cards/insight-cards.component';
 import {
   CARD_TYPES,
@@ -84,7 +85,7 @@ export function deckCards(
   const group = (name: string, rows: { name: string; count: number }[], total: number) => {
     if (rows.length)
       subtypes.push({
-        title: name + (total > 5 ? ' · top 5 of ' + total : ''),
+        title: name + (total > 5 ? ' · top 5 of ' + formatCount(total) : ''),
         points: rows.slice(0, 5).map((r) => ({ label: r.name, value: r.count })),
       });
   };
@@ -141,7 +142,7 @@ export function balanceCard(s: DeckStats, kept: ReadonlySet<string>) {
       label: p.label,
       value: p[side].count,
       color: p.color,
-      name: `${p.label}, ${p[side].count} ${side}, ${p[side].share}`,
+      name: `${p.label}, ${formatCount(p[side].count)} ${side}, ${p[side].share}`,
     }));
   const needed = ring('needed');
   const made = ring('made');

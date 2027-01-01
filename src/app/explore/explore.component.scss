@@ -323,21 +323,94 @@
   }
 }
 @include upto($bp-phone) {
+  // A phone's first screen belongs to the cards (MtgEngine#1195): what stands over the list
+  // is kept small.
   .explore-page {
-    padding: 16px;
+    padding: 8px 16px 16px;
+    h1 {
+      font-size: calc(22px * var(--text-scale, 1));
+      margin: 0;
+    }
+    h2 {
+      margin: 8px 0;
+    }
   }
+  // On the home page the link leads to the page it is on. The other words say again what the
+  // title, the tabs, the source line or the field already say.
+  .back-link.is-self,
+  .eyebrow,
+  .explore-intro p,
+  .repeats-title,
+  .explore-search .field:not(.kind-field) .caption {
+    display: none;
+  }
+  // The caption beside its dropdown, so the pair takes one line.
+  .explore-search .kind-field {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  // "Commanders" at 200% text needs nearly the whole of a 320 px screen.
+  @include upto(360px) {
+    :host-context([data-large-text]) .explore-search .kind-field app-select-menu {
+      --asm-pad-x: 4px;
+      --asm-gap: 2px;
+    }
+  }
+  .explore-search {
+    margin: 8px 0;
+    gap: 8px;
+  }
+  // The art is a thumbnail beside the words; at large text the words take a line of their own.
   .explore-hero {
-    flex-direction: column;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 12px;
+    margin: 0 0 8px;
     > div {
-      max-width: 100%;
+      flex: 1 1 10ch;
+      min-width: 0;
       overflow-wrap: anywhere;
     }
-    align-items: start;
-    app-tile-art {
-      width: 100%;
-      max-width: 100%;
-      max-height: 160px;
+    h2,
+    p {
+      margin: 0;
     }
+    h2 {
+      font-size: calc(14px * var(--text-scale, 1));
+    }
+    .eyebrow {
+      margin: 0;
+    }
+    .source {
+      margin-top: 4px;
+      font-size: calc(12px * var(--text-scale, 1));
+    }
+    app-tile-art {
+      width: 88px;
+      max-width: 100%;
+    }
+  }
+  // One step between tabs, variant, insights and tools.
+  .view-links {
+    margin-bottom: 8px;
+  }
+  .copy-deck {
+    display: block;
+    width: fit-content;
+    margin: 8px 0;
+  }
+  // The sheet's button and the search stand as close to the list as the list's own parts do.
+  .sheet-tools {
+    margin: 8px 0;
+  }
+  // The caption beside its dropdown, so the pair takes one line.
+  .variant-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
   .explore-entry {
     gap: 10px;

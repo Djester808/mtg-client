@@ -9,6 +9,8 @@ import {
   ctlHeight,
   settleLayout,
   noHorizontalScroll,
+  resize,
+  textScale,
   type Face,
 } from './support/kit';
 import decks from './fixtures/decks.json';
@@ -191,8 +193,16 @@ for (const [kind, path] of Object.entries(PAGES)) {
       }
       for (const view of ['rows', 'grid']) {
         if (view === 'grid') {
+          // A phone keeps View in the Filters sheet (MtgEngine#1195). A size of its own, so the
+          // step does not hang on the width the sweep of the rows ended at.
+          await resize(page, { width: 375, height: 667 });
+          await textScale(page, 1);
+          const filters = page.locator('.filters-trigger');
+          await filters.click();
           await page.getByRole('combobox', { name: /^View:/ }).click();
           await page.getByRole('option', { name: 'Cards', exact: true }).click();
+          await page.getByRole('button', { name: 'Done' }).click();
+          await expect(page.getByRole('dialog', { name: 'Filters' })).toBeHidden();
           await expect(page.locator('.card-grid')).toHaveCount(1);
         }
         for (const face of ['system', 'dejavu'] as Face[]) {

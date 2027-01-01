@@ -6,6 +6,7 @@
     "settings",
     "account",
     "security",
+    "recovery",
     "explore",
     "commanders",
     "commander-detail",
@@ -29,28 +30,6 @@
     "source|src/app/tools/life-counter/background-picker/background-picker.component.html|input app-search-input placeholder=Search cards for art…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel"
   },
   "source": {
-    "src/app/account/account-recovery.component.ts": {
-      "input name=email": 1,
-      "input name=code": 1,
-      "input name=password": 1
-    },
-    "src/app/account/account-security.component.html": {
-      "input name=currentPassword": 1,
-      "input name=newPassword": 1,
-      "input name=email": 1,
-      "input name=deletePassword": 1,
-      "input name=deleteConfirmation": 1
-    },
-    "src/app/auth/login/login.component.html": {
-      "input id=username": 1,
-      "input id=password": 1
-    },
-    "src/app/auth/register/register.component.html": {
-      "input id=username": 1,
-      "input id=email": 1,
-      "input id=password": 1,
-      "input id=confirmPassword": 1
-    },
     "src/app/collection/collection-list/collection-list.component.html": {
       "input aria-label=Collection name": 1,
       "input id=create-collection-name": 1
@@ -60,10 +39,6 @@
     },
     "src/app/community/players-list/players-list.component.html": {
       "input app-search-input class=pf-search-wrap": 1
-    },
-    "src/app/components/account-identity/account-identity.component.html": {
-      "input name=username": 1,
-      "input name=password": 1
     },
     "src/app/components/card-grid-filters/card-grid-filters.component.html": {
       "input [attr.aria-label]=searchLabel || null": 1
@@ -94,9 +69,6 @@
     "src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html": {
       "input app-search-input placeholder=Search by name, creature type or rules text…": 1
     },
-    "src/app/components/email-verification/email-verification.component.html": {
-      "input name=code": 1
-    },
     "src/app/deck/deck-detail/deck-detail.component.html": {
       "input aria-label=Add a tag": 1,
       "input aria-label=Column name": 1
@@ -114,15 +86,6 @@
     "src/app/kb/kb.component.html": {
       "input app-search-input placeholder=Search the rules…": 1
     },
-    "src/app/profile/profile-edit/profile-edit.component.html": {
-      "input [placeholder]=loaded.profile.username": 1,
-      "input placeholder=Group hug enjoyer. Will not attack you. Probably.": 1
-    },
-    "src/app/settings/settings.component.html": {
-      "input id=settings-search": 1,
-      "select [ngmodel]=preferences.state().startup": 1,
-      "select [ngmodel]=preferences.state().navigation": 1
-    },
     "src/app/tools/life-counter/background-picker/background-picker.component.html": {
       "input app-search-input placeholder=Search cards for art…": 1
     },
@@ -137,54 +100,6 @@
       "home": [
         "input Search for any card…: height",
         "input Search for any card…: one-border-in-use"
-      ],
-      "login": [
-        "input password: border-contrast",
-        "input password: height",
-        "input password: one-border-in-use",
-        "input username: border-contrast",
-        "input username: height",
-        "input username: one-border-in-use"
-      ],
-      "register": [
-        "input confirmPassword: border-contrast",
-        "input confirmPassword: height",
-        "input confirmPassword: one-border-in-use",
-        "input email: border-contrast",
-        "input email: height",
-        "input email: one-border-in-use",
-        "input password: border-contrast",
-        "input password: height",
-        "input password: one-border-in-use",
-        "input username: border-contrast",
-        "input username: height",
-        "input username: one-border-in-use"
-      ],
-      "settings": [
-        "input settings-search: height",
-        "input settings-search: one-border-in-use"
-      ],
-      "account": [
-        "input Display name: border-contrast",
-        "input Display name: one-border-in-use",
-        "input Tagline: border-contrast",
-        "input Tagline: one-border-in-use"
-      ],
-      "security": [
-        "input currentPassword: height",
-        "input currentPassword: one-border-in-use",
-        "input deleteConfirmation: height",
-        "input deleteConfirmation: one-border-in-use",
-        "input deletePassword: height",
-        "input deletePassword: one-border-in-use",
-        "input email: height",
-        "input email: one-border-in-use",
-        "input newPassword: height",
-        "input newPassword: one-border-in-use",
-        "input password: height",
-        "input password: one-border-in-use",
-        "input username: height",
-        "input username: one-border-in-use"
       ],
       "commanders": ["input Search all commanders…: one-border-in-use"],
       "deck-detail": [
@@ -217,56 +132,6 @@
       "home": [
         "input Search for any card…: height",
         "input Search for any card…: one-border-in-use"
-      ],
-      "login": [
-        "input password: border-contrast",
-        "input password: height",
-        "input password: one-border-in-use",
-        "input username: border-contrast",
-        "input username: height",
-        "input username: one-border-in-use"
-      ],
-      "register": [
-        "input confirmPassword: border-contrast",
-        "input confirmPassword: height",
-        "input confirmPassword: one-border-in-use",
-        "input email: border-contrast",
-        "input email: height",
-        "input email: one-border-in-use",
-        "input password: border-contrast",
-        "input password: height",
-        "input password: one-border-in-use",
-        "input username: border-contrast",
-        "input username: height",
-        "input username: one-border-in-use"
-      ],
-      "settings": [
-        "input settings-search: height",
-        "input settings-search: one-border-in-use"
-      ],
-      "account": [
-        "input Display name: border-contrast",
-        "input Display name: height",
-        "input Display name: one-border-in-use",
-        "input Tagline: border-contrast",
-        "input Tagline: height",
-        "input Tagline: one-border-in-use"
-      ],
-      "security": [
-        "input currentPassword: height",
-        "input currentPassword: one-border-in-use",
-        "input deleteConfirmation: height",
-        "input deleteConfirmation: one-border-in-use",
-        "input deletePassword: height",
-        "input deletePassword: one-border-in-use",
-        "input email: height",
-        "input email: one-border-in-use",
-        "input newPassword: height",
-        "input newPassword: one-border-in-use",
-        "input password: height",
-        "input password: one-border-in-use",
-        "input username: height",
-        "input username: one-border-in-use"
       ],
       "commanders": ["input Search all commanders…: one-border-in-use"],
       "deck-detail": [

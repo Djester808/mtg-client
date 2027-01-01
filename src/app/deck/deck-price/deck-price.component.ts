@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CurrencyPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular/core';
 
@@ -12,7 +13,7 @@ import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular
   imports: [CurrencyPipe],
   providers: [CurrencyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `{{ value | currency }}{{ unpriced ? '+' : '' }}`,
+  template: `{{ value | currency: 'USD' : 'symbol' : digits }}{{ unpriced ? '+' : '' }}`,
 })
 export class DeckPriceComponent {
   @HostBinding('class.deck-price') readonly hostClass = true;
@@ -20,12 +21,18 @@ export class DeckPriceComponent {
 
   @Input({ required: true }) value!: number;
   @Input() unpriced: number | null | undefined = 0;
+  /** A narrow line: from $10,000 the cents go, so the count and price stand on one line. */
+  @Input() narrow = false;
+
+  get digits(): string {
+    return this.narrow && this.value >= 10_000 ? '1.0-0' : '1.2-2';
+  }
 
   constructor(private readonly currency: CurrencyPipe) {}
 
   private get missing(): string | null {
     const n = this.unpriced;
-    return n ? `${n} ${n === 1 ? 'card' : 'cards'} without a price` : null;
+    return n ? `${formatCount(n)} ${n === 1 ? 'card' : 'cards'} without a price` : null;
   }
 
   @HostBinding('attr.title') get title(): string {

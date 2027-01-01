@@ -10,14 +10,19 @@
   </div>
 
   <!-- Header -->
+  <!-- While the deck is on its way the same header draws its stand-in, so nothing moves when it
+       arrives (MtgEngine#1194): what the list knows is shown, the rest keeps its room unseen. -->
   <header
+    *ngIf="{ deck: headerDeck$ | async } as head"
     class="detail-header"
     [class.compact]="compactHeader"
-    [class.has-commander]="hasCommander"
+    [class.has-commander]="hasCommanders(head.deck?.format ?? null)"
+    [class.is-awaited]="head.deck && isAwaited(head.deck)"
   >
-    <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
+    <ng-container *ngIf="head.deck as deck">
       <!-- Keep tab order in reading order in both the compact and wide headers. -->
       <div class="deck-line deck-line--title">
+        <!-- One Back button for every state, so a load that fails leaves the focus on it. -->
         <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
           <i class="bi bi-arrow-left" aria-hidden="true"></i>
           <span class="back-word" *ngIf="!compactHeader">Decks</span>
@@ -26,25 +31,31 @@
         <button
           type="button"
           class="deck-cover header-cover"
-          *ngIf="!toolsInRail"
+          *ngIf="!toolsInRail && !isLost(deck)"
           appNeedsConnection
           [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
           [title]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
+          [attr.inert]="isAwaited(deck) ? '' : null"
           (click)="openDetailCoverPicker(deck)"
         >
           <app-header-cover-art [uri]="deck.coverUri" />
         </button>
 
-        <div class="deck-identity" [class.deck-line--facts]="!compactHeader">
+        <div class="deck-identity" [class.deck-line--facts]="!compactHeader" *ngIf="!isLost(deck)">
           <!-- Editable name -->
           <!-- A rename hides the name and keeps its place, so nothing moves (MtgEngine#1091). -->
           <div
             class="header-name-wrap"
             [class.is-renaming]="isRenaming"
-            (dblclick)="startRename(deck)"
+            (dblclick)="!isAwaited(deck) && startRename(deck)"
             title="Double-click to rename"
           >
-            <h1 class="header-name">{{ deck.name }}</h1>
+            <!-- "Loading…" is its own heading: the name that replaces it takes the focus. -->
+            @if (isAwaited(deck) && deck.name === 'Loading…') {
+              <h1 class="header-name is-loading">{{ deck.name }}</h1>
+            } @else {
+              <h1 class="header-name">{{ deck.name }}</h1>
+            }
             <button
               type="button"
               class="rename-btn"
@@ -103,7 +114,7 @@
           [busyText]="rename.saying ? 'Saving…' : ''"
           [error]="rename.error"
         />
-        <div class="deck-controls">
+        <div class="deck-controls" *ngIf="!isLost(deck)">
           <ng-container *ngIf="!compactHeader">
             <div class="deck-cmdr-space" *ngIf="hasCommanders(deck.format)">
               <ng-container *ngTemplateOutlet="commander"></ng-container>
@@ -170,7 +181,7 @@
             ></span
           >
         </button>
-        @if (!buildSpeaks) {
+        @if (!buildSpeaks && !isAwaited(deck)) {
           <app-deck-check-announcer
             [deckId]="deck.id"
             [status]="status(deck)"
@@ -206,8 +217,11 @@
         <span class="deck-totals">
           <!-- One run of text, so only a word space stands between the number and "cards". -->
           <span class="deck-count" [class.is-over]="countOver(deck)">
-            {{ countText(deck) }} {{ totalCount(deck) === 1 ? 'card' : 'cards'
-            }}<span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
+            <!-- A phone has no room for the word beside a target and a high price (#1191): "98/100"
+                 says it is a count of cards, and the word is still read. -->
+            {{ countLine(deck)
+            }}<span class="sr-only" *ngIf="unseenWord(deck) as word"> {{ word }}</span
+            ><span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
               >, wrong deck size</span
             >
           </span>
@@ -215,13 +229,14 @@
             *ngIf="price(deck) as p"
             [value]="p.value"
             [unpriced]="p.unpriced"
+            [narrow]="isPhone"
           ></app-deck-price>
         </span>
       </ng-template>
       <div
         class="deck-line deck-line--facts"
         [class.is-filled]="commanderIconOnly"
-        *ngIf="compactHeader"
+        *ngIf="compactHeader && !isLost(deck)"
       >
         <ng-container *ngTemplateOutlet="rules"></ng-container>
         @if (hasCommanders(deck.format)) {
@@ -229,7 +244,7 @@
         }
       </div>
 
-      <div class="deck-line deck-line--actions" *ngIf="compactHeader">
+      <div class="deck-line deck-line--actions" *ngIf="compactHeader && !isLost(deck)">
         <ng-container
           *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
         ></ng-container>
@@ -247,46 +262,11 @@
         (closed)="moreAnchor = null"
       />
       <ng-container
-        *ngIf="toolsInRail && !swapMode"
+        *ngIf="toolsInRail && !swapMode && !isAwaited(deck)"
         [ngTemplateOutlet]="boardTools"
         [ngTemplateOutletContext]="{ $implicit: deck }"
       ></ng-container>
     </ng-container>
-
-    <ng-template #loadingHeader>
-      <div class="deck-line deck-line--title">
-        <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
-          <i class="bi bi-arrow-left" aria-hidden="true"></i>
-          <span class="back-word" *ngIf="!compactHeader">Decks</span>
-        </button>
-        @if (!deckLoadFailure()) {
-          <span class="deck-cover header-cover" *ngIf="!toolsInRail" aria-hidden="true"></span>
-          <div class="deck-identity">
-            <div class="header-name-wrap">
-              <h1 class="header-name is-loading">Loading…</h1>
-            </div>
-            <div class="deck-meta-line" aria-hidden="true">
-              <span>&nbsp;</span>
-              <span class="deck-tag-summary" *ngIf="!compactHeader"
-                ><span class="tag-more">&nbsp;</span></span
-              >
-            </div>
-          </div>
-          <span class="deck-btn" aria-hidden="true" *ngIf="compactHeader">
-            <i class="bi bi-three-dots"></i>
-          </span>
-        }
-      </div>
-      @if (compactHeader && !deckLoadFailure()) {
-        <div class="deck-line deck-line--facts" aria-hidden="true">
-          <span class="deck-btn deck-status-btn"></span>
-        </div>
-        <div class="deck-line deck-line--actions" aria-hidden="true">
-          <span class="deck-btn deck-insights-btn"></span>
-          <span class="header-add-btn"></span>
-        </div>
-      }
-    </ng-template>
   </header>
 
   <!-- No deck and no saved copy: say it did not load, never "Loading…" for ever (#447). A
@@ -344,7 +324,7 @@
       <div class="publish-modal-body">
         <p class="publish-modal-hint" id="publish-modal-hint">
           @if (currentDeck && status(currentDeck)?.state === 'fix') {
-            {{ status(currentDeck)?.count }}
+            {{ status(currentDeck)?.count | number }}
             {{ status(currentDeck)?.count === 1 ? 'rule' : 'rules' }} to fix. You can still publish.
           } @else {
             Others can view and comment on this deck.
@@ -391,6 +371,13 @@
     "
     (obscured)="narrowPanel()"
   >
+    <div
+      class="loading-state"
+      *ngIf="(loading$ | async) && (deck$ | async) === null && !deckLoadFailure()"
+    >
+      Loading deck…
+    </div>
+
     <!-- Left: card groups -->
     <div
       class="groups-area"
@@ -611,7 +598,7 @@
             <div class="group-header">
               <div class="group-heading">
                 <span class="group-label">{{ group.label }}</span>
-                <span class="group-count">{{ group.totalCount }}</span>
+                <span class="group-count">{{ group.totalCount | number }}</span>
                 <ng-container
                   *ngTemplateOutlet="
                     groupLine;
@@ -707,7 +694,7 @@
                           >
                             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
                           </button>
-                          <span class="qty-num">{{ cardCount(card) }}</span>
+                          <span class="qty-num">{{ cardCount(card) | number }}</span>
                           <button
                             type="button"
                             class="list-btn list-inc"
@@ -771,7 +758,7 @@
                     [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
                     (keyOpen)="onListRowClick(card)"
                   ></button>
-                  <span class="list-qty">{{ cardCount(card) }}</span>
+                  <span class="list-qty">{{ cardCount(card) | number }}</span>
                   <span class="list-name">
                     @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
                       <app-rule-mark [words]="warning" />
@@ -939,7 +926,7 @@
                       title="Double-click to rename"
                       >{{ headingName(col.label) }}</span
                     >&ngsp;<span class="group-count">{{
-                      getCardsForColumn(col, deck).length
+                      getCardsForColumn(col, deck).length | number
                     }}</span>
                   </span>
                   <button
@@ -1392,7 +1379,7 @@
                       <i class="bi bi-fire"></i>
                       <span
                         ><strong
-                          >{{ gameChangerCards(deck).length }} Game Changer{{
+                          >{{ gameChangerCards(deck).length | number }} Game Changer{{
                             gameChangerCards(deck).length > 1 ? 's' : ''
                           }}:</strong
                         >
@@ -1653,7 +1640,7 @@
     </button>
     <span class="ctrl-label"
       ><i class="bi bi-layers" aria-hidden="true"></i>
-      {{ colId ? totalOracleCount(card, deck) : cardCount(card) }}</span
+      {{ (colId ? totalOracleCount(card, deck) : cardCount(card)) | number }}</span
     >
     <button
       type="button"

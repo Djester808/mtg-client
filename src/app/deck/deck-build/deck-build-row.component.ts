@@ -10,7 +10,7 @@ import {
   computed,
   viewChild,
 } from '@angular/core';
-import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
+import { DecimalPipe, CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { CardDto, CollectionCardDto, PrintingDto } from '../../models/card.models';
@@ -25,6 +25,7 @@ import { RuleWordsComponent } from '../rule-words.component';
   selector: 'app-deck-build-row',
   standalone: true,
   imports: [
+    DecimalPipe,
     TileArtComponent,
     NgTemplateOutlet,
     ManaCostComponent,

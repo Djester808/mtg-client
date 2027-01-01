@@ -168,7 +168,7 @@
               ></i>
               <span class="set-opt-code">{{ s.code }}</span>
               <span class="set-opt-name">{{ s.name }}</span>
-              <span class="set-opt-count">{{ s.cardCount }}</span>
+              <span class="set-opt-count">{{ s.cardCount | number }}</span>
             </div>
             <app-load-error
               inline
@@ -223,7 +223,7 @@
   <div #resultList class="results-scroll" *ngIf="results.length > 0">
     <!-- Results count -->
     <div class="results-count">
-      {{ results.length }} result{{ results.length !== 1 ? 's' : ''
+      {{ results.length | number }} result{{ results.length !== 1 ? 's' : ''
       }}<span *ngIf="hasMore"> so far</span>
     </div>
 

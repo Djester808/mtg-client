@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import {
   AfterViewChecked,
@@ -226,7 +227,7 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
         id: f.value,
         label: f.label,
         glyph: f.glyph ?? '',
-        value: `${this.count(f.value)}`,
+        value: formatCount(this.count(f.value)),
         name: this.spoken(f),
         checked: f === finish,
       })),
@@ -337,7 +338,7 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   /** "Foil, 2 copies": what the count's live region says when it changes. */
   spoken(info: FinishInfo): string {
     const n = this.count(info.value);
-    return `${info.label}, ${n} ${n === 1 ? 'copy' : 'copies'}`;
+    return `${info.label}, ${formatCount(n)} ${n === 1 ? 'copy' : 'copies'}`;
   }
 
   readonly info = finishInfo;

@@ -60,8 +60,8 @@
         [class.bump-a]="bumpToken === 0"
         [class.bump-b]="bumpToken === 1"
         aria-live="polite"
-        [attr.aria-label]="seat.name + ': ' + seat.life + ' life'"
-        >{{ seat.life }}</span
+        [attr.aria-label]="seat.name + ': ' + (seat.life | number) + ' life'"
+        >{{ seat.life | number }}</span
       >
 
       <span class="delta delta-pending" *ngIf="pending !== 0" aria-hidden="true">{{
@@ -79,14 +79,14 @@
         [class.is-lethal]="chip.lethal"
         [class.is-zero]="chip.value === 0"
         [title]="chip.spec.label + ' — ' + chip.spec.rule"
-        >{{ chip.spec.short }} {{ chip.value }}</span
+        >{{ chip.spec.short }} {{ chip.value | number }}</span
       >
       <span
         class="chip chip-cmd"
         *ngIf="worstCommanderDamage > 0"
         [class.is-lethal]="worstCommanderDamage >= lethalCommanderDamage"
         title="Worst single commander — CR 903.10a"
-        >CMD {{ worstCommanderDamage }}</span
+        >CMD {{ worstCommanderDamage | number }}</span
       >
     </div>
 

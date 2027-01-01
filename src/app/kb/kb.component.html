@@ -58,7 +58,7 @@
           title="Search rules, keywords, and the glossary"
           (debouncedChange)="onSearch($event)"
         >
-          <span trailing *ngIf="searchTotal">{{ searchTotal }}</span>
+          <span trailing *ngIf="searchTotal">{{ searchTotal | number }}</span>
         </app-search-input>
       </div>
 
@@ -137,7 +137,8 @@
         </button>
 
         <div class="kb-note" *ngIf="searchTotal > searchHits.length">
-          Showing {{ searchHits.length }} of {{ searchTotal }} — narrow the search to see the rest.
+          Showing {{ searchHits.length | number }} of {{ searchTotal | number }} — narrow the search
+          to see the rest.
         </div>
       </div>
 
@@ -159,7 +160,7 @@
               (click)="selectGroup(group.number)"
             >
               <span class="item-label">{{ group.number }}. {{ group.title }}</span>
-              <span class="item-count">{{ group.ruleCount }}</span>
+              <span class="item-count">{{ group.ruleCount | number }}</span>
             </button>
           </div>
         </ng-container>
@@ -167,7 +168,9 @@
         <!-- ---- Keywords, by the category the rules put them in ---- -->
         <ng-container *ngIf="tab === 'keywords'">
           <div *ngFor="let group of keywordGroups" class="mb-2">
-            <div class="group-label">{{ group.category }} ({{ group.keywords.length }})</div>
+            <div class="group-label">
+              {{ group.category }} ({{ group.keywords.length | number }})
+            </div>
             <button
               class="sidebar-item"
               *ngFor="let keyword of group.keywords; trackBy: trackByName"
@@ -210,7 +213,7 @@
             *ngIf="glossary.length < glossaryTotal && !glossaryFailed"
             (click)="loadMoreGlossary()"
           >
-            Load more ({{ glossary.length }} of {{ glossaryTotal }})
+            Load more ({{ glossary.length | number }} of {{ glossaryTotal | number }})
           </button>
         </div>
       </div>
@@ -244,8 +247,8 @@
         <span class="empty-icon">✦</span>
         <p class="empty-title">Choose an entry from the list</p>
         <p class="empty-sub" *ngIf="meta">
-          {{ meta.ruleCount }} rules · {{ meta.keywordCount }} keywords ·
-          {{ meta.glossaryCount }} glossary entries
+          {{ meta.ruleCount | number }} rules · {{ meta.keywordCount | number }} keywords ·
+          {{ meta.glossaryCount | number }} glossary entries
         </p>
       </div>
 

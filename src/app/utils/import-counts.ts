@@ -1,3 +1,4 @@
+import { formatCount } from './format-count';
 import { CARD_FINISHES, finishQuantity } from '../models/card-finishes';
 import { CollectionCardDto } from '../models/collection.models';
 import {
@@ -99,9 +100,11 @@ function describe(counts: CollectionImportCounts) {
   const copies = total(counts);
   if (!copies) return '0 copies';
   const finishes = CARD_FINISHES.filter(({ value }) => counts[value]).map(
-    ({ value, short }) => counts[value] + '\u00a0' + short,
+    ({ value, short }) => formatCount(counts[value]) + '\u00a0' + short,
   );
-  return copies + (copies === 1 ? ' copy' : ' copies') + ' (' + finishes.join(', ') + ')';
+  return (
+    formatCount(copies) + (copies === 1 ? ' copy' : ' copies') + ' (' + finishes.join(', ') + ')'
+  );
 }
 
 /** Match commit semantics. Repeated file lines add together before replacing a finish. */

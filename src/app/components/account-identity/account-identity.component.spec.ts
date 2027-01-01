@@ -71,7 +71,7 @@ describe('Account identity and privacy', () => {
     c.username = 'Taken';
     c.checkUsername();
     http.expectOne('/api/account/username-available?username=Taken').flush({ available: false });
-    expect(c.error()).toContain('taken');
+    expect(c.faults.text('new-username')).toBe('That username is taken.');
     c.checkUsername();
     http
       .expectOne('/api/account/username-available?username=Taken')
@@ -82,7 +82,25 @@ describe('Account identity and privacy', () => {
     c.changeUsername();
     http.expectOne('/api/account/username').flush({}, { status: 400, statusText: 'Bad' });
     expect(c.busy()).toBeFalse();
-    expect(c.error()).toBeTruthy();
+    expect(c.faults.text('new-username')).toBe('Username could not be changed.');
+    f.destroy();
+  });
+  it('puts a refused change under the field the server spoke of', () => {
+    const f = setup(),
+      c = f.componentInstance;
+    const refuse = (detail: string) => {
+      c.username = 'NewName';
+      c.password = 'wrong';
+      c.available.set('NewName');
+      c.changeUsername();
+      http.expectOne('/api/account/username').flush({ detail }, { status: 400, statusText: 'Bad' });
+    };
+    refuse('Current password is incorrect.');
+    expect(c.faults.text('username-password')).toBe('Current password is incorrect.');
+    expect(c.faults.text('new-username')).toBe('');
+    refuse('That username is reserved.');
+    expect(c.faults.text('new-username')).toBe('That username is reserved.');
+    expect(c.faults.text('username-password')).toBe('');
     f.destroy();
   });
   it('retries loading privacy and guards toggles before it is known', () => {

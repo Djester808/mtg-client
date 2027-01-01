@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { EmailVerificationService } from '../../services/email-verification.service';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { FieldFaults } from '../../utils/field-faults';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /**
@@ -23,7 +23,7 @@ import { LoadErrorComponent } from '../load-error/load-error.component';
 export class EmailVerificationComponent {
   readonly verification = inject(EmailVerificationService);
   readonly busy = signal(false);
-  readonly error = signal('');
+  readonly faults = new FieldFaults();
   readonly notice = signal('');
   /** Seconds until the server will send another code; the resend button waits it out. */
   readonly retryIn = signal(0);
@@ -45,7 +45,7 @@ export class EmailVerificationComponent {
       },
       error: (error) => {
         this.busy.set(false);
-        this.error.set(describeHttpError(error, 'That code could not be checked. Try again.'));
+        this.faults.set('verification-code', error, 'That code could not be checked. Try again.');
       },
     });
   }
@@ -65,14 +65,14 @@ export class EmailVerificationComponent {
       },
       error: (error) => {
         this.busy.set(false);
-        this.error.set(describeHttpError(error, 'A new code could not be sent. Try again.'));
+        this.faults.set('verification-code', error, 'A new code could not be sent. Try again.');
       },
     });
   }
 
   private start() {
     this.busy.set(true);
-    this.error.set('');
+    this.faults.clear();
     this.notice.set('');
   }
 

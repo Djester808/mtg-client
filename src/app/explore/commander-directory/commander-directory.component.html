@@ -1,18 +1,17 @@
 <section class="commander-directory">
   <h2>Commander directory</h2>
 
-  <div class="directory-controls fields">
-    <div class="field name-field">
-      Name
-      <app-search-input
-        class="is-field"
-        ariaLabel="Name"
-        placeholder="Atraxa"
-        [maxLength]="200"
-        [value]="state()['q'] ?? ''"
-        (valueChange)="change('q', $event)"
-      />
-    </div>
+  <ng-template #searchBox>
+    <app-search-input
+      class="is-field"
+      ariaLabel="Name"
+      placeholder="Atraxa"
+      [maxLength]="200"
+      [value]="state()['q'] ?? ''"
+      (valueChange)="change('q', $event)"
+    />
+  </ng-template>
+  <ng-template #colorFields>
     <div class="field">
       Color identity
       <app-filter-chips
@@ -38,53 +37,79 @@
         (valueChange)="change('mode', $event)"
       />
     </div>
-    <div class="fields ordering">
-      <div class="field">
-        Sort
-        <app-select-menu
-          [fitOptions]="true"
-          ariaLabel="Sort"
-          [options]="[
-            { value: 'decks', label: 'Deck count' },
-            { value: 'rank', label: 'Scryfall EDHREC rank' },
-            { value: 'name', label: 'Name' },
-          ]"
-          [value]="state()['sort'] ?? 'decks'"
-          [placeholder]="state()['sort'] ?? ''"
-          (valueChange)="change('sort', $event)"
-        />
+  </ng-template>
+  <ng-template #sortMenu>
+    <app-select-menu
+      [fitOptions]="true"
+      ariaLabel="Sort"
+      [options]="sortOptions()"
+      [value]="state()['sort'] ?? 'decks'"
+      [placeholder]="state()['sort'] ?? ''"
+      (valueChange)="change('sort', $event)"
+    />
+  </ng-template>
+  <ng-template #pageFields>
+    <div class="field">
+      Direction
+      <app-select-menu
+        [fitOptions]="true"
+        ariaLabel="Direction"
+        [options]="[
+          { value: 'desc', label: 'Descending' },
+          { value: 'asc', label: 'Ascending' },
+        ]"
+        [value]="state()['dir'] ?? 'desc'"
+        [placeholder]="state()['dir'] ?? ''"
+        (valueChange)="change('dir', $event)"
+      />
+    </div>
+    <div class="field">
+      Page size
+      <app-select-menu
+        [fitOptions]="true"
+        ariaLabel="Page size"
+        [options]="[
+          { value: '20', label: '20' },
+          { value: '40', label: '40' },
+          { value: '100', label: '100' },
+        ]"
+        [value]="state()['pageSize'] ?? '40'"
+        [placeholder]="state()['pageSize'] ?? ''"
+        (valueChange)="change('pageSize', $event)"
+      />
+    </div>
+  </ng-template>
+  @if (compact()) {
+    <div class="sheet-tools">
+      <div class="sheet-search">
+        <ng-container *ngTemplateOutlet="searchBox" />
       </div>
-      <div class="field">
-        Direction
-        <app-select-menu
-          [fitOptions]="true"
-          ariaLabel="Direction"
-          [options]="[
-            { value: 'desc', label: 'Descending' },
-            { value: 'asc', label: 'Ascending' },
-          ]"
-          [value]="state()['dir'] ?? 'desc'"
-          [placeholder]="state()['dir'] ?? ''"
-          (valueChange)="change('dir', $event)"
-        />
+      <div class="sheet-sort">
+        <ng-container *ngTemplateOutlet="sortMenu" />
       </div>
-      <div class="field">
-        Page size
-        <app-select-menu
-          [fitOptions]="true"
-          ariaLabel="Page size"
-          [options]="[
-            { value: '20', label: '20' },
-            { value: '40', label: '40' },
-            { value: '100', label: '100' },
-          ]"
-          [value]="state()['pageSize'] ?? '40'"
-          [placeholder]="state()['pageSize'] ?? ''"
-          (valueChange)="change('pageSize', $event)"
-        />
+      <app-collection-filters [host]="sheet()">
+        <div cfSheet class="sheet-fields directory-controls">
+          <ng-container *ngTemplateOutlet="colorFields" />
+          <ng-container *ngTemplateOutlet="pageFields" />
+        </div>
+      </app-collection-filters>
+    </div>
+  } @else {
+    <div class="directory-controls fields">
+      <div class="field name-field">
+        Name
+        <ng-container *ngTemplateOutlet="searchBox" />
+      </div>
+      <ng-container *ngTemplateOutlet="colorFields" />
+      <div class="fields ordering">
+        <div class="field">
+          Sort
+          <ng-container *ngTemplateOutlet="sortMenu" />
+        </div>
+        <ng-container *ngTemplateOutlet="pageFields" />
       </div>
     </div>
-  </div>
+  }
   @if (loading()) {
     <p role="status">Loading commanders…</p>
   } @else if (failed() !== null) {
@@ -99,7 +124,7 @@
     <nav aria-label="Commander pages">
       <button [disabled]="page() <= 1" (click)="change('page', (page() - 1).toString())">
         Previous</button
-      ><span>Page {{ page() }}</span
+      ><span>Page {{ page() | number }}</span
       ><button
         [disabled]="page() * size() >= total()"
         (click)="change('page', (page() + 1).toString())"
@@ -115,7 +140,7 @@
             }}<small
               >{{ entry.decks == null ? 'Deck count unknown' : (entry.decks | number) + ' decks' }}
               @if (entry.rank != null) {
-                · Rank #{{ entry.rank }}
+                · Rank #{{ entry.rank | number }}
               }
             </small></span
           ></a

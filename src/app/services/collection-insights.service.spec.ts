@@ -11,6 +11,13 @@ import { tileCaption } from './tile-caption';
 const p = (label: string, value: number) => ({ label, value });
 
 describe('insightRows shares', () => {
+  it('groups the other sets in the chart and the accessible name', () => {
+    const section = { title: 'Sets', tailLabels: 1234, points: [p('Other', 2345)] };
+    const [tail] = setBreakdown(section).points;
+    expect(tail.label).toBe('1,234 other sets');
+    expect(tail.name).toBe('1,234 other sets, 2,345, 100%');
+  });
+
   const points = [p('A', 1), p('B', 3)];
   it('uses collection copies for unsliced points', () => {
     expect(insightRows({ title: 'Types', points }, 10).map((row) => row.result)).toEqual([

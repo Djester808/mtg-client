@@ -11,6 +11,7 @@ import {
   TilePoint,
   usd,
 } from '../../services/collection-insights.service';
+import { formatCount } from '../../utils/format-count';
 
 /** The main board cut as the deck's grid cuts it, and whether a commander's price is in it. */
 export interface PriceGrouping {
@@ -101,7 +102,7 @@ export function priceCard({ mode, sections: groups, commander }: PriceGrouping, 
     rest: (folded: TilePoint[]) => {
       const value = folded.reduce((sum, p) => sum + p.value, 0);
       const names = folded.slice(0, REST_NAMES).map((p) => p.label);
-      if (folded.length > REST_NAMES) names.push(folded.length - REST_NAMES + ' more');
+      if (folded.length > REST_NAMES) names.push(formatCount(folded.length - REST_NAMES) + ' more');
       const amount = usd.format(value);
       return {
         key: 'Rest',
@@ -109,7 +110,7 @@ export function priceCard({ mode, sections: groups, commander }: PriceGrouping, 
         value,
         text: amount,
         tail: true,
-        name: `Rest, ${amount}, ${folded.length} groups (${names.join(', ')})`,
+        name: `Rest, ${amount}, ${formatCount(folded.length)} groups (${names.join(', ')})`,
         area: area(value),
       };
     },
@@ -119,7 +120,8 @@ export function priceCard({ mode, sections: groups, commander }: PriceGrouping, 
   );
   card.note =
     [
-      unpriced && `${unpriced} ${unpriced === 1 ? 'card has' : 'cards have'} no price.`,
+      unpriced &&
+        `${formatCount(unpriced)} ${unpriced === 1 ? 'card has' : 'cards have'} no price.`,
       commander && 'Includes the commander.',
       new Set(ids).size < ids.length && 'A card with two types counts in both.',
     ]

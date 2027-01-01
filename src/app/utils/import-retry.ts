@@ -1,3 +1,4 @@
+import { formatCount } from './format-count';
 // Try again for the rows of an import file whose printings did not load (MtgEngine#1140).
 
 import { HttpErrorResponse } from '@angular/common/http';
@@ -46,7 +47,7 @@ export class ImportRetry {
     const left = new Set(stillMissing.map((row) => row.line));
     const loaded = copiesOf(missing.filter((row) => !left.has(row.line)));
     this.result.set(
-      `${loaded} ${loaded === 1 ? 'card' : 'cards'} loaded, ${copiesOf(stillMissing)} still missing`,
+      `${formatCount(loaded)} ${loaded === 1 ? 'card' : 'cards'} loaded, ${formatCount(copiesOf(stillMissing))} still missing`,
     );
     if (left.size) this.hold(HOLD_SECONDS);
   }

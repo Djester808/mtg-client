@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { SelectMenuOption } from '../../components/select-menu/select-menu.component';
 import { ViewLayoutOption } from '../../components/collection-view/collection-view.component';
 import { finishQuantity } from '../../models/card-finishes';
@@ -119,6 +120,6 @@ export function groupPrice(cards: readonly CollectionCardDto[]): GroupPrice {
   }
   return {
     price: priced ? usd.format(total) + (unpriced ? '+' : '') : '',
-    note: unpriced ? `${unpriced} without price` : '',
+    note: unpriced ? `${formatCount(unpriced)} without price` : '',
   };
 }
