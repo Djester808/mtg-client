@@ -10,7 +10,11 @@
   </div>
 
   <!-- Header -->
-  <header class="detail-header" [class.compact]="compactHeader">
+  <header
+    class="detail-header"
+    [class.compact]="compactHeader"
+    [class.has-commander]="hasCommander"
+  >
     <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
       <!-- Keep tab order in reading order in both the compact and wide headers. -->
       <div class="deck-line deck-line--title">
@@ -101,6 +105,9 @@
         />
         <div class="deck-controls">
           <ng-container *ngIf="!compactHeader">
+            <div class="deck-cmdr-space" *ngIf="hasCommanders(deck.format)">
+              <ng-container *ngTemplateOutlet="commander"></ng-container>
+            </div>
             <ng-container *ngTemplateOutlet="rules"></ng-container>
           </ng-container>
           <div class="deck-actions">
@@ -169,22 +176,30 @@
             [status]="status(deck)"
           ></app-deck-check-announcer>
         }
+      </ng-template>
+      <ng-template #commander>
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
-          *ngIf="hasCommanders(deck.format)"
-          [title]="commanderName(deck) ?? 'Choose commander'"
+          appLabelFit
           [class.is-icon]="commanderIconOnly"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
-          [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
+          [attr.aria-label]="'Commander: ' + (commanderName(deck).full ?? 'none chosen')"
           (click)="openSidePanel('commander')"
         >
-          <i class="bi bi-person-badge" aria-hidden="true"></i>
-          <!-- may-truncate: the button keeps its height; its label and tooltip carry both names. -->
-          <span class="deck-cmdr-name" data-may-truncate>{{
-            commanderName(deck, true) ?? 'Choose commander'
-          }}</span>
+          <i #fitIcon class="bi bi-person-badge" aria-hidden="true"></i>
+          <span #fitSlot class="deck-cmdr-slot" aria-hidden="true">
+            <span #fitText class="deck-cmdr-name">{{
+              commanderName(deck).full ?? 'Choose commander'
+            }}</span>
+            <span #fitFront class="deck-cmdr-name" hidden>{{ commanderName(deck).front }}</span>
+          </span>
+          <span
+            class="deck-cmdr-hint"
+            aria-hidden="true"
+            [title]="'Commander: ' + (commanderName(deck).full ?? 'none chosen')"
+          ></span>
         </button>
       </ng-template>
       <ng-template #totals>
@@ -209,6 +224,9 @@
         *ngIf="compactHeader"
       >
         <ng-container *ngTemplateOutlet="rules"></ng-container>
+        @if (hasCommanders(deck.format)) {
+          <ng-container *ngTemplateOutlet="commander"></ng-container>
+        }
       </div>
 
       <div class="deck-line deck-line--actions" *ngIf="compactHeader">
@@ -236,13 +254,38 @@
     </ng-container>
 
     <ng-template #loadingHeader>
-      <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i>
-        <span class="back-word" *ngIf="!compactHeader">Decks</span>
-      </button>
-      <div class="header-center" *ngIf="!deckLoadFailure()">
-        <h1 class="header-name is-loading">Loading…</h1>
+      <div class="deck-line deck-line--title">
+        <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
+          <i class="bi bi-arrow-left" aria-hidden="true"></i>
+          <span class="back-word" *ngIf="!compactHeader">Decks</span>
+        </button>
+        @if (!deckLoadFailure()) {
+          <span class="deck-cover header-cover" *ngIf="!toolsInRail" aria-hidden="true"></span>
+          <div class="deck-identity">
+            <div class="header-name-wrap">
+              <h1 class="header-name is-loading">Loading…</h1>
+            </div>
+            <div class="deck-meta-line" aria-hidden="true">
+              <span>&nbsp;</span>
+              <span class="deck-tag-summary" *ngIf="!compactHeader"
+                ><span class="tag-more">&nbsp;</span></span
+              >
+            </div>
+          </div>
+          <span class="deck-btn" aria-hidden="true" *ngIf="compactHeader">
+            <i class="bi bi-three-dots"></i>
+          </span>
+        }
       </div>
+      @if (compactHeader && !deckLoadFailure()) {
+        <div class="deck-line deck-line--facts" aria-hidden="true">
+          <span class="deck-btn deck-status-btn"></span>
+        </div>
+        <div class="deck-line deck-line--actions" aria-hidden="true">
+          <span class="deck-btn deck-insights-btn"></span>
+          <span class="header-add-btn"></span>
+        </div>
+      }
     </ng-template>
   </header>
 
@@ -447,11 +490,12 @@
         <p class="free-bar-text">
           <strong>Your arrangement</strong>
           <span
-            >Drag cards between columns.
+            ><span class="card-hint">Drag cards between columns.&ngsp;</span>
             <span class="when-mouse">Double-click a column name to change it.</span>
-            <span class="when-touch">Tap a column's pencil to change its name.</span></span
+            <span class="when-touch">Hold a column name to move it.</span></span
           >
         </p>
+        <span class="sr-only" role="status">{{ columnMessage }}</span>
         <div class="free-bar-tools">
           <button type="button" class="add-col-btn" (click)="addFreeColumn()">
             <i class="bi bi-plus-lg" aria-hidden="true"></i> Column
@@ -835,16 +879,13 @@
       <!-- ── Free arrange mode ── -->
       <ng-container *ngIf="viewMode === 'free' && (loading$ | async) === false">
         <div
+          #freeBoard
           class="groups-list is-free"
-          [class.has-wide-col]="hasWideColumn"
           appLevelNames
           appScrollEdges
           [appReorderMotion]="freeColumns"
           (click)="clearFreeColSelection()"
           (mousedown)="onGroupsListMouseDown($event)"
-          (dragover)="onGroupsListDragOver($event)"
-          (drop)="onGroupsListDrop($event)"
-          (dragleave)="onGroupsListDragLeave($event)"
         >
           <!-- Rubber-band selection box -->
           <div
@@ -881,45 +922,38 @@
               (drop)="onColDrop(col.id, $event)"
             >
               <!-- Column header -->
-              <div class="group-header free-col-header">
+              <div
+                class="group-header free-col-header"
+                (pointerdown)="onColumnPointerDown(col, $event)"
+                (contextmenu)="dragColId && $event.preventDefault()"
+              >
                 <!-- Kept, unseen, under the rename field: the column keeps its height. -->
                 <div class="group-heading" [class.is-renaming]="editingColumnId === col.id">
-                  <span
-                    class="group-label free-col-label"
-                    (dblclick)="startEditColumnLabel(col)"
-                    title="Double-click to rename"
-                    >{{ col.label }}</span
-                  >
-                  <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
-                  <span class="col-tools">
+                  <span class="free-col-title">
                     <span
-                      class="col-drag-handle"
-                      draggable="true"
-                      (dragstart)="onColHeaderDragStart(col, $event)"
-                      (dragend)="onColDragEnd()"
-                      title="Drag to reorder"
-                      ><i class="bi bi-grip-vertical"></i
-                    ></span>
-                    <button
-                      type="button"
-                      class="col-edit-hint"
-                      (click)="$event.stopPropagation(); startEditColumnLabel(col)"
-                      title="Rename column"
-                      [attr.aria-label]="'Rename column ' + col.label"
-                    >
-                      <i class="bi bi-pencil" aria-hidden="true"></i>
-                    </button>
-                    <button
-                      type="button"
-                      class="col-remove-btn"
-                      *ngIf="freeColumns.length > 1"
-                      (click)="$event.stopPropagation(); removeColumn(col.id)"
-                      title="Remove column"
-                      [attr.aria-label]="'Remove column ' + col.label"
-                    >
-                      <i class="bi bi-x" aria-hidden="true"></i>
-                    </button>
+                      class="group-label free-col-label"
+                      (dblclick)="startEditColumnLabel(col)"
+                      title="Double-click to rename"
+                      >{{ headingName(col.label) }}</span
+                    >&ngsp;<span class="group-count">{{
+                      getCardsForColumn(col, deck).length
+                    }}</span>
                   </span>
+                  <button
+                    #options
+                    type="button"
+                    class="col-options"
+                    aria-haspopup="menu"
+                    [attr.aria-label]="'Column options, ' + col.label"
+                    [attr.aria-expanded]="columnMenu?.anchor === options"
+                    [attr.aria-controls]="columnMenu?.anchor === options ? 'column-menu' : null"
+                    (keydown)="
+                      $event.key === 'Enter' && $event.repeat ? $event.preventDefault() : null
+                    "
+                    (click)="$event.stopPropagation(); toggleColumnMenu(options, i)"
+                  >
+                    <i class="bi bi-three-dots" aria-hidden="true"></i>
+                  </button>
                   <ng-container
                     *ngTemplateOutlet="
                       groupLine;
@@ -935,10 +969,8 @@
                   [(ngModel)]="columnLabelDraft"
                   aria-label="Column name"
                   autocomplete="off"
-                  (keydown.enter)="
-                    $event.preventDefault(); commitColumnLabel(); focusColumnPencil(col.id)
-                  "
-                  (keydown.escape)="cancelColumnLabel(); focusColumnPencil(col.id)"
+                  (keydown.enter)="onColumnLabelEnter(col.id, $event)"
+                  (keydown.escape)="cancelColumnLabel(); focusColumnOptions(col.id)"
                   (blur)="commitColumnLabel()"
                 />
               </div>
@@ -1083,6 +1115,16 @@
           ></div>
         </div>
         <!-- /groups-list.is-free -->
+        <app-tile-menu
+          *ngIf="columnMenu as menu"
+          [anchor]="menu.anchor"
+          menuId="column-menu"
+          [label]="'Column options, ' + menu.column.label"
+          [belowNav]="true"
+          [items]="menu.items"
+          (pick)="pickColumnAction(menu.column, $event)"
+          (closed)="columnMenu = null"
+        />
       </ng-container>
     </div>
 
@@ -1631,6 +1673,7 @@
   <button
     type="button"
     class="header-add-btn"
+    [class.is-secondary]="!boardCards(deck).length"
     *ngIf="!swapMode"
     appNeedsConnection
     [keepOnOffline]="showSearchPanel"

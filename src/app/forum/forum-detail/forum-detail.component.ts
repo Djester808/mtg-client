@@ -1,3 +1,5 @@
+import { SIGN_IN_LIST } from '../../utils/http-error.utils';
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   Component,
@@ -15,6 +17,7 @@ import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, from, of, switchMap, concatMap, toArray, takeUntil } from 'rxjs';
 import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
+import { SignInLinkDirective } from '../../shared/sign-in-link.directive';
 import { AppState } from '../../store';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { CommentBoxes } from './comment-boxes';
@@ -85,6 +88,7 @@ import {
     CardOpenDirective,
     TabKeysDirective,
     LoadMoreDirective,
+    SignInLinkDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
@@ -103,6 +107,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     else this.store.dispatch(ForumActions.loadPost({ id: this.postId }));
   }
 
+  readonly signInList = SIGN_IN_LIST;
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
   @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
@@ -147,8 +152,11 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     private printings: PrintingsService,
     private prefs: PreferencesApiService,
     private gridFilter: CardGridFilterService,
+    login: SignInReturn,
   ) {
     super();
+    const saved = login.keep(this, () => ({ filters: this.filters, activeTab: this.activeTab }));
+    if (saved) Object.assign(this, saved);
     this.post$ = this.store.select(selectActiveForumPost);
     this.loading$ = this.store.select(selectForumPostLoading);
     this.error$ = this.store.select(selectForumError);

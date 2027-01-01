@@ -1,6 +1,7 @@
 <button
   type="button"
   class="asm-btn"
+  [class.fit-options]="fitOptions"
   [attr.role]="customFind ? null : 'combobox'"
   [class.place]="customFind"
   [class.has-error]="hasError || error"
@@ -24,6 +25,15 @@
       >&ngsp;</ng-container
     >{{ selected?.buttonLabel ?? selected?.label ?? placeholder }}</span
   >
+  @if (fitOptions) {
+    @for (option of options; track option.value) {
+      <span
+        class="asm-size"
+        aria-hidden="true"
+        [attr.data-label]="option.buttonLabel ?? option.label"
+      ></span>
+    }
+  }
   <i class="bi bi-chevron-down asm-chev" [class.is-open]="open" aria-hidden="true"></i>
 </button>
 <small *ngIf="message" [id]="id + '-note'" [class.invalid]="error">

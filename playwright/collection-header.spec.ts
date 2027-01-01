@@ -1110,21 +1110,34 @@ test.describe('binder header block (MtgEngine#1022)', () => {
     expect(b.eye.mid - hit / 2 - (full.y + full.height)).toBeGreaterThanOrEqual(0);
   });
 
-  test('centres "Loading…" on the back button', async ({ page, context }, info) => {
-    test.skip(info.project.use.hasTouch === true, 'a computer');
+  // The plain binder: no description and every copy priced. Either one adds a line that
+  // nothing knows about until the answer arrives, so the loading header keeps no room for it.
+  test('keeps the binder name and board in place while loading', async ({ page, context }) => {
+    const { pageData } = JSON.parse(detail);
+    const { valuation } = pageData;
+    await binderWith(page, {
+      description: null,
+      pageData: { ...pageData, valuation: { ...valuation, priced: valuation.copies } },
+    });
     await openRoute(page, context, route);
+    const position = () =>
+      page.evaluate(() => {
+        const box = (sel: string) =>
+          document.querySelector(`app-collection-detail ${sel}`)!.getBoundingClientRect();
+        return [
+          box('.header-name').x,
+          box('.header-name').y,
+          box('.back-btn').y,
+          box('.detail-body').top,
+        ];
+      });
+    const loaded = await position();
     // Held for good: a reload stays on the loading header.
     await page.route(`**/api/collections/${BINDER}/query`, () => {});
     await page.reload();
     await page.locator('.header-name.is-loading').waitFor();
-    const b = await page.evaluate(() => {
-      const mid = (sel: string) => {
-        const r = document.querySelector(`app-collection-detail ${sel}`)!.getBoundingClientRect();
-        return r.top + r.height / 2;
-      };
-      return mid('.header-name.is-loading') - mid('.back-btn');
-    });
-    expect(Math.abs(b)).toBeLessThanOrEqual(0.5);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await position()).toEqual(loaded);
   });
 
   for (const hidden of [false, true]) {

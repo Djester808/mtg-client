@@ -1,3 +1,4 @@
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { loadFailure } from '../../utils/http-error.utils';
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
@@ -59,7 +60,11 @@ export class PlayersListComponent implements OnInit {
   constructor(
     private api: ProfileApiService,
     readonly cdr: ChangeDetectorRef,
-  ) {}
+    login?: SignInReturn,
+  ) {
+    const saved = login?.keep(this, () => ({ searchQuery: this.searchQuery, sortBy: this.sortBy }));
+    if (saved) Object.assign(this, saved);
+  }
 
   ngOnInit(): void {
     this.load();

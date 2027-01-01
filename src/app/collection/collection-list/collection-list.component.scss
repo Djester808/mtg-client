@@ -72,8 +72,13 @@
 .back-btn {
   @include controls.ctl-button;
 }
+// One class only: the shared phone rule for this button (library-list) must still win.
 .create-btn {
-  @include controls.ctl-button(primary);
+  @include controls.ctl-button;
+
+  &:not(.is-secondary) {
+    @include controls.ctl-button-variant(primary);
+  }
 }
 .list-content {
   position: relative;
@@ -89,39 +94,6 @@
   text-transform: uppercase;
   padding: 80px 0;
   animation: pulse-text 1.5s ease-in-out infinite;
-}
-
-// ---- Empty state -----------------------------------------
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 100px 0;
-  text-align: center;
-}
-
-.empty-icon {
-  font-size: calc(52px * var(--text-scale, 1));
-  color: var(--gold-dim);
-  opacity: 0.4;
-}
-
-.empty-title {
-  font-family: var(--font-display);
-  font-size: calc(18px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  margin: 0;
-}
-
-.empty-sub {
-  font-family: var(--font-body);
-  font-size: calc(14px * var(--text-scale, 1));
-  color: var(--text-dim);
-  margin: 0 0 8px;
 }
 
 // ---- Collection grid -------------------------------------

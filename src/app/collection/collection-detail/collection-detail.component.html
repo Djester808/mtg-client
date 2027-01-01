@@ -62,6 +62,7 @@
         <button
           type="button"
           class="add-btn"
+          [class.is-secondary]="(col.pageData?.totalRows ?? col.cards.length) === 0"
           appNeedsConnection
           [keepOnOffline]="showSearchPanel"
           toolsActions
@@ -88,9 +89,25 @@
     <!-- Only while it is actually loading. Once the load has failed there is no name to show,
          and "Loading…" over an error panel says the opposite of the truth. -->
     <ng-template #loadingHeader>
-      <div class="header-center" *ngIf="load$ | async as load">
-        <h1 class="header-name is-loading" *ngIf="load.loading && !load.failure">Loading…</h1>
-      </div>
+      @if (load$ | async; as load) {
+        @if (load.loading && !load.failure) {
+          <span class="header-cover" aria-hidden="true"></span>
+          <!-- No line is kept for a description: most binders have none. -->
+          <div class="header-center">
+            <div class="tools-lead">
+              <div class="header-title"><h1 class="header-name is-loading">Loading…</h1></div>
+              <div class="loading-meta" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="header-right" aria-hidden="true">
+            <div class="header-actions">
+              @for (slot of [1, 2, 3, 4, 5]; track slot) {
+                <span></span>
+              }
+            </div>
+          </div>
+        }
+      }
     </ng-template>
   </header>
 

@@ -23,6 +23,7 @@ import { UserAvatarComponent } from '../user-avatar/user-avatar.component';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { SignInLinkDirective } from '../../shared/sign-in-link.directive';
 import { EmailVerificationService } from '../../services/email-verification.service';
 
 /** One destination in the primary nav. */
@@ -36,7 +37,14 @@ interface NavLink {
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, UserAvatarComponent, DialogFocusDirective],
+  imports: [
+    CommonModule,
+    RouterLink,
+    RouterLinkActive,
+    SignInLinkDirective,
+    UserAvatarComponent,
+    DialogFocusDirective,
+  ],
   templateUrl: './navbar.component.html',
   styleUrls: ['./navbar.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
