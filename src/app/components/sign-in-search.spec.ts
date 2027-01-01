@@ -220,6 +220,15 @@ describe('A search that needs sign-in', () => {
     expect(drafts.left()).toEqual(['{}', '{}', '{}']);
   });
 
+  it('keeps the report draft at a sign-out that follows an expired session', () => {
+    const drafts = draftsOfTwo();
+    TestBed.inject(Store).dispatch(AuthActions.logout(true, 'me'));
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    // The page shows no account by now, so there is none whose drafts to drop.
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    expect(drafts.left()).toEqual(['{}', '{}', '{}']);
+  });
+
   it('leaves the page where it is when a later page of Home is refused', fakeAsync(() => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SearchHostComponent);

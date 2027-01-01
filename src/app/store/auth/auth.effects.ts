@@ -85,11 +85,10 @@ export class AuthEffects {
         tap(({ expired, account }) => {
           this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
           if (expired) this.signInReturn.sessionEnded(account);
-          else {
-            this.signInReturn.forgetEnded();
-            // A report is private, and the computer may be shared.
-            this.drafts.forget('report');
-          }
+          else this.signInReturn.forgetEnded();
+          // A report is private, and the computer may be shared. A session that ends by itself
+          // keeps it, for the sign-in that follows.
+          this.drafts.forget(expired ? undefined : 'report');
           clearAuth();
           forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).
