@@ -25,10 +25,14 @@
             [error]="faults.text('recovery-email', emailModel, rules.email)"
           />
         </div>
+        @if (!requested()) {
+          <app-field-note class="form-note" id="form-note" [error]="failure()" />
+        }
         <button
           class="submit-btn"
           [class.is-second]="requested()"
           [class.is-loading]="busy() && !requested()"
+          [attr.aria-busy]="(busy() && !requested()) || null"
         >
           <span>{{ requested() ? 'Send another code' : 'Send reset code' }}</span>
         </button>
@@ -82,7 +86,8 @@
             [error]="faults.text('reset-password', passwordModel, rules.password)"
           />
         </div>
-        <button class="submit-btn" [class.is-loading]="busy()">
+        <app-field-note class="form-note" id="form-note" [error]="failure()" />
+        <button class="submit-btn" [class.is-loading]="busy()" [attr.aria-busy]="busy() || null">
           <span>Reset password</span>
         </button>
       </form>

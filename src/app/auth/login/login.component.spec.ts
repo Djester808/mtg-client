@@ -40,13 +40,16 @@ describe('Login persistence choice', () => {
     host.remove();
   });
 
-  it('says a refused name or password in the reader’s words and other failures as sent', () => {
+  it('keeps a refused password at its field and says every other failure over the button', () => {
     const c = TestBed.createComponent(LoginComponent).componentInstance;
-    expect(c.sentence('Invalid credentials.')).toBe('That username or password is wrong.');
     expect(c.refused('Invalid credentials.')).toBeTrue();
-    expect(c.sentence('Too many attempts.')).toBe('Too many attempts.');
-    expect(c.refused('Too many attempts.')).toBeFalse();
-    expect(c.sentence(null)).toBeNull();
+    expect(c.formMessage('Invalid credentials.')).toBeNull();
+    expect(c.refused('Please sign in again')).withContext('a bare 401').toBeTrue();
+    expect(c.formMessage('Too many attempts.')).toBe('Too many attempts.');
+    expect(c.formMessage('Cannot reach the server')).toBe(
+      'Cannot reach the server. Try again in a moment.',
+    );
+    expect(c.formMessage(null)).toBeNull();
   });
 
   it('sends nothing while a sign-in is on its way', () => {

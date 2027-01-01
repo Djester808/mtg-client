@@ -103,9 +103,10 @@ test('sign in: no empty row, a message stands 8 px under its field', async ({ pa
   await refuseLogin(page);
   const step = page.viewportSize()!.height <= 540 ? 12 : 16;
   const nextLabel = 'label[for="password"]';
+  expect(await gap(page, 'label[for="username"]', '#username'), 'label to field').toBe(6);
   expect(await gap(page, '#username', nextLabel), 'field to field').toBe(step);
-  expect(await gap(page, '#password', '.auth-split'), 'field to the next row').toBe(8);
-  expect(await gap(page, '.auth-split', 'app-login .submit-btn'), 'row to button').toBe(8);
+  expect(await gap(page, '#password', '.auth-split'), 'field to the next row').toBe(step);
+  expect(await gap(page, '.auth-split', 'app-login .submit-btn'), 'row to button').toBe(step);
   await page.locator('app-login .submit-btn').click();
   await expect(page.locator('#username-note')).toHaveText('Enter your email or username.');
   await expect(page.locator('#password-note')).toHaveText('Enter your password.');
@@ -120,6 +121,68 @@ test('sign in: no empty row, a message stands 8 px under its field', async ({ pa
   await expect(page.locator('#password')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('#password')).toHaveAttribute('aria-describedby', 'password-note');
   expect(await gap(page, '#password', '#password-note'), 'field to message').toBe(8);
+});
+
+test('reset password: a step before each main button', async ({ page, context }) => {
+  await page.route('**/api/auth/password/forgot', (r) => r.fulfill({ status: 204 }));
+  await openRoute(page, context, RECOVER);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  const step = page.viewportSize()!.height <= 540 ? 12 : 16;
+  expect(await gap(page, '#recovery-email', '.submit-btn'), 'field to button').toBe(step);
+  await page.locator('#recovery-email').fill('nissa@example.test');
+  await page.locator('#recovery-email').press('Enter');
+  await expect(page.locator('#reset-code')).toBeVisible();
+  expect(await gap(page, '#reset-password-note', 'form ~ form .submit-btn'), 'hint to button').toBe(
+    step,
+  );
+});
+
+for (const screen of ['login', 'register', 'recover'] as const)
+  test(`${screen}: no connection is said over the main button, with a next step`, async ({
+    page,
+    context,
+  }) => {
+    await openRoute(page, context, screen === 'recover' ? RECOVER : route(screen));
+    await page.route('**/api/auth/**', (r) => r.abort('internetdisconnected'));
+    if (screen === 'login') {
+      await page.locator('#username').fill('nissa_revane');
+      await page.locator('#password').fill('fixture-only-1');
+      await page.locator('#password').press('Enter');
+    } else if (screen === 'register') {
+      await page.locator('#username').fill('nissa_revane');
+      await page.locator('#email').fill('nissa@example.test');
+      await page.locator('#password').fill('fixture-only-1');
+      await page.locator('#confirmPassword').fill('fixture-only-1');
+      await page.locator('[formcontrolname="acceptedTerms"]').check();
+      await page.locator('#confirmPassword').press('Enter');
+    } else {
+      await page.locator('#recovery-email').fill('nissa@example.test');
+      await page.locator('#recovery-email').press('Enter');
+    }
+    await expect(page.locator('#form-note')).toHaveText(
+      'Cannot reach the server. Try again in a moment.',
+    );
+    const step = page.viewportSize()!.height <= 540 ? 12 : 16;
+    expect(await gap(page, '#form-note', '.submit-btn'), 'message to button').toBe(step);
+    await capture(page, `${screen}-offline`);
+  });
+
+test('create account on a phone: the link to Sign in stands whole', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', '375 × 667');
+  for (const face of ['dejavu', 'system'] as const) {
+    await fonts(page, face);
+    await openRoute(page, context, route('register'));
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    const bottom = await page.evaluate(() => {
+      const words = document.createRange();
+      words.selectNodeContents(document.querySelector('app-register .auth-link a')!);
+      return words.getBoundingClientRect().bottom;
+    });
+    expect(bottom, face).toBeLessThanOrEqual(667);
+  }
 });
 
 test('create account: an error takes its hint’s row, so the fields under it stay', async ({

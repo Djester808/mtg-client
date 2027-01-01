@@ -42,6 +42,8 @@
   h1 {
     @include preferences-title;
     margin-bottom: var(--step);
+    // Tight lines here and on the labels keep the link under Create account on a phone's screen.
+    line-height: 1.2;
     overflow-wrap: anywhere;
   }
 
@@ -49,9 +51,26 @@
     margin-top: var(--step);
   }
 
-  // 8 px before a message, the tick box's row and each button.
-  .auth-split,
-  .auth-split + app-field-note {
+  // A label stands 6 px over its field; a message 8 px under it.
+  .auth-form .field-group {
+    gap: 6px;
+  }
+
+  .auth-form .field-label {
+    line-height: 1.3;
+  }
+
+  .field-group > app-field-note:not(.is-empty) {
+    margin-top: 2px;
+  }
+
+  // The tick box's row is the next section; a message is 8 px under what it is about.
+  .auth-split {
+    margin-top: var(--step);
+  }
+
+  .auth-split + app-field-note,
+  .form-note:not(.is-empty) {
     margin-top: 8px;
   }
 
@@ -112,7 +131,8 @@
     @include ctl-button(primary);
     @include ctl-wrap;
     width: 100%;
-    margin-top: 8px;
+    // A step above the main button; 8 px is only between buttons.
+    margin-top: var(--step);
 
     // Only the button that goes on: the one beside it (send another code) stays plain.
     &.is-second {

@@ -78,10 +78,7 @@
           [attr.readonly]="loading() ? '' : null"
           [attr.aria-invalid]="confirmProblem ? 'true' : null"
         />
-        <app-field-note
-          id="confirmPassword-note"
-          [error]="confirmProblem || unplaced(server.error)"
-        />
+        <app-field-note id="confirmPassword-note" [error]="confirmProblem" />
       </div>
 
       <div class="auth-split">
@@ -107,6 +104,8 @@
         id="terms-note"
         [error]="termsMissing ? 'Accept the terms to create an account.' : null"
       />
+
+      <app-field-note class="form-note" id="form-note" [error]="unplaced(server.error)" />
 
       <button
         class="submit-btn"

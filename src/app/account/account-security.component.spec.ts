@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AccountSecurityComponent } from './account-security.component';
 import { AccountRecoveryComponent } from './account-recovery.component';
 import { AccountApiService } from '../services/account-api.service';
@@ -211,5 +211,33 @@ describe('Account management screens', () => {
     expect(api.reset).not.toHaveBeenCalled();
     host.remove();
     fixture.destroy();
+  });
+
+  it('says a lost connection over the button, not under the address', () => {
+    api.forgot.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    const fixture = TestBed.createComponent(AccountRecoveryComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    fixture.componentInstance.send();
+    fixture.detectChanges();
+    expect(host.querySelector('#form-note')!.textContent!.trim()).toBe(
+      'Cannot reach the server. Try again in a moment.',
+    );
+    expect(host.querySelector('#recovery-email-note')!.textContent!.trim()).toBe('');
+  });
+
+  it('marks the recovery button busy only while it sends', () => {
+    const answer = new Subject<void>();
+    api.forgot.and.returnValue(answer);
+    const fixture = TestBed.createComponent(AccountRecoveryComponent);
+    const button = () => (fixture.nativeElement as HTMLElement).querySelector('.submit-btn')!;
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-busy')).toBeNull();
+    fixture.componentInstance.send();
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    answer.next();
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-busy')).toBeNull();
   });
 });

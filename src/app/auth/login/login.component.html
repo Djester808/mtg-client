@@ -39,7 +39,13 @@
         />
         <app-field-note
           id="password-note"
-          [error]="missing('password') ? 'Enter your password.' : sentence(server.error)"
+          [error]="
+            missing('password')
+              ? 'Enter your password.'
+              : refused(server.error)
+                ? 'That username or password is wrong.'
+                : null
+          "
         />
       </div>
 
@@ -49,6 +55,8 @@
         >
         <a routerLink="/recover-account" class="auth-text-link recovery-link">Forgot password?</a>
       </div>
+
+      <app-field-note class="form-note" id="form-note" [error]="formMessage(server.error)" />
 
       <button
         class="submit-btn"

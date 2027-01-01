@@ -147,6 +147,10 @@ function statusMessage(
   }
 }
 
+/** A form's message names the next step; the bare "no answer" sentence gets one. */
+export const withNextStep = (message: string): string =>
+  message === 'Cannot reach the server' ? `${message}. Try again in a moment.` : message;
+
 /** Only a request that actually invokes a model can blame the AI service. */
 export function describeAiError(err: unknown, fallback: string): string {
   return describeHttpError(err, fallback, true);

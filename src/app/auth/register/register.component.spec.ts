@@ -79,7 +79,7 @@ describe('Registration policy', () => {
     expect(c.confirmProblem).withContext('typed, not left').toBeNull();
   });
 
-  it('says what the server refused under the field it names, else above the terms', () => {
+  it('says what the server refused under the field it names, else over the button', () => {
     const c = TestBed.createComponent(RegisterComponent).componentInstance;
     const taken = 'That username is taken.';
     expect(c.problem('username', taken)).toBe(taken);
@@ -90,6 +90,9 @@ describe('Registration policy', () => {
       'The password is too common.',
     );
     expect(c.unplaced('Too many attempts.')).toBe('Too many attempts.');
+    expect(c.unplaced('Cannot reach the server')).toBe(
+      'Cannot reach the server. Try again in a moment.',
+    );
     expect(c.unplaced(null)).toBeNull();
   });
 

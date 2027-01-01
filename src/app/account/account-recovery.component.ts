@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AccountApiService } from '../services/account-api.service';
-import { describeHttpError } from '../utils/http-error.utils';
+import { HttpErrorResponse } from '@angular/common/http';
+import { describeHttpError, withNextStep } from '../utils/http-error.utils';
 import { FieldFaults } from '../utils/field-faults';
 import { FieldNoteComponent } from '../components/field-note/field-note.component';
 
@@ -32,6 +33,8 @@ export class AccountRecoveryComponent {
   /** A failed request is said under the field it was about. */
   readonly faults = new FieldFaults();
   readonly notice = signal('');
+  /** A failure that is about no field (no answer, a wait, a fault), over the button. */
+  readonly failure = signal('');
 
   send(form?: NgForm) {
     if (this.busy()) return;
@@ -41,6 +44,7 @@ export class AccountRecoveryComponent {
     }
     this.busy.set(true);
     this.faults.clear();
+    this.failure.set('');
     this.api.forgot(this.email).subscribe({
       next: () => {
         this.busy.set(false);
@@ -51,7 +55,7 @@ export class AccountRecoveryComponent {
       },
       error: (e) => {
         this.busy.set(false);
-        this.faults.set('recovery-email', e, 'A reset code could not be requested.');
+        this.report('recovery-email', e, 'A reset code could not be requested.');
       },
     });
   }
@@ -65,6 +69,7 @@ export class AccountRecoveryComponent {
     }
     this.busy.set(true);
     this.faults.clear();
+    this.failure.set('');
     this.api.reset(this.email, this.code, this.password).subscribe({
       next: () => {
         this.busy.set(false);
@@ -75,9 +80,16 @@ export class AccountRecoveryComponent {
       error: (e) => {
         this.busy.set(false);
         const about = /password/i.test(describeHttpError(e)) ? 'reset-password' : 'reset-code';
-        this.faults.set(about, e, 'The password could not be reset.');
+        this.report(about, e, 'The password could not be reset.');
       },
     });
+  }
+
+  /** Only a refusal of what was typed belongs under a field. */
+  private report(field: string, error: unknown, fallback: string) {
+    const status = error instanceof HttpErrorResponse ? error.status : 0;
+    if (status === 400 || status === 409) this.faults.set(field, error, fallback);
+    else this.failure.set(withNextStep(describeHttpError(error, fallback)));
   }
 
   /** The button was pressed with this field missing or wrong: say so there and go to it. */

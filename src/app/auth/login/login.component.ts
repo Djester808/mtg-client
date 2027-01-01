@@ -7,9 +7,10 @@ import { Store } from '@ngrx/store';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { selectAuthLoading, selectAuthError } from '../../store/auth/auth.selectors';
 import { FieldNoteComponent } from '../../components/field-note/field-note.component';
+import { withNextStep } from '../../utils/http-error.utils';
 
-/** What the API says when the name or the password is wrong. */
-const REFUSED = 'Invalid credentials.';
+/** What the API says when the name or the password is wrong, and what a bare 401 reads as. */
+const REFUSED = ['Invalid credentials.', 'Please sign in again'];
 
 @Component({
   selector: 'app-login',
@@ -40,11 +41,12 @@ export class LoginComponent {
   }
 
   refused(error: string | null): boolean {
-    return error === REFUSED;
+    return !!error && REFUSED.includes(error);
   }
 
-  sentence(error: string | null): string | null {
-    return this.refused(error) ? 'That username or password is wrong.' : error;
+  /** A failure that is about no field is the form's message, over the button. */
+  formMessage(error: string | null): string | null {
+    return error && !this.refused(error) ? withNextStep(error) : null;
   }
 
   submit(): void {

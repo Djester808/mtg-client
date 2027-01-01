@@ -9,6 +9,7 @@ import { HeldWhilePressed } from '../../utils/held-while-pressed';
 import { selectAuthLoading, selectAuthError } from '../../store/auth/auth.selectors';
 import { FieldNoteComponent } from '../../components/field-note/field-note.component';
 import { TermsDialogComponent } from './terms-dialog.component';
+import { withNextStep } from '../../utils/http-error.utils';
 
 type Field = 'username' | 'email' | 'password';
 
@@ -119,9 +120,9 @@ export class RegisterComponent {
     return this.showMismatch ? 'Passwords must match.' : null;
   }
 
-  /** A server sentence that names no field is said in the free line above the terms. */
+  /** A server sentence that names no field is the form's message, over the button. */
   unplaced(server: string | null): string | null {
-    return server && !this.placeOf(server) ? server : null;
+    return server && !this.placeOf(server) ? withNextStep(server) : null;
   }
 
   get termsMissing(): boolean {

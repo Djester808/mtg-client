@@ -7,7 +7,8 @@ import { noUnansweredApi, openRoute } from './support/open-route';
 // the form's 20 px gap above it, while Username, Email and Password wore the display face,
 // 11 px, uppercase, tracked and sat 6 px over their field. The role is read from the page,
 // never typed here: all labels must agree with each other, the colour with --text-secondary,
-// and every label must sit one 8 px step above its own field with a shared left edge.
+// and every label must sit 6 px above its own field (the owner's rule of 2027-01-01,
+// MtgEngine#1200) with a shared left edge.
 // A field's error and hint sit under the field in the same group, on the same left edge.
 
 test.beforeEach(async ({}, info) => {
@@ -72,7 +73,7 @@ async function expectOneLabelRole(page: Page, scope: string) {
     expect(await typeOf(label), `${name} wears the same label type`).toEqual(first);
     const id = await label.getAttribute('for');
     const { label: l, field: f } = await boxes(label, page.locator(`#${id}`));
-    expect(f.y - (l.y + l.height), `${name}: label to field gap`).toBe(8);
+    expect(f.y - (l.y + l.height), `${name}: label to field gap`).toBe(6);
     expect(l.x, `${name}: label and field share a left edge`).toBe(f.x);
   }
   expect(first.color, 'label colour is --text-secondary').toBe(
@@ -82,7 +83,7 @@ async function expectOneLabelRole(page: Page, scope: string) {
   expect(parseFloat(first.size), 'label is at the 12 px type floor').toBeGreaterThanOrEqual(12);
 }
 
-test('login: every field label is one role, one 8 px above its field', async ({
+test('login: every field label is one role, 6 px above its field', async ({
   page,
   context,
 }) => {
@@ -91,7 +92,7 @@ test('login: every field label is one role, one 8 px above its field', async ({
   noUnansweredApi(api);
 });
 
-test('register: every field label is one role, one 8 px above its field', async ({
+test('register: every field label is one role, 6 px above its field', async ({
   page,
   context,
 }) => {
