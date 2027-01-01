@@ -8,8 +8,9 @@ import {
   TemplateRef,
   viewChild,
 } from '@angular/core';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, DecimalPipe } from '@angular/common';
 import { shareReplay } from 'rxjs';
+import { formatCount } from '../../utils/format-count';
 import {
   ChartGroupDirective,
   ChartMarkDirective,
@@ -40,6 +41,7 @@ import { balanceCard, deckCards, deckChoice } from './deck-insights';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe,
+    DecimalPipe,
     InsightCardsComponent,
     TileArtComponent,
     ChartGroupDirective,
@@ -105,7 +107,7 @@ export class DeckInsightsComponent {
     const { shown, commanders } = this.selection();
     const n = shown.reduce((sum, c) => sum + finishTotal(c), 0);
     return (
-      n +
+      formatCount(n) +
       (n === 1 ? ' card' : ' cards') +
       (commanders === 2 ? ' and both commanders' : commanders ? ' and the commander' : '')
     );

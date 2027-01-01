@@ -39,7 +39,7 @@
       Select all
     } @else {
       <!-- One box: the button lays its children out side by side. -->
-      <span>Select all {{ total }} <span class="select-more">on this page</span></span>
+      <span>Select all {{ total | number }} <span class="select-more">on this page</span></span>
     }
   </button>
   <button type="button" class="select-link select-clear" (click)="clear.emit()" [disabled]="!count">
