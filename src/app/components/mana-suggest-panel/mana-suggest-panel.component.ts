@@ -16,7 +16,7 @@ import { EMPTY, merge, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import { loadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
-import { CollectionCardDto, CardType } from '../../models/card.models';
+import { isLand } from '../../services/card-grid-filter.service';
 import {
   DeckDetailDto,
   DeckApiService,
@@ -299,8 +299,6 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
 
   private computeAnalysis(deck: DeckDetailDto): ManaAnalysis {
     const cards = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
-    const isLand = (c: CollectionCardDto) =>
-      c.cardDetails?.cardTypes.includes(CardType.Land) ?? false;
     const qty = finishTotal;
 
     const nonLands = cards.filter((c) => !isLand(c));

@@ -25,6 +25,8 @@ export interface CardFilterState {
   types: ReadonlySet<string>;
   rarities: ReadonlySet<string>;
   cmc: string | null;
+  /** Decks only: a land has no place in the mana curve, so mana value 0 leaves it out. */
+  landsOffCurve?: boolean;
   set: string | null;
   sort: SortBy;
   sortDir: SortDir;

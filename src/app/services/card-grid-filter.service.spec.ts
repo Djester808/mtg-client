@@ -244,6 +244,19 @@ describe('CardGridFilterService', () => {
     expect(svc.matches(card({}, { manaValue: 0 }), state({ cmc: '0' }))).toBeTrue();
   });
 
+  it('leaves a land out of mana value 0 only when asked to, and out of no other value', () => {
+    const rows = [
+      card({ id: 'land' }, { cardTypes: [CardType.Land] }),
+      card({ id: 'rock' }, { cardTypes: [CardType.Artifact] }),
+    ];
+    const ids = (over: Partial<CardFilterState>) => svc.apply(rows, state(over)).map((c) => c.id);
+    expect(ids({ cmc: '0' })).toEqual(['land', 'rock']);
+    expect(ids({ cmc: '0', landsOffCurve: true })).toEqual(['rock']);
+    expect(ids({ landsOffCurve: true })).toEqual(['land', 'rock']);
+    const costly = card({}, { cardTypes: [CardType.Land], manaValue: 2 });
+    expect(svc.matches(costly, state({ cmc: '2', landsOffCurve: true }))).toBeTrue();
+  });
+
   it('filters by set, case-insensitively', () => {
     const c = card({}, { setCode: 'DBL' });
     expect(svc.matches(c, state({ set: 'dbl' }))).toBeTrue();

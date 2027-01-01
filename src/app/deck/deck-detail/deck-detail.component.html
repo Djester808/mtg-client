@@ -1181,6 +1181,9 @@
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
+      @if (sideTab === 'stats' && (deck$ | async) === null && (loading$ | async)) {
+        <p role="status">Loading insights…</p>
+      }
       <ng-container *ngIf="deck$ | async as deck">
         <!-- A press on a place a fix has just emptied stays in the Rules drawer. -->
         <div
@@ -1420,133 +1423,16 @@
             (cardAdd)="addSuggestedCard($event)"
             (cardRemove)="removeSuggestedCard($event)"
           />
-          <div
-            class="stats-section"
-            *ngIf="!showManaSuggestPanel && sideTab === 'stats' && (loading$ | async) === false"
-          >
-            <ng-container *ngIf="getDeckStats(deck) as stats">
-              <div class="stats-header">Deck stats</div>
-
-              <div class="stat-row" *ngIf="deckSize(deck, stats.total) as size">
-                <span class="stat-label">Total cards</span>
-                <span class="stat-val" [class.over-limit]="size.wrong">
-                  <i
-                    *ngIf="size.wrong"
-                    class="bi bi-exclamation-triangle"
-                    role="img"
-                    aria-label="Not a legal size:"
-                  ></i>
-                  {{ size.text }}
-                </span>
-              </div>
-              <div class="stat-row" *ngIf="stats.avgCmc > 0">
-                <span class="stat-label">Avg. mana value</span>
-                <span class="stat-val">{{ stats.avgCmc }}</span>
-              </div>
-
-              <div class="curve-header chart-section-header">
-                Card types
-                <app-chart-type-toggle
-                  label="Card types"
-                  [chart]="getChartType('cardTypes')"
-                  (chartChange)="setChartType('cardTypes', $event)"
-                />
-              </div>
-              <app-stats-chart
-                [data]="cardTypeData(stats)"
-                [type]="getChartType('cardTypes')"
-              ></app-stats-chart>
-
-              <div class="curve-header">Mana curve</div>
-              <app-stats-chart [data]="stats.curve" type="vbar"></app-stats-chart>
-
-              <ng-container *ngIf="stats.manaPips.length > 0">
-                <div class="curve-header chart-section-header">
-                  Mana cost pips
-                  <app-chart-type-toggle
-                    label="Mana cost pips"
-                    [chart]="getChartType('manaPips')"
-                    (chartChange)="setChartType('manaPips', $event)"
-                  />
-                </div>
-                <app-stats-chart
-                  [data]="manaPipData(stats)"
-                  [type]="getChartType('manaPips')"
-                ></app-stats-chart>
-              </ng-container>
-
-              <ng-container *ngIf="stats.manaProduction.length > 0">
-                <div class="curve-header chart-section-header">
-                  Mana production
-                  <app-chart-type-toggle
-                    label="Mana production"
-                    [chart]="getChartType('manaProduction')"
-                    (chartChange)="setChartType('manaProduction', $event)"
-                  />
-                </div>
-                <app-stats-chart
-                  [data]="manaProductionData(stats)"
-                  [type]="getChartType('manaProduction')"
-                ></app-stats-chart>
-              </ng-container>
-
-              <ng-container *ngIf="stats.creatureSubtypes.length > 0">
-                <div class="curve-header chart-section-header">
-                  Creature types
-                  <app-chart-type-toggle
-                    label="Creature types"
-                    [chart]="getChartType('subtypes')"
-                    (chartChange)="setChartType('subtypes', $event)"
-                  />
-                </div>
-                <app-stats-chart
-                  [data]="subtypeData(stats)"
-                  [type]="getChartType('subtypes')"
-                ></app-stats-chart>
-              </ng-container>
-              <section class="stats-extras" *ngIf="stats.landSubtypes.length">
-                <h3 class="curve-header">Land subtypes</h3>
-                <button
-                  class="stats-extra-row"
-                  *ngFor="let land of stats.landSubtypes"
-                  [disabled]="!land.deckCard"
-                  (click)="land.deckCard && openCard(land.deckCard)"
-                >
-                  <span>{{ land.name }}</span
-                  ><strong>{{ land.count }}</strong>
-                </button>
-              </section>
-              <section class="stats-extras" *ngIf="stats.tokensNeeded.length">
-                <h3 class="curve-header">Tokens needed</h3>
-                <button
-                  class="stats-extra-row"
-                  *ngFor="let token of stats.tokensNeeded"
-                  (click)="openCard(token.creatorCard)"
-                >
-                  <app-tile-art
-                    framed
-                    [src]="tokenCardCache.get(token.tokenName)?.imageUriSmall"
-                  /><span
-                    ><strong>{{ token.tokenName }}</strong
-                    ><small
-                      >{{ token.description }} token ·
-                      {{ token.creatorCard.cardDetails?.name }}</small
-                    ></span
-                  >
-                </button>
-              </section>
-              <section class="stats-extras" *ngIf="stats.emblemSources.length">
-                <h3 class="curve-header">Emblem sources</h3>
-                <button
-                  class="stats-extra-row"
-                  *ngFor="let emblem of stats.emblemSources"
-                  (click)="openCard(emblem.sourceCard)"
-                >
-                  <app-tile-art framed [src]="emblem.imageUri" /><span>{{ emblem.name }}</span>
-                </button>
-              </section>
-            </ng-container>
-          </div>
+          @if (!showManaSuggestPanel && sideTab === 'stats') {
+            <app-deck-insights
+              [deck]="deck"
+              [selection]="view.insights(deck)"
+              [showPrices]="showPrices"
+              (changed)="onInsightFilter()"
+              (opened)="openCard($event)"
+              (showCards)="closeDrawer('stats')"
+            />
+          }
         </div>
         <!-- /side-panel-body -->
       </ng-container>

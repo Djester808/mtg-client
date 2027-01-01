@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DoCheck,
+  TemplateRef,
   ElementRef,
   HostBinding,
   inject,
@@ -41,6 +42,11 @@ export interface InsightCard {
   heading: string;
   views: readonly View[];
   sections: readonly InsightChart[];
+  body?: TemplateRef<{ $implicit: View }>;
+  /** Draw the Art view as one row per card, for a narrow panel. */
+  artRows?: boolean;
+  /** One line under the card's sections, in every view. */
+  note?: string;
 }
 
 export interface InsightMark {
@@ -99,6 +105,8 @@ export class InsightCardsComponent implements DoCheck {
    * Marks cache the answer: pass a new function when the choice changes, or read signals in it.
    */
   readonly chosen = input<(section: InsightChart, point: InsightPoint) => boolean | undefined>();
+  /** See MarkActions.skipEmpty. */
+  readonly skipEmpty = input(false);
   readonly lookup = input<Lookup>();
   readonly copies = input<number>();
   readonly setName = input<(code: string) => string>();
@@ -115,6 +123,7 @@ export class InsightCardsComponent implements DoCheck {
     if (!chosen) return;
     return {
       chosen,
+      skipEmpty: this.skipEmpty(),
       choose: (section, point) => this.markChosen.emit({ section, point }),
       lookup: (point, button, title) => this.cardOpened.emit({ point, button, title }),
     };

@@ -1,0 +1,97 @@
+@if (!stats().total) {
+  <p role="status">Insights appear once cards are added.</p>
+} @else {
+  <div class="summary" [class.filtered]="label()" tabindex="-1" #summary>
+    <div class="overview" [class.hidden-row]="label()">
+      <strong
+        ><span class="stat-val" [class.over-limit]="size().wrong">
+          @if (size().wrong) {
+            <i class="bi bi-exclamation-triangle" role="img" aria-label="Not a legal size:"></i>
+          }
+          {{ size().text }}</span
+        >
+        {{ size().text === '1' ? 'card' : 'cards' }}
+      </strong>
+      <span class="stat-label"
+        >{{ stats().lands }} {{ stats().lands === 1 ? 'land' : 'lands' }} · average mana value
+        {{ stats().avgCmc }}</span
+      >
+    </div>
+    @if (label()) {
+      <div class="selection">
+        <div role="status">
+          <strong>{{ label() }}</strong
+          ><span>{{ result() }}</span>
+        </div>
+        <button type="button" class="clear" aria-label="Clear" (click)="clear(summary)">
+          <i aria-hidden="true" class="bi bi-x-lg"></i>
+        </button>
+        <button type="button" class="show" (click)="showCards.emit()">Show cards</button>
+      </div>
+    }
+  </div>
+  <div class="cards">
+    <app-insight-cards
+      [compact]="true"
+      [cards]="cards()"
+      [saved]="saved()"
+      [chosen]="chosen()"
+      [skipEmpty]="true"
+      [copies]="stats().total"
+      (markChosen)="choose($event)"
+      (cardOpened)="open($event)"
+      (viewChanged)="changeView($event)"
+    />
+  </div>
+}
+<ng-template #balance>
+  <div [appChart]="colors()" [actions]="actions()">
+    <!-- The roles keep it a table where a narrow card lays the rows out as grids. -->
+    <table role="table" aria-label="Mana symbols and sources">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">Color</th>
+          <th role="columnheader" scope="col">Needed</th>
+          <th role="columnheader" scope="col">Made</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        @for (row of colors().points; track row.label) {
+          <tr role="row">
+            <th role="rowheader" scope="row">
+              <span [appMark]="row" [index]="$index" [attr.aria-label]="row.label"
+                ><i class="ms ms-cost ms-{{ row.symbol }}" aria-hidden="true"></i
+                >{{ row.label }}</span
+              >
+            </th>
+            @for (amount of [row.needed, row.made]; track $index) {
+              <td role="cell">
+                <b>{{ amount.count }}</b> <span>{{ amount.share }}%</span>
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>
+<ng-template #tokens>
+  <div class="stats-extras">
+    @for (token of tokenRows(); track token.tokenName) {
+      <button type="button" class="stats-extra-row" (click)="opened.emit(token.creatorCard)">
+        <app-tile-art framed [src]="(token.picture | async)?.imageUriSmall" />
+        <span
+          ><strong>{{ token.tokenName }}</strong
+          ><small
+            >{{ token.description }} token · {{ token.creatorCard.cardDetails?.name }}</small
+          ></span
+        >
+      </button>
+    }
+    @for (emblem of stats().emblemSources; track emblem.sourceCard.id) {
+      <button type="button" class="stats-extra-row" (click)="opened.emit(emblem.sourceCard)">
+        <app-tile-art framed [src]="emblem.imageUri" /><span>{{ emblem.name }} emblem</span>
+      </button>
+    }
+  </div>
+</ng-template>

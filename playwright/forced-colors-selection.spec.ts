@@ -1,6 +1,6 @@
 import { ROUTES } from './routes';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
-import { DECK_READY, openInsights, pickMore } from './support/deck-page';
+import { DECK_READY, pickMore } from './support/deck-page';
 import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
 import { resize, sweepFixtures, textScale } from './support/kit';
@@ -201,14 +201,9 @@ test('the life counter player-count chips show the chosen count', async ({ page,
 });
 
 test('chart type toggles show the chosen chart', async ({ page, context }) => {
-  await openRoute(page, context, {
-    id: 'deck-detail',
-    path: DECK,
-    ready: DECK_READY,
-    signedIn: true,
-  });
-  await openInsights(page);
-  const groups = page.locator('.side-panel app-chart-type-toggle').getByRole('radiogroup');
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  const groups = page.locator('.chart-card app-chart-type-toggle').getByRole('radiogroup');
   await expect(groups.first()).toBeVisible();
   await settle(page);
   await expectChoiceShows(groups.first(), 'chart type');

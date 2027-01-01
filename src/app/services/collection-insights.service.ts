@@ -405,7 +405,7 @@ function normalizedPoints(title: string, section: CollectionInsight) {
   return title === 'Mana curve' && points.length ? curve(points) : points;
 }
 
-function displayChart(
+export function displayChart(
   title: string,
   section: CollectionInsight,
   points: InsightPoint[],

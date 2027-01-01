@@ -13,6 +13,10 @@ export const views = {
 };
 export type View = keyof typeof views;
 export const sections = {
+  colorBalance: ['Color balance', 'donut', 'splitBar', 'table'],
+  priceByGroup: ['Price by group', 'tiles', 'bars', 'table'],
+  subtypes: ['Subtypes', 'bars', 'table'],
+  deckRarity: ['Rarity', 'splitBar', 'bars', 'donut', 'table'],
   colors: ['Colors', 'donut', 'bars', 'table'],
   manaCurve: ['Mana curve', 'columns', 'table', 'line'],
   cardsAdded: ['Cards added', 'columns', 'table', 'runningTotal'],
@@ -25,6 +29,8 @@ export const sections = {
 export type Section = keyof typeof sections;
 const keys = Object.keys(sections) as Section[];
 export function sectionKey(title: string) {
+  // A collection pairs Rarity with Finish even when only one chart is visible.
+  if (title === 'Rarity') return 'rarityAndFinish';
   return keys.find((k) => sections[k][0] === title) ?? 'rarityAndFinish';
 }
 export function validViews(raw: unknown) {

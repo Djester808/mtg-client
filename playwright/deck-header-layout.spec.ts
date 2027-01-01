@@ -477,7 +477,7 @@ test('Insights open at 1280 x 800 leaves the four controls on one row', async ({
 }, info) => {
   await openDeck(page, context, 1280, 800);
   await page.locator('.deck-insights-btn').click();
-  await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
+  await expect(page.locator('.side-panel app-deck-insights').first()).toBeVisible();
   await settle(page);
   const row = await toolbar(page);
   for (const [name, box] of Object.entries(row)) {

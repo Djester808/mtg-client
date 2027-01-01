@@ -1,0 +1,135 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  TemplateRef,
+  viewChild,
+} from '@angular/core';
+import { AsyncPipe } from '@angular/common';
+import { shareReplay } from 'rxjs';
+import {
+  ChartGroupDirective,
+  ChartMarkDirective,
+  chartLabels,
+} from '../../components/collection-insights/chart-actions';
+import {
+  InsightCardsComponent,
+  InsightMark,
+  OpenCard,
+} from '../../components/insight-cards/insight-cards.component';
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { finishTotal } from '../../models/card-finishes';
+import { CollectionCardDto } from '../../models/card.models';
+import { View } from '../../services/chart-views';
+import { InsightChart, InsightPoint } from '../../services/collection-insights.service';
+import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
+import { PreferencesApiService } from '../../services/preferences-api.service';
+import { DeckViewState } from '../deck-detail/deck-view-state';
+import { DeckLegalityService } from '../deck-legality.service';
+import { DeckStatsService } from '../deck-stats.service';
+import { balanceRows, deckCards, deckChoice } from './deck-insights';
+
+@Component({
+  selector: 'app-deck-insights',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    AsyncPipe,
+    InsightCardsComponent,
+    TileArtComponent,
+    ChartGroupDirective,
+    ChartMarkDirective,
+  ],
+  templateUrl: './deck-insights.component.html',
+  styleUrls: ['./deck-insights.component.scss'],
+})
+export class DeckInsightsComponent {
+  readonly deck = input.required<DeckDetailDto>();
+  readonly selection = input.required<ReturnType<DeckViewState['insights']>>();
+  readonly showPrices = input.required<boolean>();
+  readonly changed = output<void>();
+  readonly opened = output<CollectionCardDto>();
+  readonly showCards = output<void>();
+  private readonly service = inject(DeckStatsService);
+  private readonly legality = inject(DeckLegalityService);
+  private readonly api = inject(DeckApiService);
+  private readonly prefs = inject(PreferencesApiService);
+  private readonly grid = viewChild.required(InsightCardsComponent);
+  private readonly balance = viewChild.required<TemplateRef<{ $implicit: View }>>('balance');
+  private readonly tokens = viewChild.required<TemplateRef<{ $implicit: View }>>('tokens');
+  readonly stats = computed(() => this.service.getDeckStats(this.deck()));
+  readonly size = computed(() => this.legality.deckSize(this.deck(), this.stats().total));
+  readonly saved = computed(() => this.prefs.insightViews ?? {});
+  readonly cards = computed(() =>
+    deckCards(this.stats(), this.showPrices(), this.balance(), this.tokens()),
+  );
+  readonly colors = computed(() => ({ title: 'Color balance', points: balanceRows(this.stats()) }));
+  private readonly pictures = new Map<string, ReturnType<DeckApiService['getCardByName']>>();
+  readonly tokenRows = computed(() =>
+    this.stats().tokensNeeded.map((t) => {
+      if (!this.pictures.has(t.tokenName))
+        this.pictures.set(
+          t.tokenName,
+          this.api.getCardByName(t.tokenName).pipe(shareReplay({ bufferSize: 1, refCount: true })),
+        );
+      return { ...t, picture: this.pictures.get(t.tokenName)! };
+    }),
+  );
+  readonly chosen = computed(() => {
+    const f = this.selection().filters;
+    return (section: InsightChart, point: InsightPoint) => deckChoice(f, section, point)?.active;
+  });
+  readonly actions = computed(() => ({
+    chosen: this.chosen(),
+    skipEmpty: true,
+    choose: (section: InsightChart, point: InsightPoint) => this.choose({ section, point }),
+    lookup: () => {},
+  }));
+  readonly label = computed(() => {
+    const f = this.selection().filters;
+    return chartLabels(f);
+  });
+  readonly result = computed(() => {
+    const { shown, commanders } = this.selection();
+    const n = shown.reduce((sum, c) => sum + finishTotal(c), 0);
+    return (
+      n +
+      (n === 1 ? ' card' : ' cards') +
+      (commanders === 2 ? ' and both commanders' : commanders ? ' and the commander' : '')
+    );
+  });
+  private last?: HTMLElement;
+  choose({ section, point }: InsightMark) {
+    const choice = deckChoice(this.selection().filters, section, point);
+    if (!choice) return;
+    this.last = document.activeElement as HTMLElement;
+    choice.toggle();
+    this.changed.emit();
+  }
+  clear(fallback: HTMLElement) {
+    const f = this.selection().filters;
+    f.cmc = null;
+    f.types.clear();
+    f.rarities.clear();
+    f.colors.forEach((c) => f.toggleColor(c));
+    f.colorMode = 'includes';
+    this.changed.emit();
+    (this.last?.isConnected ? this.last : fallback).focus({ preventScroll: true });
+  }
+  changeView({ key, view, article }: { key: string; view: View; article: HTMLElement }) {
+    this.grid().transition(key, view, article);
+    this.prefs.save({ insightViews: { [key]: view } });
+  }
+  open({ point }: OpenCard) {
+    const card = this.deck().cards.find(
+      (c) =>
+        (c.board ?? 'main') === 'main' &&
+        c.oracleId === point.oracleId &&
+        (c.scryfallId ?? undefined) === point.scryfallId,
+    );
+    if (card) this.opened.emit(card);
+  }
+}
