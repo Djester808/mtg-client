@@ -21,9 +21,10 @@ app-insight-table {
     height: 300px;
   }
   position: relative;
-  // Money captions are one short line: the map needs less height than the sets' one.
+  // Money captions are short: the map needs less height than the sets' one. It grows with the
+  // text, so that the stacked rows keep room for their amounts.
   &.money {
-    height: min(300px, calc(var(--tree-money, 240px) * var(--text-scale, 1)));
+    height: calc(var(--tree-money, 240px) * var(--text-scale, 1));
   }
   [role='tooltip'] {
     inset: clamp(25%, var(--y), 75%) auto auto clamp(0px, var(--x) - 11ch, 100% - 22ch);

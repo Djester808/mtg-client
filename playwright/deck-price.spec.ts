@@ -410,6 +410,50 @@ for (const face of ['system', 'dejavu'] as const)
     expect(unnamed).toBe(0);
   });
 
+/** Seven types with the same money: the stacked rows are as low as they get. */
+const even: Row[] = shaped.map(([name, mv, type]) => [name, mv, type, 10]);
+
+for (const face of ['system', 'dejavu'] as const)
+  for (const [deck, rows] of [
+    ['one leader', shaped],
+    ['even groups', even],
+  ] as const) {
+    const title = `every stacked row says its amount, or Bars shows: ${deck}, ${face}`;
+    test(title, async ({ page, context }) => {
+      test.setTimeout(120000);
+      await fonts(page, face);
+      await start(page, context, cards(rows), 'type');
+      for (const scale of [1, 1.25, 1.5, 2] as const) {
+        await textScale(page, scale);
+        await openInsights(page);
+        await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+        await settleLayout(page);
+        const where = `${face} ${scale * 100}%`;
+        await capture(page, `price-rows-${deck.replace(' ', '-')}-${face}-${scale}`);
+        if (!(await page.locator(tiles).count())) {
+          await barsInstead(page, where);
+          continue;
+        }
+        await wholeWords(page, where);
+        // The last drawing is the stacked one: its heights are set, so only the words give money.
+        const silent = await page
+          .locator(card + ' .layout:last-child:not([inert]) .set-tile')
+          .evaluateAll((all) =>
+            all
+              .filter((tile) => {
+                const amount = tile.querySelector('small')!;
+                return (
+                  getComputedStyle(amount).visibility !== 'visible' ||
+                  !amount.textContent!.includes('$')
+                );
+              })
+              .map((tile) => tile.getAttribute('aria-label')),
+          );
+        expect(silent, where).toEqual([]);
+      }
+    });
+  }
+
 for (const face of ['system', 'dejavu'] as const)
   test('amounts of a thousand stay in the card in ' + face, async ({ page, context }, info) => {
     test.skip(info.project.name !== 'se-375');
