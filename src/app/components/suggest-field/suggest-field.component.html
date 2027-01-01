@@ -1,0 +1,46 @@
+<input
+  #field
+  type="text"
+  role="combobox"
+  autocomplete="off"
+  aria-autocomplete="list"
+  [id]="inputId"
+  [name]="name"
+  [attr.maxlength]="maxLength"
+  [placeholder]="placeholder"
+  [disabled]="disabled"
+  [attr.aria-expanded]="!!rows.length"
+  [attr.aria-controls]="rows.length ? listId : null"
+  [attr.aria-activedescendant]="rows[active] === undefined ? null : listId + '-' + active"
+  [value]="value"
+  (input)="edit(field.value)"
+  (keydown)="key($event)"
+  (blur)="close()"
+/>
+<!-- A press in the list must not take focus from the field, which would close it. -->
+<div
+  #list
+  class="suggestions"
+  popover="manual"
+  *ngIf="rows.length"
+  role="listbox"
+  tabindex="-1"
+  [id]="listId"
+  [attr.aria-label]="listName"
+  (window:resize)="fit()"
+  (mousedown)="$event.preventDefault()"
+>
+  <button
+    type="button"
+    role="option"
+    tabindex="-1"
+    *ngFor="let row of rows; let i = index"
+    [id]="listId + '-' + i"
+    [class.is-key-active]="active === i"
+    [attr.aria-selected]="active === i"
+    (click)="pick(row)"
+  >
+    <span class="name">{{ row }}</span>
+  </button>
+</div>
+<p class="failed" role="status" *ngIf="problem">{{ problem }}</p>

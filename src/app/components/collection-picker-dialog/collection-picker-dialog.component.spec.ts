@@ -110,6 +110,74 @@ describe('CollectionPickerDialogComponent', () => {
       quantityEtched: 2,
     });
   });
+  /** Types into a count and presses Move, as a person does. */
+  async function moveWith(typed: string[]): Promise<HTMLInputElement[]> {
+    const el: HTMLElement = fixture.nativeElement;
+    const inputs = Array.from(el.querySelectorAll<HTMLInputElement>('input[type=number]'));
+    typed.forEach((value, i) => {
+      inputs[i].value = value;
+      inputs[i].dispatchEvent(new Event('input'));
+    });
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.picker-confirm')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return inputs;
+  }
+
+  async function openCounts(quantity: number, quantityFoil: number): Promise<void> {
+    fixture.componentRef.setInput('quantities', { quantity, quantityFoil });
+    component.select('b');
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  const refusals = () =>
+    Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.picker-count-error'),
+      (line) => line.textContent!.trim(),
+    );
+
+  it('says just the one number where only one will do', async () => {
+    await openCounts(1, 0);
+    await moveWith(['5']);
+    expect(refusals()).toEqual(['Enter 1.']);
+  });
+
+  it('says what a wrong count needs, focuses it and sends nothing', async () => {
+    const emit = spyOn(component.confirmed, 'emit');
+    await openCounts(5, 0);
+    for (const typed of ['6', '0', '', '1.5', '-1']) {
+      const [input] = await moveWith([typed]);
+      const line = (fixture.nativeElement as HTMLElement).querySelector('.picker-count-error')!;
+      expect(input.getAttribute('aria-invalid')).withContext(typed).toBe('true');
+      expect(refusals()).withContext(typed).toEqual(['Enter 1 to 5.']);
+      expect(input.getAttribute('aria-describedby')).withContext(typed).toBe(line.id);
+      expect(document.activeElement).withContext(typed).toBe(input);
+    }
+    expect(emit).not.toHaveBeenCalled();
+    const [input] = await moveWith(['2']);
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    expect(refusals()).toEqual([]);
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks only the wrong count of two, and asks for one copy when both are nought', async () => {
+    const emit = spyOn(component.confirmed, 'emit');
+    await openCounts(5, 3);
+    let [regular, foil] = await moveWith(['1', '4']);
+    expect([regular.getAttribute('aria-invalid'), foil.getAttribute('aria-invalid')]).toEqual([
+      null,
+      'true',
+    ]);
+    expect(refusals()).toEqual(['Enter 0 to 3.']);
+    expect(document.activeElement).toBe(foil);
+    [regular, foil] = await moveWith(['0', '0']);
+    expect(refusals()).toEqual(['Enter 1 to 5.']);
+    expect(document.activeElement).toBe(regular);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
   it('can choose a new destination without an existing collection', () => {
     component.allowCreate = true;
     component.newName = 'New binder';

@@ -163,7 +163,7 @@ describe('Deck list display-only cover', () => {
     expect(t.art()).toBe(auto);
     t.pick('cover');
     expect(t.find('.cp-remove')).toBeNull();
-    const input = t.find('.cp-search-input') as HTMLInputElement;
+    const input = t.find('.cp-search input') as HTMLInputElement;
     input.value = 'Bolt';
     input.dispatchEvent(new Event('input'));
     tick(351);

@@ -16,6 +16,45 @@
   }
 }
 
+/// The list of suggestions under a field (MtgEngine#889), placed by `anchorList`: the field's
+/// width on a phone, 280 to 420 px on a desktop, and a scroll after eight and a half rows.
+@mixin suggestion-list {
+  @include ctl-list;
+  position: fixed;
+  inset: var(--anchor) auto auto var(--left);
+  margin: 0;
+  width: var(--width);
+  max-width: var(--available);
+  @include from($bp-phone) {
+    width: max-content;
+    // The limits are for 100% text and grow with it, as every width that holds text does.
+    min-width: min(280px * var(--text-scale, 1), var(--available));
+    max-width: min(420px * var(--text-scale, 1), var(--available));
+  }
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+  // Eight single-line rows plus the list's padding and border. The dvh cap keeps it
+  // clear of a soft keyboard that leaves innerHeight as it was.
+  max-height: min(calc(8 * var(--ctl-h) + 10px), 42dvh, var(--space));
+  &.above {
+    top: auto;
+    bottom: var(--anchor);
+  }
+}
+
+/// A longer text under the same rules (MtgEngine#889): include it after `ctl-field`. The box
+/// fills its line and grows downward by hand; its `rows` say how tall it starts.
+@mixin field-area {
+  width: 100%;
+  height: auto;
+  min-height: 72px;
+  padding-block: 8px;
+  font-weight: 400;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 /// Use the shared control size, including phone and touch overrides.
 @mixin ctl-height {
   min-height: var(--ctl-h);

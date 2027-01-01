@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import baseline from '../tools/baselines/fields.json';
+import collections from './fixtures/collections.json';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { openDeckDrawer, pickMore } from './support/deck-page';
@@ -21,6 +22,7 @@ import {
   settle,
   sweepFixtures,
   test,
+  textScale,
   type DialogName,
 } from './support/kit';
 
@@ -371,6 +373,308 @@ for (const [screen, names] of Object.entries(DIALOGS)) {
   });
 }
 
+// MtgEngine#889: the collection screens' fields, each as wide as what goes in it.
+const wide = async (control: Locator) => Math.round((await control.boundingBox())!.width);
+
+/** The width of the line a field stands in: its parent without the padding. */
+const line = (control: Locator) =>
+  control.evaluate((el) => {
+    const parent = el.parentElement!;
+    const style = getComputedStyle(parent);
+    return Math.round(
+      parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    );
+  });
+
+/** A longer text field: labelled, in use as any field, 13 px type and 16 px on touch. */
+async function textRules(area: Locator, info: TestInfo) {
+  expect(await inUse(area)).toEqual([]);
+  const touch = !!info.project.use.hasTouch;
+  await expect(area).toHaveCSS('font-size', touch ? '16px' : '13px');
+  await expect(area).toHaveCSS('border-radius', '8px');
+  expect(await area.evaluate((el: HTMLTextAreaElement) => el.labels!.length)).toBe(1);
+  expect(await wide(area)).toBe(await line(area));
+}
+
+const LOCATIONS = [
+  { id: '1', name: 'Red binder' },
+  { id: '2', name: 'Long box under the desk, second row from the window' },
+];
+
+test('New Collection and rename follow the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binders');
+  const phone = page.viewportSize()!.width < 640;
+  const dialog = await openDialog(page, 'New Collection');
+  const name = dialog.locator('#create-collection-name');
+  expect(await wide(name)).toBe(phone ? await line(name) : 260);
+  await textRules(dialog.locator('textarea'), info);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.locator('.menu-btn').first().click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const rename = page.locator('.rename-input');
+  const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  // The field takes the name's place: its line ends at the tile's menu button, under 260 px at 1280.
+  const beside = await line(rename);
+  expect(await wide(rename)).toBe(phone ? beside : Math.min(260, beside));
+  const { kind, rules } = await look(rename, height);
+  expect([kind, ...rules]).toEqual(['input']);
+});
+
+test('copy details and locations follow the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: LOCATIONS }));
+  await openScreen(page, context, 'binder');
+  const phone = page.viewportSize()!.width < 640;
+  const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  const card = await openDialog(page, 'Card modal');
+  await card.getByRole('tab', { name: 'Owned details' }).click();
+  const meta = card.locator('app-collection-metadata');
+  await textRules(card.locator('.modal-notes-input'), info);
+
+  expect(await wide(meta.locator('input[name=purchasePrice]'))).toBe(120);
+  expect(await wide(meta.locator('input[name=currency]'))).toBe(88);
+  const tag = meta.locator('input[name=tagDraft]');
+  const add = meta.getByRole('button', { name: 'Add', exact: true });
+  expect(await wide(tag)).toBe(phone ? (await line(tag)) - 8 - (await wide(add)) : 260);
+
+  // The picker's own search is the shared dropdown's.
+  await meta.getByRole('button', { name: /^Location/ }).click();
+  const search = page.locator('.asm-menu .find input');
+  expect((await search.boundingBox())!.height).toBe(height);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.asm-menu')).toHaveCount(0);
+
+  await meta.locator('.cm-manage').click();
+  const manager = page.locator('app-location-manager, .lm-overlay').last();
+  const find = manager.getByRole('textbox', { name: 'Find a location' });
+  const first = await measure(page, manager, info);
+  expect([first.seen, ...first.found]).toEqual([1]);
+  await find.fill('red');
+  await expect(manager.getByRole('button', { name: 'Clear search' })).toBeVisible();
+  await find.fill('');
+
+  await manager.getByRole('button', { name: 'Rename Red binder' }).click();
+  const renamed = manager.getByRole('textbox', { name: 'New name for Red binder' });
+  expect(await wide(renamed)).toBe(phone ? await line(renamed) : 260);
+  const second = await measure(page, manager.locator('.lm-rename'), info);
+  expect([second.seen, ...second.found]).toEqual([1]);
+});
+
+test('the location rename keeps Cancel and Save name whole on a narrow screen at 200% text', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: LOCATIONS }));
+  await openScreen(page, context, 'binder');
+  await textScale(page, 2);
+  const card = await openDialog(page, 'Card modal');
+  await card.getByRole('tab', { name: 'Owned details' }).click();
+  await card.locator('.cm-manage').click();
+  const manager = page.locator('app-location-manager, .lm-overlay').last();
+  await manager.getByRole('button', { name: 'Rename Red binder' }).click();
+  await settle(page);
+  const form = await rect(manager.locator('.lm-rename'));
+  for (const name of ['Cancel', 'Save name']) {
+    const button = await rect(manager.getByRole('button', { name, exact: true }));
+    expect(button.left, name).toBeGreaterThanOrEqual(form.left);
+    expect(button.right, name).toBeLessThanOrEqual(form.right);
+  }
+});
+
+const rect = async (target: Locator) => {
+  const { x, y, width, height } = (await target.boundingBox())!;
+  const [left, top] = [Math.round(x), Math.round(y)];
+  return { left, top, right: Math.round(x + width), bottom: Math.round(y + height) };
+};
+
+test('renaming a collection moves nothing in its tile', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binders');
+  await settle(page);
+  const tile = page.locator('.collection-card').first();
+  const parts = async () => ({
+    tile: await rect(tile),
+    count: await rect(tile.locator('.card-count')),
+    menu: await rect(tile.locator('.menu-btn')),
+  });
+  const before = await parts();
+  const name = await rect(tile.locator('.col-link'));
+  await tile.locator('.menu-btn').click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const field = tile.locator('.rename-input');
+  await expect(field).toBeFocused();
+  await settle(page);
+  expect(await parts()).toEqual(before);
+  const at = await rect(field);
+  expect(at.left).toBe(name.left);
+  // The field ends just short of the menu button (MtgEngine#889).
+  expect(before.menu.left - at.right).toBe(4);
+  expect(at.top).toBeGreaterThanOrEqual(before.tile.top);
+  expect(at.top).toBeLessThan(name.bottom);
+  // The field stops short of the description under it.
+  expect(at.bottom).toBeLessThanOrEqual((await rect(tile.locator('.col-desc'))).top);
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await settle(page);
+  expect(await parts()).toEqual(before);
+});
+
+test('a collection tile opens from its cover, its description and its count', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binders');
+  await settle(page);
+  for (const part of ['.col-cover', '.col-desc', '.card-count']) {
+    const at = await rect(page.locator('.collection-card').first().locator(part));
+    // The point, not the part: the link's own layer is what has to take the click.
+    await page.mouse.click((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+    await expect(page, part).toHaveURL(/\/collection\/[^/]+$/);
+    // Back, not a reload: a reload draws the start-up splash over the list.
+    await page.goBack();
+    await settle(page);
+  }
+});
+
+for (const scale of [1, 2] as const) {
+  test(`a refused rename of a long name says why under its field at ${scale * 100}% text`, async ({
+    page,
+    context,
+  }) => {
+    await fonts(page, 'dejavu');
+    await openScreen(page, context, 'binders');
+    const name = 'Trade binder with every spare card from the last three sets and more';
+    await page.route('**/api/collections', async (r) => {
+      const [first, ...rest] = collections;
+      await r.fulfill({ json: [{ ...first, name }, ...rest] });
+    });
+    await page.route('**/api/collections/*', (r) =>
+      r.request().method() === 'PUT'
+        ? r.fulfill({ status: 400, json: { detail: 'That name is taken.' } })
+        : r.fallback(),
+    );
+    await page.reload();
+    await settle(page);
+    // After the load: the app writes its own text size as it boots.
+    await textScale(page, scale);
+    const tile = page.locator('.collection-card').first();
+    const title = await rect(tile.locator('.col-name'));
+    const before = await rect(tile);
+    await tile.locator('.menu-btn').click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    const field = tile.locator('.rename-input');
+    await settle(page);
+    // A long name keeps its lines, so the tile keeps its size (focus may scroll the page).
+    const size = (box: Awaited<ReturnType<typeof rect>>) => [
+      box.right - box.left,
+      box.bottom - box.top,
+    ];
+    expect(size(await rect(tile))).toEqual(size(before));
+    await field.fill('Taken');
+    await field.press('Enter');
+    const reason = tile.locator('.save-error');
+    await expect(reason).toBeVisible();
+    await settle(page);
+    const [box, said] = [await rect(field), await rect(reason)];
+    expect(said.top - box.bottom).toBeGreaterThanOrEqual(0);
+    expect(said.top - box.bottom).toBeLessThanOrEqual(8);
+    // The sentence uses the room the name held: the tile grows only past it.
+    const room = title.bottom - said.top;
+    const grew = size(await rect(tile))[1] - size(before)[1];
+    expect(grew).toBeLessThanOrEqual(Math.max(0, said.bottom - said.top - room) + 2);
+
+    // A narrower window wraps the name anew; the field stays at the name's first line.
+    await page.setViewportSize({ width: page.viewportSize()!.width - 55, height: 700 });
+    await settle(page);
+    const narrow = [await rect(field), await rect(tile.locator('.col-name'))];
+    expect(narrow[0].bottom - narrow[1].top).toBeLessThanOrEqual(45);
+    expect(narrow[0].bottom - narrow[1].top).toBeGreaterThanOrEqual(20);
+  });
+}
+
+test('copy details stand in lines, and the notes grow with their text', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: LOCATIONS }));
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.getByRole('tab', { name: 'Owned details' }).click();
+  await settle(page);
+  const meta = card.locator('app-collection-metadata');
+
+  const notes = card.locator('.modal-notes-input');
+  const lines = () =>
+    notes.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const inside =
+        el.getBoundingClientRect().height -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom) -
+        2 * parseFloat(style.borderTopWidth);
+      return Math.round(inside / parseFloat(style.lineHeight));
+    });
+  expect(await lines()).toBe(3);
+  await notes.fill('a\nb\nc\nd\ne');
+  expect(await lines()).toBe(5);
+  await notes.fill(Array.from({ length: 20 }, (_, i) => 'line ' + i).join('\n'));
+  expect(await lines()).toBe(8);
+  // Back to the stored (empty) text, so leaving the field saves nothing.
+  await notes.fill('');
+  expect(await lines()).toBe(3);
+
+  const button = (name: string) => meta.locator(`button.asm-btn[aria-label^="${name}"]`);
+  if (page.viewportSize()!.width >= 640) {
+    const top = (await rect(button('Finish'))).top;
+    expect((await rect(button('Language of these copies'))).top).toBe(top);
+    expect((await rect(button('Condition'))).top).toBe(top);
+  }
+  const price = meta.locator('input[name=purchasePrice]');
+  const currency = meta.locator('input[name=currency]');
+  await price.scrollIntoViewIfNeeded();
+  expect((await rect(currency)).top).toBe((await rect(price)).top);
+  const apart = async () => {
+    const [p, c] = [await rect(price), await rect(currency)];
+    return [c.left - p.left, c.top - p.top];
+  };
+  const rest = await apart();
+  await price.fill('1.234');
+  await currency.fill('US');
+  // Each sentence is under its own field, and neither field has moved the other.
+  expect(await apart()).toEqual(rest);
+  const errors = meta.locator('.cm-field-error');
+  await expect(errors).toHaveCount(2);
+  for (const [i, field] of [price, currency].entries()) {
+    const [said, own] = [await rect(errors.nth(i)), await rect(field)];
+    expect(said.left).toBe(own.left);
+    expect(said.top).toBeGreaterThanOrEqual(own.bottom);
+    if (i === 0) expect(said.right).toBeLessThan((await rect(currency)).left);
+  }
+});
+
+test('the cover search follows the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binders');
+  await page.locator('.menu-btn').first().click();
+  await page.getByRole('menuitem', { name: 'Set Cover Image' }).click();
+  const picker = page.locator('app-cover-picker-modal');
+  const search = picker.getByRole('textbox', { name: 'Search any card by name' });
+  await expect(search).toBeFocused();
+  await settle(page);
+  const first = await measure(page, picker, info);
+  expect([first.seen, ...first.found]).toEqual([1]);
+  const phone = page.viewportSize()!.width < 640;
+  expect(await wide(search)).toBe(phone ? await line(picker.locator('.cp-search')) : 480);
+  await search.fill('Acorn');
+  await expect(picker.getByRole('button', { name: 'Clear search' })).toBeVisible();
+});
+
 test('only the find field may hold a list wider than its button', async ({
   page,
   context,
@@ -455,3 +759,443 @@ for (const [kind, count, title] of [
     },
   );
 }
+
+// MtgEngine#889, second slice: the bulk tools and the Move window.
+const TAG_NAMES = ['Ramp', 'Rampage', 'Rat', 'Trade', 'Card draw with the commander out'];
+
+/** Answers a tag lookup as the server does (names that start with the text), and not at once. */
+const answerTags = (page: Page, saved: () => string[] | null) =>
+  page.route('**/api/collections/*/filter-choices', async (r) => {
+    const prefix = String(r.request().postDataJSON().tagPrefix ?? '').toLowerCase();
+    await new Promise((done) => setTimeout(done, 400));
+    const names = saved();
+    return names
+      ? r.fulfill({
+          json: {
+            types: ['Creature'],
+            tags: names.filter((t) => t.toLowerCase().startsWith(prefix)),
+          },
+        })
+      : r.fulfill({ status: 500, json: {} });
+  });
+
+/** Selects the first card and opens the bulk editor. */
+const openBulk = async (page: Page) => {
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  const dialog = page.locator('.bulk-panel');
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  return dialog;
+};
+
+/** The press in the middle of a button reaches it: nothing lies over it. */
+const uncovered = (button: Locator) =>
+  button.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    // What lies there instead, so a failure names it.
+    return el.contains(hit) || `${hit?.tagName} ${hit?.className} at ${Math.round(box.y)}`;
+  });
+
+test('the tag list keeps up with a slow answer', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  let saved: string[] | null = TAG_NAMES;
+  await answerTags(page, () => saved);
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/api/collections/*/cards/bulk', (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ status: 500, json: {} });
+  });
+  const dialog = await openBulk(page);
+  const tag = dialog.locator('input[name="tag"]');
+  const list = page.getByRole('listbox', { name: 'Saved tags' });
+  const add = dialog.locator('.bulk-apply');
+  const answered = () => page.waitForResponse('**/api/collections/*/filter-choices');
+
+  // Nothing to offer, before the answer and after it: no list over the buttons.
+  let answer = answered();
+  await tag.pressSequentially('qq');
+  // Read once, while the answer is still on its way: a wait would pass when the list went.
+  expect(await list.count()).toBe(0);
+  expect(await uncovered(add)).toBe(true);
+  await answer;
+  await expect(list).toHaveCount(0);
+  // Escape while the answer is on its way leaves the window and the words.
+  await tag.fill('zz');
+  await tag.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(tag).toHaveValue('zz');
+  // The only match is what is typed.
+  answer = answered();
+  await tag.fill('Rat');
+  await answer;
+  await expect(list).toHaveCount(0);
+
+  // The marked name goes with the answer: the next Enter saves nothing.
+  answer = answered();
+  await tag.fill('r');
+  await answer;
+  await expect(list.getByRole('option')).toHaveText(['Ramp', 'Rampage', 'Rat']);
+  saved = ['Ramp', 'Rat'];
+  answer = answered();
+  await tag.press('a');
+  await tag.press('ArrowDown');
+  await tag.press('ArrowDown');
+  await expect(list.getByRole('option', { selected: true })).toHaveText('Rampage');
+  await answer;
+  await expect(list.getByRole('option')).toHaveText(['Ramp', 'Rat']);
+  await expect(list.getByRole('option', { selected: true })).toHaveCount(0);
+  await tag.press('Enter');
+  await settle(page);
+  expect(sent).toEqual([]);
+  await tag.press('Enter');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]['tag']).toBe('ra');
+
+  // A failed load: one line under the field, there while more is typed.
+  saved = null;
+  await tag.fill('x');
+  const failed = dialog.getByText('Could not load tags.');
+  await expect(failed).toBeVisible();
+  expect(await uncovered(add)).toBe(true);
+  expect((await rect(failed)).top).toBeGreaterThanOrEqual((await rect(tag)).bottom);
+  await tag.press('y');
+  expect(await failed.count()).toBe(1);
+});
+
+test('a count the Move window cannot send says what to enter', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.locator('.modal-title-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Move Card' });
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  let writes = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/api/') && r.method() !== 'GET') writes++;
+  });
+  await dialog.getByLabel('New collection').fill('Trade');
+  const count = dialog.getByRole('spinbutton', { name: 'Regular, 1 available' });
+  const move = dialog.locator('.picker-confirm');
+  for (const typed of ['5', '0', '']) {
+    await count.fill(typed);
+    await move.click();
+    await expect(count, typed).toHaveAttribute('aria-invalid', 'true');
+    await expect(count, typed).toBeFocused();
+    await expect(count, typed).toHaveAccessibleDescription('Enter 1.');
+    const line = dialog.locator('.picker-count-error');
+    await expect(line, typed).toBeInViewport({ ratio: 1 });
+    expect((await rect(line)).top).toBeGreaterThanOrEqual((await rect(count)).bottom);
+    expect(await count.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(
+      await line.evaluate((el) => getComputedStyle(el).color),
+    );
+  }
+  expect(writes).toBe(0);
+  await count.fill('1');
+  await expect(count).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('.picker-count-error')).toHaveCount(0);
+});
+
+test('the bulk tools follow the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await answerTags(page, () => TAG_NAMES);
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/api/collections/*/cards/bulk', (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ status: 500, json: {} });
+  });
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  const dialog = page.locator('.bulk-panel');
+  await expect(dialog).toBeVisible();
+  await settle(page);
+
+  const phone = page.viewportSize()!.width < 640;
+  const tag = dialog.locator('input[name="tag"]');
+  await expect(dialog.locator('datalist')).toHaveCount(0);
+  const add = await measure(page, dialog, info);
+  expect(add.found).toEqual([]);
+  expect(add.seen).toBe(1);
+  expect(await wide(tag)).toBe(phone ? await line(tag.locator('xpath=..')) : 260);
+
+  // Suggestions open on what is typed, and only then.
+  const list = page.getByRole('listbox', { name: 'Saved tags' });
+  await tag.click();
+  await expect(list).toHaveCount(0);
+  await tag.press('r');
+  await expect(list.getByRole('option')).toHaveText(['Ramp', 'Rampage', 'Rat']);
+  expect(await suggestionRules(list, tag, info)).toEqual([]);
+  await tag.press('ArrowDown');
+  await tag.press('Enter');
+  await expect(tag).toHaveValue('Ramp');
+  await expect(list).toHaveCount(0);
+  expect(sent, 'Enter on a suggestion takes it and sends nothing').toEqual([]);
+  // Escape closes the list alone and keeps the text.
+  await tag.press('ArrowDown');
+  await expect(list).toBeVisible();
+  await tag.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(tag).toHaveValue('Ramp');
+  // A click takes a suggestion, and Enter with the list shut saves as before.
+  await tag.fill('tra');
+  await list.getByRole('option', { name: 'Trade' }).click();
+  await expect(tag).toHaveValue('Trade');
+  await expect(tag).toBeFocused();
+  await tag.press('Enter');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]['tag']).toBe('Trade');
+
+  await dialog.getByRole('tab', { name: 'Set condition' }).click();
+  await settle(page);
+  const condition = await measure(page, dialog, info);
+  expect(condition.found).toEqual([]);
+  expect(condition.seen).toBe(1);
+  await expect(dialog.locator('select')).toHaveCount(0);
+  // Measuring gave the dropdown its own options: open the tab again for the real ones.
+  await dialog.getByRole('tab', { name: 'Add tag' }).click();
+  await dialog.getByRole('tab', { name: 'Set condition' }).click();
+  await dialog.getByRole('combobox', { name: 'Condition: Near mint' }).click();
+  await page.getByRole('option', { name: 'Lightly played' }).click();
+  await dialog.locator('.bulk-apply').click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]['condition']).toBe('LP');
+  // Escape in the dropdown closes the dropdown alone.
+  await dialog.getByRole('combobox', { name: 'Condition: Lightly played' }).press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.locator('.bulk-cancel').click();
+  await expect(dialog).toBeHidden();
+});
+
+test('the Move Card window follows the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.locator('.modal-title-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Move Card' });
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  const phone = page.viewportSize()!.width < 640;
+  const name = dialog.getByLabel('New collection');
+  const counts = dialog.locator('input[type=number]');
+  const found = await measure(page, dialog, info);
+  expect(found.found).toEqual([]);
+  expect(found.seen).toBe(1 + (await counts.count()));
+  expect(await wide(name)).toBe(phone ? await line(name) : 260);
+  for (const count of await counts.all()) expect(await wide(count)).toBe(88);
+  await expect(name).toHaveAttribute('placeholder', /^e\.g\. /);
+});
+
+/** The widths a count or a condition is looked at: a phone's two, or a desktop. */
+const narrowWidths = (info: TestInfo) => (info.project.name === 'se-375' ? [375, 320] : [1280]);
+
+/** One line of text, measured on the words themselves. */
+const textLines = (target: Locator) =>
+  target.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size;
+  });
+
+test('the Move Card window keeps each count and its total on one line', async ({
+  page,
+  context,
+}, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.locator('.modal-title-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Move Card' });
+  await expect(dialog).toBeVisible();
+  const held = (quantity: number, quantityFoil: number) =>
+    dialog.evaluate(
+      (el, counts) => {
+        const ng = (
+          window as unknown as {
+            ng: {
+              getOwningComponent(el: Element): Record<string, unknown>;
+              applyChanges(c: object): void;
+            };
+          }
+        ).ng;
+        const c = ng.getOwningComponent(el);
+        Object.assign(c, {
+          quantities: counts,
+          normal: counts.quantity,
+          foil: counts.quantityFoil,
+        });
+        ng.applyChanges(c);
+      },
+      { quantity, quantityFoil },
+    );
+
+  await held(12, 3);
+  for (const width of narrowWidths(info)) {
+    for (const scale of [1, 2] as const) {
+      const where = `${width} at ${scale * 100}%`;
+      await page.setViewportSize({ width, height: 700 });
+      await textScale(page, scale);
+      await settle(page);
+      const blocks: { left: number; top: number }[] = [];
+      for (const [finish, count] of [
+        ['Regular', 12],
+        ['Foil', 3],
+      ] as const) {
+        const name = `${finish}, ${count} available`;
+        const field = dialog.getByRole('spinbutton', { name });
+        await expect(field, where).toBeVisible();
+        const label = dialog.locator('.picker-count', {
+          has: page.getByRole('spinbutton', { name }),
+        });
+        expect(await textLines(label.locator('.picker-count-name')), where).toBe(1);
+        const total = label.locator('.picker-count-total');
+        await expect(total, where).toHaveText(`of ${count}`);
+        const [f, t] = [await rect(field), await rect(total)];
+        expect(t.left - f.right, where).toBe(8);
+        expect(Math.abs(t.top + t.bottom - f.top - f.bottom), where).toBeLessThanOrEqual(2);
+        blocks.push(await rect(label));
+      }
+      // Side by side, or one under the other: never staggered.
+      const [a, b] = blocks;
+      expect(a.top === b.top || a.left === b.left, where).toBe(true);
+    }
+  }
+
+  // No foil copy to move: no foil field, as with etched.
+  await held(12, 0);
+  await expect(dialog.getByRole('spinbutton', { name: /^Foil/ })).toHaveCount(0);
+  await expect(dialog.getByRole('spinbutton', { name: 'Regular, 12 available' })).toBeVisible();
+});
+
+test('the condition dropdown says its words on one line where the row has room', async ({
+  page,
+  context,
+}, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  const dialog = page.locator('.bulk-panel');
+  await dialog.getByRole('tab', { name: 'Set condition' }).click();
+  const button = dialog.getByRole('combobox', { name: /^Condition/ });
+  for (const width of info.project.name === 'se-375' ? [375] : [1280]) {
+    for (const scale of [1, 2] as const) {
+      await page.setViewportSize({ width, height: 667 });
+      await textScale(page, scale);
+      await settle(page);
+      expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(1);
+      expect((await rect(button)).right, `${scale}`).toBeLessThanOrEqual(
+        (await rect(dialog.locator('.bulk-field, [role=tabpanel]').first())).right,
+      );
+    }
+  }
+});
+
+test('a long Move window searches with the shared field', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const rows = collections as unknown as Record<string, unknown>[];
+  await page.route('**/api/collections', (r) =>
+    r.fulfill({
+      json: Array.from({ length: 10 }, (_, i) => ({
+        ...rows[0],
+        id: i ? 'extra-' + i : rows[0]['id'],
+        name: 'Binder ' + i,
+      })),
+    }),
+  );
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-move-btn').press('Enter');
+  const dialog = page.locator('.picker-modal');
+  const search = dialog.getByRole('textbox', { name: 'Search collections' });
+  await expect(search).toBeFocused();
+  await settle(page);
+  const found = await measure(page, dialog, info);
+  expect(found.found).toEqual([]);
+  const phone = page.viewportSize()!.width < 640;
+  if (phone) expect(await wide(search)).toBe(await line(search));
+  else expect(await wide(search)).toBeLessThanOrEqual(480);
+  await search.fill('Binder 3');
+  await expect(dialog.getByRole('radio')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(dialog.getByRole('radio')).toHaveCount(9);
+  await dialog.locator('.picker-cancel').click();
+  await expect(dialog).toBeHidden();
+});
+
+// MtgEngine#889, second slice: the import window's card name and its dropdowns.
+test('the import window follows the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = (set: string, number: string, setName: string) => ({
+    scryfallId: `${set}-${number}`,
+    oracleId: 'bolt',
+    name: 'Lightning Bolt',
+    setCode: set,
+    setName,
+    collectorNumber: number,
+    imageUriSmall: null,
+    finishes: ['nonfoil', 'foil'],
+    owned: { nonfoil: 0, foil: 0, etched: 0 },
+  });
+  const printings = [card('m11', '149', 'Magic 2011'), card('sld', '84', 'Secret Lair Drop')];
+  const row = (line: number, name: string, status: string, candidates: object[]) => ({
+    line,
+    status,
+    reason: 'Choose which printing.',
+    name,
+    finish: 'nonfoil',
+    quantity: 1,
+    language: 'en',
+    oracleId: status === 'unmatched' ? null : 'bolt',
+    match: null,
+    candidates,
+    board: 'main',
+  });
+  const rows = [
+    row(1, 'Lightning Bolt', 'ambiguous', printings),
+    row(2, 'Lightnig Bolt', 'unmatched', []),
+  ];
+  await page.route(/\/api\/collections\/[^/]+\/import\/preview/, (r) =>
+    r.fulfill({ json: { source: 'text', rows, newLocations: [] } }),
+  );
+  await page.route(/\/api\/cards\/by-name/, (r) =>
+    r.fulfill({ json: { oracleId: 'bolt', name: 'Lightning Bolt' } }),
+  );
+  await page.route(/\/api\/cards\/bolt\/printings/, (r) => r.fulfill({ json: printings }));
+
+  const dialog = await openDialog(page, 'Import cards');
+  await dialog
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'list.txt', mimeType: 'text/plain', buffer: Buffer.from('1 Bolt') });
+  await dialog.getByRole('button', { name: 'Preview import' }).click();
+  await dialog.getByRole('button', { name: 'Fix Lightnig Bolt' }).click();
+  const name = dialog.getByLabel('Card name');
+  await settle(page);
+  const phone = page.viewportSize()!.width < 640;
+  const found = await measure(page, dialog, info);
+  expect(found.found).toEqual([]);
+  expect(found.seen).toBe(2);
+  if (phone) expect(await wide(name)).toBe(await line(name));
+  else expect(await wide(name)).toBe(260);
+  // Enter looks the typed name up, as before, and its printings arrive under it.
+  await name.fill('Lightning Bolt');
+  await name.press('Enter');
+  await expect(dialog.getByRole('combobox', { name: /^Printing/ })).toHaveCount(2);
+  await settle(page);
+  expect((await measure(page, dialog, info)).found).toEqual([]);
+});
