@@ -413,9 +413,10 @@ test('New Collection and rename follow the field rules', async ({ page, context 
   await page.locator('.menu-btn').first().click();
   await page.getByRole('menuitem', { name: 'Rename' }).click();
   const rename = page.locator('.rename-input');
-  // A tile's line is narrower than 260 px at 1280: the field stops at it.
-  expect(await wide(rename)).toBe(phone ? await line(rename) : Math.min(260, await line(rename)));
   const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  // The field takes the name's place beside the tile's menu button; at 1280 that is under 260 px.
+  const beside = (await line(rename)) - height + 4;
+  expect(await wide(rename)).toBe(phone ? beside : Math.min(260, beside));
   const { kind, rules } = await look(rename, height);
   expect([kind, ...rules]).toEqual(['input']);
 });
@@ -458,6 +459,106 @@ test('copy details and locations follow the field rules', async ({ page, context
   expect(await wide(renamed)).toBe(phone ? await line(renamed) : 260);
   const second = await measure(page, manager.locator('.lm-rename'), info);
   expect([second.seen, ...second.found]).toEqual([1]);
+  // Cancel and Save name end at the right, as in the other windows.
+  const save = manager.getByRole('button', { name: 'Save name' });
+  expect((await rect(save)).right).toBe((await rect(manager.locator('.lm-rename'))).right);
+});
+
+const rect = async (target: Locator) => {
+  const { x, y, width, height } = (await target.boundingBox())!;
+  const [left, top] = [Math.round(x), Math.round(y)];
+  return { left, top, right: Math.round(x + width), bottom: Math.round(y + height) };
+};
+
+test('renaming a collection moves nothing in its tile', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binders');
+  await settle(page);
+  const tile = page.locator('.collection-card').first();
+  const parts = async () => ({
+    tile: await rect(tile),
+    count: await rect(tile.locator('.card-count')),
+    menu: await rect(tile.locator('.menu-btn')),
+  });
+  const before = await parts();
+  const name = await rect(tile.locator('.col-link'));
+  await tile.locator('.menu-btn').click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const field = tile.locator('.rename-input');
+  await expect(field).toBeFocused();
+  await settle(page);
+  expect(await parts()).toEqual(before);
+  const at = await rect(field);
+  expect(at.left).toBe(name.left);
+  expect(at.right).toBeLessThanOrEqual(before.menu.left);
+  expect(at.top).toBeGreaterThanOrEqual(before.tile.top);
+  expect(at.top).toBeLessThan(name.bottom);
+  expect(at.bottom).toBeLessThanOrEqual(before.count.top + 2);
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await settle(page);
+  expect(await parts()).toEqual(before);
+});
+
+test('copy details stand in lines, and the notes grow with their text', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: LOCATIONS }));
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.getByRole('tab', { name: 'Owned details' }).click();
+  await settle(page);
+  const meta = card.locator('app-collection-metadata');
+
+  const notes = card.locator('.modal-notes-input');
+  const lines = () =>
+    notes.evaluate((el) => {
+      const style = getComputedStyle(el);
+      const inside =
+        el.getBoundingClientRect().height -
+        parseFloat(style.paddingTop) -
+        parseFloat(style.paddingBottom) -
+        2 * parseFloat(style.borderTopWidth);
+      return Math.round(inside / parseFloat(style.lineHeight));
+    });
+  expect(await lines()).toBe(3);
+  await notes.fill('a\nb\nc\nd\ne');
+  expect(await lines()).toBe(5);
+  await notes.fill(Array.from({ length: 20 }, (_, i) => 'line ' + i).join('\n'));
+  expect(await lines()).toBe(8);
+  // Back to the stored (empty) text, so leaving the field saves nothing.
+  await notes.fill('');
+  expect(await lines()).toBe(3);
+
+  const button = (name: string) => meta.locator(`button.asm-btn[aria-label^="${name}"]`);
+  if (page.viewportSize()!.width >= 640) {
+    const top = (await rect(button('Finish'))).top;
+    expect((await rect(button('Language of these copies'))).top).toBe(top);
+    expect((await rect(button('Condition'))).top).toBe(top);
+  }
+  const price = meta.locator('input[name=purchasePrice]');
+  const currency = meta.locator('input[name=currency]');
+  await price.scrollIntoViewIfNeeded();
+  expect((await rect(currency)).top).toBe((await rect(price)).top);
+  const apart = async () => {
+    const [p, c] = [await rect(price), await rect(currency)];
+    return [c.left - p.left, c.top - p.top];
+  };
+  const rest = await apart();
+  await price.fill('1.234');
+  await currency.fill('US');
+  // Each sentence is under its own field, and neither field has moved the other.
+  expect(await apart()).toEqual(rest);
+  const errors = meta.locator('.cm-field-error');
+  await expect(errors).toHaveCount(2);
+  for (const [i, field] of [price, currency].entries()) {
+    const [said, own] = [await rect(errors.nth(i)), await rect(field)];
+    expect(said.left).toBe(own.left);
+    expect(said.top).toBeGreaterThanOrEqual(own.bottom);
+    if (i === 0) expect(said.right).toBeLessThan((await rect(currency)).left);
+  }
 });
 
 test('the cover search follows the field rules', async ({ page, context }, info) => {

@@ -28,6 +28,19 @@
     flex-direction: column;
     gap: 8px;
   }
+  // Short controls that belong together share a line and wrap where it is too narrow.
+  .cm-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px 16px;
+  }
+  // One column each, so a sentence under one field never moves the other. Both columns fit a
+  // phone; at large text they stack.
+  .cm-money > .cm-field {
+    flex: 0 1 calc(150px * var(--text-scale, 1));
+    min-width: 0;
+  }
   // A desktop field follows what is typed into it: money 120 px, a code 88, a tag 260
   // (MtgEngine#889). A tag fills a phone's line; a number stays a number's size there.
   input {
@@ -127,9 +140,8 @@
   }
 }
 
-// Finish sits outside the form; this matches the form's own gap, so Finish → Language is
-// spaced like Language → Condition.
-.cm-finish {
+// The copies row sits outside the form; this matches the form's own gap.
+.cm-copies {
   margin-bottom: 12px;
 }
 

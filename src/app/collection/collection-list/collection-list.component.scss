@@ -179,14 +179,42 @@
   }
 }
 
+// The name's place. The hidden name holds its room, and the rename field lies over it beside the
+// menu button, so nothing in the tile moves when a rename starts or ends (MtgEngine#889).
+.col-name-slot {
+  // One line of the name, as `library-name` draws it.
+  --name-line: calc(15px * var(--text-scale, 1) * 1.3);
+  position: relative;
+
+  @include upto($bp-phone) {
+    --name-line: max(24px, calc(15px * var(--text-scale, 1) * 1.3));
+  }
+
+  &.is-renaming .col-name {
+    visibility: hidden;
+  }
+}
+
 // The shared field, as the deck list's: its height, 16 px on touch and the red edge of a refusal.
-// A name's width on a desktop, the tile's on a phone (MtgEngine#889).
+// A name's width on a desktop, the tile's on a phone.
 .rename-input {
+  // What the menu button takes from the name's line.
+  $menu: calc(var(--ctl-h) - 4px);
+
   @include ctl-field;
   @include field-size(260px);
+  // Its lower edge just under the name's, so the rest of it takes the tile's top padding.
+  position: absolute;
+  top: calc(var(--name-line) + 6px - var(--ctl-h));
+  left: 0;
+  max-width: calc(100% - #{$menu});
   font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: 0.04em;
+
+  @include upto($bp-phone) {
+    width: calc(100% - #{$menu});
+  }
 }
 
 // ---- Create modal ----------------------------------------

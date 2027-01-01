@@ -1,7 +1,6 @@
 @use '../../../styles/dialog' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/form-controls' as *;
-@use '../../../styles/breakpoints' as *;
 @use '../location-select/location-sheet' as *;
 
 :host {
@@ -85,15 +84,10 @@
       color: var(--danger-text);
     }
   }
-  // Under the end of the field they save: at a phone's edge, beside the field on a desktop.
   .lm-actions {
     display: flex;
-    justify-content: flex-start;
+    justify-content: flex-end;
     gap: 8px;
-
-    @include upto($bp-phone) {
-      justify-content: flex-end;
-    }
   }
   .lm-cancel {
     @include ctl-button;

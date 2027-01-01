@@ -500,15 +500,15 @@ describe('Owned card details form', () => {
     for (const [s, h] of await heights(375, 'mouse')) expect(h).withContext(s).toBe(44);
   });
 
-  it('spaces Finish from Language as Language from Condition', async () => {
+  it('puts Finish, Language and Condition on one line where they fit', async () => {
     open();
     const f = await styledFrame(1280, 900);
     frames.push(f);
     f.doc.body.innerHTML = el.outerHTML;
     const box = (s: string) => f.doc.querySelector(s)!.getBoundingClientRect();
-    expect(box('.cm-language').top - box('.cm-finish').bottom).toBe(
-      box('.cm-condition').top - box('.cm-language').bottom,
-    );
+    expect(box('.cm-language').top).toBe(box('.cm-finish').top);
+    expect(box('.cm-condition').top).toBe(box('.cm-finish').top);
+    expect(box('.cm-language').left - box('.cm-finish').right).toBe(16);
   });
 
   // ---- A tag typed but not added, when Save is pressed (MtgEngine#421) ---------------------

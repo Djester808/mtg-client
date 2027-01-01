@@ -31,4 +31,9 @@
 .modal-notes-input {
   @include ctl-field;
   @include field-area;
+  // Three lines while there is little to show, then as tall as the text, up to eight. CSS
+  // alone; a browser without `field-sizing` keeps the three rows and the drag handle.
+  field-sizing: content;
+  min-height: calc(3lh + 18px);
+  max-height: calc(8lh + 18px);
 }
