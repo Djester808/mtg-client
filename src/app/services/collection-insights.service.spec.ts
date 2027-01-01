@@ -71,8 +71,9 @@ describe('Insights set areas', () => {
 
   for (const [size, lengths] of [
     [1, [1]],
-    [9, [9, 8, 7, 6, 5, 4, 3, 2]],
-    [30, [9, 8, 7, 6, 5, 4, 3, 2]],
+    // The last of each is the stacked map: the leader over the rest.
+    [9, [9, 8, 7, 6, 5, 4, 3, 2, 2]],
+    [30, [9, 8, 7, 6, 5, 4, 3, 2, 2]],
   ] as const) {
     it('folds ' + size + ' money groups into a rest of two or more, nine tiles at most', () => {
       const points = Array.from({ length: size }, (_, i) => ({
@@ -97,6 +98,19 @@ describe('Insights set areas', () => {
       }
     });
   }
+
+  it('offers a last money map with the leader across the whole width', () => {
+    const points = [40, 13, 12].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 25), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 1, tailCount: 0, points, rest }, 1);
+    const [leader, others] = layouts[layouts.length - 1];
+    expect([leader.label, leader.w, others.label, others.w]).toEqual(['G0', 100, 'Rest', 100]);
+  });
 
   it('gives a tile its floor area in place of its value', () => {
     const [dear, cheap] = tileLayout([

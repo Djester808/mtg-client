@@ -92,14 +92,17 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
   readonly selected = computed(() => {
     const captions = this.captions();
     let offset = 0;
-    const unnamed = this.layouts().map((layout) => {
+    const hidden = this.layouts().map((layout) => {
       const start = offset;
       offset += layout.length;
-      return captions.slice(start, offset).filter((c) => !c.named()).length;
+      const shown = captions.slice(start, offset).map((c) => c.named());
+      const count = shown.filter((named) => !named).length;
+      // A map that cannot name its largest tile comes after every map that can.
+      return count && !shown[0] ? count + captions.length : count;
     });
-    const whole = unnamed.indexOf(0);
+    const whole = hidden.indexOf(0);
     // With a rest there is no giving way to bars: take the map that hides the fewest words.
-    return whole < 0 && this.model().rest ? unnamed.indexOf(Math.min(...unnamed)) : whole;
+    return whole < 0 && this.model().rest ? hidden.indexOf(Math.min(...hidden)) : whole;
   });
   readonly bars = computed(() => this.view() !== 'tiles' || this.selected() < 0);
   readonly active = openMark<string>();

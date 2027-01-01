@@ -32,7 +32,7 @@
             (pointerleave)="active.set(null)"
           >
             <div class="caption" appTileCaption aria-hidden="true">
-              <strong>{{ tile.label }}</strong>
+              <strong [class.long]="!!tile.short">{{ tile.label }}</strong>
               @if (tile.short) {
                 <strong class="short">{{ tile.short }}</strong>
               }

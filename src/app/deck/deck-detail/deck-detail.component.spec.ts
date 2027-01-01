@@ -2106,7 +2106,7 @@ describe('DeckDetailComponent — side panel', () => {
       const { price, names, panel } = await open();
       expect(price().querySelector('h3')!.textContent).toBe('Price by mana value');
       expect(names()).toEqual([
-        'Mana value 1, $10.00, 1 copy',
+        'Mana value 1, $10.00, 3 copies',
         'Mana value 2, $5.00, 2 copies',
         'Lands, $3.00, 1 copy',
       ]);
@@ -2116,7 +2116,7 @@ describe('DeckDetailComponent — side panel', () => {
 
     it('counts the commander and says so', async () => {
       const { price, names } = await open(DECK, 'One');
-      expect(names()[0]).toBe('Mana value 1, $10.00, 1 copy');
+      expect(names()[0]).toBe('Mana value 1, $10.00, 3 copies');
       expect(price().querySelector('.note')!.textContent!.trim()).toBe(
         '2 cards have no price. Includes the commander.',
       );
@@ -2130,12 +2130,12 @@ describe('DeckDetailComponent — side panel', () => {
         expect(heading()).withContext(mode).toBe('Price by type');
         expect(names())
           .withContext(mode)
-          .toEqual(['Creatures, $15.00, 3 copies', 'Lands, $3.00, 1 copy']);
+          .toEqual(['Creatures, $15.00, 5 copies', 'Lands, $3.00, 1 copy']);
       }
       group('rarity');
       expect(heading()).toBe('Price by rarity');
       expect(names()).toEqual([
-        'Rare, $10.00, 1 copy',
+        'Rare, $10.00, 3 copies',
         'Uncommon, $5.00, 2 copies',
         'Common, $3.00, 1 copy',
       ]);
@@ -2163,9 +2163,9 @@ describe('DeckDetailComponent — side panel', () => {
       expect(tokens()).toEqual(['Type: Land']);
     });
 
-    it('filters by a color alone and by rarity', async () => {
+    it('filters by a color of the identity and by rarity', async () => {
       const { tile, click, tokens, group } = await open();
-      group('color');
+      group('color-identity');
       click(tile('Red'));
       expect(tokens()).toEqual(['Exactly red']);
       expect(tile('Red').getAttribute('aria-pressed')).toBe('true');
@@ -2174,6 +2174,25 @@ describe('DeckDetailComponent — side panel', () => {
       group('rarity');
       click(tile('Uncommon'));
       expect(tokens()).toEqual(['Rarity: Uncommon']);
+    });
+
+    it('offers no click on a color by mana cost, which the color filter does not match', async () => {
+      const { tile, click, tokens, group } = await open();
+      group('color');
+      expect(tile('Red').getAttribute('role')).toBe('img');
+      click(tile('Red'));
+      expect(tokens()).toEqual([]);
+    });
+
+    it('filters to mythic, which the board calls Mythic Rare', async () => {
+      const { tile, click, tokens, group } = await open([
+        priced('Myth', 10, { rarity: 'mythic' }),
+        priced('Plain', 5, { rarity: 'common' }),
+      ]);
+      group('rarity');
+      expect(tile('Mythic Rare').getAttribute('role')).toBe('button');
+      click(tile('Mythic Rare'));
+      expect(tokens()).toEqual(['Rarity: Mythic']);
     });
 
     it('offers no click where the board has no filter for the group', async () => {

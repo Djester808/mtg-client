@@ -37,10 +37,12 @@ const words: Record<CardGroupMode, string> = {
 
 /** A small group still gets this much of the map, so it can be seen and pressed. */
 const LEAST = 0.08;
+/** And one group takes no more than this, or the names beside it have no room. */
+const MOST = 0.5;
 const REST_NAMES = 5;
 
 /** The filter that stands for a section of the grid, if the deck's bar has one. */
-function groupFilter({ key, label }: CardSection): InsightPoint['group'] {
+function groupFilter({ key }: CardSection): InsightPoint['group'] {
   const [kind, ...rest] = key.split('-');
   const value = rest.join('-');
   if (key === 'lands' || key === 'split-lands') return { title: 'Types', label: 'Land' };
@@ -48,10 +50,12 @@ function groupFilter({ key, label }: CardSection): InsightPoint['group'] {
   if (kind === 'type') {
     return CARD_TYPES.some((t) => t === value) ? { title: 'Types', label: value } : undefined;
   }
-  if (kind === 'color' || kind === 'ci') return { title: 'Price color', label: value };
-  if (kind === 'rarity' && RARITY_CHIPS.some((c) => c.code === value))
-    return { title: 'Rarity', label };
-  return undefined;
+  // The color filter reads the color identity. The grid's "color" is the mana cost: a Forest stands
+  // under Colorless there, so such a group has no filter that shows it.
+  if (kind === 'ci') return { title: 'Price color', label: value };
+  // By the chip's own title: the grid says "Mythic Rare" where the chip says "Mythic".
+  const chip = kind === 'rarity' ? RARITY_CHIPS.find((c) => c.code === value)?.title : undefined;
+  return chip ? { title: 'Rarity', label: chip } : undefined;
 }
 
 export function priceCard({ mode, sections: groups, commander }: PriceGrouping, unpriced: number) {
@@ -60,8 +64,9 @@ export function priceCard({ mode, sections: groups, commander }: PriceGrouping, 
     .map((section) => ({ section, ...collectionValuation(section.cards) }))
     .filter((g) => g.value > 0)
     .sort((a, b) => b.value - a.value);
-  const least = LEAST * priced.reduce((sum, g) => sum + g.value, 0);
-  const points = priced.map(({ section, value, priced: copies }) =>
+  const total = priced.reduce((sum, g) => sum + g.value, 0);
+  const area = (value: number) => Math.min(Math.max(value, LEAST * total), MOST * total);
+  const points = priced.map(({ section, value, copies }) =>
     moneyMark({ label: section.label, value, copies, group: groupFilter(section) }, false),
   );
   const chart = displayChart(title, { money: true }, points);
@@ -78,7 +83,7 @@ export function priceCard({ mode, sections: groups, commander }: PriceGrouping, 
   if (!points.length) return card;
   card.tiles = {
     bars: false,
-    total: least / LEAST,
+    total,
     tailCount: 0,
     points: points.map((p) => ({
       ...p,
@@ -88,7 +93,7 @@ export function priceCard({ mode, sections: groups, commander }: PriceGrouping, 
       text: p.amount,
       short:
         mode === 'cmc' && p.label.startsWith('Mana value') ? 'MV' + p.label.slice(10) : undefined,
-      area: Math.max(p.value, least),
+      area: area(p.value),
     })),
     rest: (folded: TilePoint[]) => {
       const value = folded.reduce((sum, p) => sum + p.value, 0);
@@ -102,7 +107,7 @@ export function priceCard({ mode, sections: groups, commander }: PriceGrouping, 
         text: amount,
         tail: true,
         name: `Rest, ${amount}, ${folded.length} groups (${names.join(', ')})`,
-        area: Math.max(value, least),
+        area: area(value),
       };
     },
   };

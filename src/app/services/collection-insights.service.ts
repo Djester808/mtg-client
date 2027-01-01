@@ -191,7 +191,11 @@ export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, 
     const tries = points.length > MOST_TILES ? [] : [points];
     for (let keep = Math.min(points.length - 2, MOST_TILES - 1); keep >= 1; keep--)
       tries.push([...points.slice(0, keep), rest(points.slice(keep))]);
-    return tries.map((tiles) => tileLayout(tiles, aspect));
+    const maps = tries.map((tiles) => tileLayout(tiles, aspect));
+    // Last, for a leader's name that no side by side map has room for: a tall aspect stacks the
+    // leader and the rest, each across the whole width.
+    if (points.length > 2) maps.push(tileLayout([points[0], rest(points.slice(1))], 0.1));
+    return maps;
   }
   const layouts = [tileLayout(points, aspect)];
   const named = points.filter((p) => !p.tail);

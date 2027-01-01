@@ -10,6 +10,7 @@ import {
   fonts,
   noCutText,
   noOverlappingText,
+  textScale,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
 import fixture from './fixtures/deck-detail.json';
@@ -95,6 +96,14 @@ async function wholeWords(page: Page, where: string) {
       const caption = tile.querySelector<HTMLElement>('.caption')!;
       if (!tile.getAttribute('aria-label')?.includes('$')) return ['no name: ' + tile.textContent];
       const box = caption.getBoundingClientRect();
+      // A name with a short form takes the short one before it takes a second line.
+      const long = caption.querySelector<HTMLElement>('strong:first-child')!;
+      if (caption.querySelector('.short') && getComputedStyle(long).visibility === 'visible') {
+        const range = document.createRange();
+        range.selectNodeContents(long);
+        if (range.getClientRects().length > 1)
+          return ['wrapped: ' + tile.getAttribute('aria-label')];
+      }
       return Array.from(caption.querySelectorAll('strong, small'))
         .filter((e) => getComputedStyle(e).visibility === 'visible')
         .map((e) => e.getBoundingClientRect())
@@ -204,3 +213,197 @@ test('the chosen view of the price card survives a reload', async ({ page, conte
   await expect(page.locator(card + ' app-view-menu button')).toContainText('Table');
   await expect(page.locator(card + ' table')).toBeVisible();
 });
+
+type Entry = {
+  name: string;
+  types: string[];
+  manaValue: number;
+  cost: string;
+  identity: string[];
+  rarity: string;
+  usd: number | null;
+  quantity: number;
+};
+
+const entry = (
+  name: string,
+  types: string,
+  manaValue: number,
+  cost: string,
+  identity: string,
+  rarity: string,
+  usd: number | null,
+  quantity = 1,
+): Entry => ({
+  name,
+  types: types.split(' '),
+  manaValue,
+  cost,
+  identity: identity.split(''),
+  rarity,
+  usd,
+  quantity,
+});
+
+/** A land, a mythic, cards without a price, a two-type card and an amount over $1,000. */
+const mixed: Entry[] = [
+  entry('Forest', 'Land', 0, '', 'G', 'common', 0.1, 3),
+  entry('Mountain', 'Land', 0, '', 'R', 'common', null),
+  entry('Llanowar Elves', 'Creature', 1, '{G}', 'G', 'common', 0.5, 2),
+  entry('Sheoldred', 'Creature', 4, '{2}{B}{B}', 'B', 'mythic', 80),
+  entry('Lost Picture', 'Creature', 4, '{3}{B}', 'B', 'common', null),
+  entry('Walking Ballista', 'Artifact Creature', 0, '{X}{X}', '', 'rare', 1200),
+  entry('Counterspell', 'Instant', 2, '{U}{U}', 'U', 'uncommon', 9, 2),
+];
+
+function entries(rows: Entry[]) {
+  return (deck: typeof fixture) => {
+    const [first] = deck.cards;
+    deck.cards = rows.map((row, i) => {
+      const id = 'ef000000-0000-4000-8000-' + String(i).padStart(12, '0');
+      const card = structuredClone(first);
+      Object.assign(card, { id, oracleId: id, quantity: row.quantity });
+      Object.assign(card.cardDetails, {
+        cardId: id,
+        oracleId: id,
+        name: row.name,
+        manaValue: row.manaValue,
+        manaCost: row.cost,
+        colorIdentity: row.identity,
+        rarity: row.rarity,
+        cardTypes: row.types,
+        subtypes: [],
+        prices: row.usd === null ? {} : { usd: row.usd },
+      });
+      return card;
+    });
+  };
+}
+
+/** How many copies the board shows: a card with two types stands under both headings. */
+async function onBoard(page: Page) {
+  const shown = await page
+    .locator('.visual-card button.card-open')
+    .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!));
+  return [...new Set(shown)].reduce(
+    (sum, name) => sum + mixed.find((row) => row.name === name)!.quantity,
+    0,
+  );
+}
+
+/** Which marks each grouping lets a person press. */
+for (const [group, buttons] of [
+  ['cmc', 5],
+  ['type', 4],
+  ['color-identity', 4],
+  ['rarity', 4],
+  ['creature-split', 1],
+  ['color', 0],
+] as const) {
+  const title = 'every mark of the ' + group + ' grouping shows the cards it counted';
+  test(title, async ({ page, context }) => {
+    await start(page, context, entries(mixed), group);
+    const all = await onBoard(page);
+    // Every copy of every card: an empty board would agree with nothing.
+    expect(all).toBe(mixed.reduce((sum, row) => sum + row.quantity, 0));
+    for (const [view, selector] of [
+      ['Table', card + ' tbody [role=button]'],
+      ['Tiles', tiles + '[role=button]'],
+    ] as const) {
+      await choose(page, view);
+      const marks = page.locator(selector);
+      if (view === 'Table') await expect(marks).toHaveCount(buttons);
+      else expect((await marks.count()) > 0, view).toBe(buttons > 0);
+      for (const mark of await marks.all()) {
+        const name = (await mark.getAttribute('aria-label'))!;
+        const copies = Number(/, (\d+) cop/.exec(name)![1]);
+        await mark.focus();
+        await page.keyboard.press('Enter');
+        await expect(mark, name).toHaveAttribute('aria-pressed', 'true');
+        await expect.poll(() => onBoard(page), name).toBe(copies);
+        await page.keyboard.press('Enter');
+        await expect.poll(() => onBoard(page), name).toBe(all);
+      }
+    }
+  });
+}
+
+/** The shape of a real Commander deck: one type holds most of the money. */
+const shaped: Row[] = [
+  ['Creature', 3, 'Creature', 76.8],
+  ['Enchantment', 3, 'Enchantment', 10.6],
+  ['Artifact', 2, 'Artifact', 7.2],
+  ['Land', 0, 'Land', 6.7],
+  ['Sorcery', 4, 'Sorcery', 5.9],
+  ['Instant', 2, 'Instant', 3.4],
+  ['Planeswalker', 5, 'Planeswalker', 0.4],
+];
+
+for (const face of ['system', 'dejavu'] as const)
+  test('price by type names at least four tiles in ' + face, async ({ page, context }) => {
+    await fonts(page, face);
+    await start(page, context, cards(shaped), 'type');
+    await expect.poll(() => page.locator(tiles).count()).toBeGreaterThanOrEqual(4);
+    await wholeWords(page, face);
+    const unnamed = await page
+      .locator(tiles + ' .caption')
+      .evaluateAll((all) => all.filter((c) => !/full|label|short/.test(c.dataset['fit']!)).length);
+    expect(unnamed).toBe(0);
+  });
+
+for (const face of ['system', 'dejavu'] as const)
+  test('amounts of a thousand stay in the card in ' + face, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    test.setTimeout(120000);
+    await fonts(page, face);
+    await start(
+      page,
+      context,
+      cards(mock.map(([name, mv, type, usd]) => [name, mv, type, usd && usd * 100])),
+    );
+    await sweep(page, {
+      widths: [320, 375],
+      scales: [1.6, 2],
+      each: async ({ where }) => {
+        await openInsights(page);
+        await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+        await choose(page, 'Table');
+        await noCutText(page, card, { where });
+        await noOverlappingText(page, card, { where });
+        await capture(page, 'price-dear-' + face + '-' + where.replace(/\W+/g, '-'));
+      },
+    });
+  });
+
+/** Twelve long creature types, the first of them the dearest. */
+const dozen: Row[] = [
+  'Assembly-Worker',
+  'Shapeshifter',
+  'Contraption',
+  'Hippogriff',
+  'Planeswalker',
+  'Skyclave',
+  'Thalakos',
+  'Brainiac',
+  'Processor',
+  'Noggle',
+  'Homunculus',
+  'Salamander',
+].map((subtype, i) => ['Card ' + i, 2, 'Creature', i ? 14 - i : 40, subtype]);
+
+for (const face of ['system', 'dejavu'] as const)
+  test('the largest of twelve tiles says its name in ' + face, async ({ page, context }, info) => {
+    test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+    await fonts(page, face);
+    await start(page, context, cards(dozen), 'subtype');
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      await openInsights(page);
+      await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await capture(page, `price-dozen-${face}-${scale}`);
+      await expect(
+        page.locator(tiles).first().locator('.caption'),
+        `${scale * 100}% text`,
+      ).toHaveAttribute('data-fit', /full|label|short/);
+    }
+  });

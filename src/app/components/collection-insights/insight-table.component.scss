@@ -150,7 +150,9 @@ table.grouped {
       margin-left: -6ch;
     }
   }
-  table[aria-label='Most valuable'] {
+  // Amounts take the room a percentage was given here, so they get the same layout.
+  table[aria-label='Most valuable'],
+  table.grouped {
     :is(th, td):first-child {
       flex-basis: 100%;
     }
