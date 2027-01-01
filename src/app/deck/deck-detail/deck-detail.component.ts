@@ -187,6 +187,7 @@ import { PublishWindow } from '../../store/forum/publish-window';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { CardOpenDirective } from '../../shared/card-open.directive';
+import { PressHoldsDirective } from '../../shared/press-holds.directive';
 import { isTouchTap } from '../../shared/touch-tap';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { finishTotal } from '../../models/card-finishes';
@@ -277,6 +278,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     ConfirmDialogComponent,
     DialogFocusDirective,
     MenuKeysDirective,
+    PressHoldsDirective,
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
