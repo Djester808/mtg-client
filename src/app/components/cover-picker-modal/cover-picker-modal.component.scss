@@ -93,8 +93,8 @@ $cp-pad-x: 18px;
 }
 
 .cp-grid {
-  // Two columns in a phone's window and four from the phone breakpoint up; large text needs the
-  // width, so a column never narrows under 120px of it and there are then fewer.
+  // Two columns on an upright phone, four on its side and in a wider dialog. A column never
+  // narrows under 110px of text, so larger text has three, two or one.
   --cp-columns: 2;
   --cp-gap: 10px;
   gap: var(--cp-gap);
@@ -104,7 +104,7 @@ $cp-pad-x: 18px;
       min(
         100%,
         max(
-          calc(120px * var(--text-scale, 1)),
+          calc(110px * var(--text-scale, 1)),
           calc((100% - (var(--cp-columns) - 1) * var(--cp-gap)) / var(--cp-columns))
         )
       ),
@@ -112,18 +112,25 @@ $cp-pad-x: 18px;
     )
   );
 
-  @container (width >= #{$bp-phone}) {
+  // Three quarters of the phone breakpoint: wider than any phone held upright.
+  @container (width >= #{$bp-phone * 0.75}) {
     --cp-columns: 4;
   }
 }
 
-// Where the screen is short for the art, the art gives way and the name keeps the tile's width.
-// Loading, loaded and failed share this one box, so a choice never changes size as its picture
-// arrives; the floor keeps a failed picture's words inside it.
+// At the largest text, on a screen short for the art, the art gives way and the name keeps the
+// tile's width. Up to 160% (the app's largest setting) the art fills its tile: the `2 - scale`
+// term is then wider than any tile, and nothing at 200%. Loading, loaded and failed share this
+// one box, so a choice never changes size as its picture arrives; the floor keeps a failed
+// picture's words inside it.
 @mixin cp-art-within($height) {
   .cp-thumb app-tile-art,
   .cp-thumb .cp-no-art {
-    max-width: max(calc(#{$height} * 626 / 457), calc(85px * var(--text-scale, 1)));
+    max-width: max(
+      calc(#{$height} * 626 / 457),
+      calc(85px * var(--text-scale, 1)),
+      calc((2 - var(--text-scale, 1)) * 1000vw)
+    );
     align-self: center;
   }
 }
@@ -132,33 +139,50 @@ $cp-pad-x: 18px;
   @include cp-art-within(22dvh);
 }
 
-// A phone on its side: the search scrolls away with the results, under the title, so a whole
-// choice fits the panel.
-@include short-landscape {
-  .cp-modal {
-    scroll-padding-top: 60px;
-  }
-
-  .cp-body {
-    flex: none;
-    min-height: 0;
-    overflow: visible;
-  }
-
-  @include cp-art-within(29dvh);
-
-  // The buttons stay at the foot too. Not with the keyboard up as well: they would leave no
-  // room for a choice, so there they follow the results.
-  @media (min-height: #{$bp-short * 0.5}) {
+// A phone on its side, the small ones too: the panel takes the whole height with less space
+// around its parts, and the search scrolls away with the results, under the title.
+@include short {
+  @media (orientation: landscape) {
     .cp-modal {
-      scroll-padding-bottom: calc(var(--ctl-h) + 32px);
+      max-height: 100%;
+      scroll-padding-top: 60px;
     }
 
-    .cp-footer {
-      position: sticky;
-      bottom: 0;
-      z-index: layers.local(1);
-      background: var(--bg-deep);
+    .cp-header {
+      padding-block: 4px;
+    }
+
+    .cp-search-wrap {
+      padding-block: 6px;
+    }
+
+    .cp-body {
+      flex: none;
+      min-height: 0;
+      overflow: visible;
+      padding-top: 2px;
+    }
+
+    // Two classes: the footer's own padding is declared further down.
+    .cp-modal .cp-footer {
+      padding-block: 6px;
+    }
+
+    @include cp-art-within(29dvh);
+
+    // The buttons stay at the foot too. Not with the keyboard up as well: they would leave no
+    // room for a choice, so there they follow the results.
+    @media (min-height: #{$bp-short * 0.5}) {
+      .cp-modal {
+        scroll-padding-bottom: calc(var(--ctl-h) + 20px);
+      }
+
+      .cp-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: layers.local(1);
+        background: var(--bg-deep);
+      }
     }
   }
 }

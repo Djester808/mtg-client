@@ -10,6 +10,7 @@ import {
   sweep,
   test,
   textScale,
+  type TextScale,
 } from './support/kit';
 
 // MtgEngine#1190: the cover picker's art is bigger (two columns on a phone, four on a desktop
@@ -94,31 +95,110 @@ const pressable = (el: Locator) =>
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(
-    !['se-375', 'desktop-1280'].includes(info.project.name),
+    !['se-375', 'desktop-1280', 'phone-landscape'].includes(info.project.name),
     'the sweep visits every size itself: a touch phone and a mouse',
   );
   await fonts(page, 'dejavu');
 });
 
-test('two columns on a phone, four on a desktop window', async ({ page, context }) => {
+// Width, height and the columns at 100% text. Only an upright phone shows two.
+const SCREENS = [
+  [320, 568, 2],
+  [375, 667, 2],
+  [568, 320, 4],
+  [640, 360, 4],
+  [667, 375, 4],
+  [844, 390, 4],
+  [744, 1133, 4],
+  [1280, 800, 4],
+  [1920, 1080, 4],
+] as const;
+
+test('two columns on an upright phone, four on its side and on a desktop window', async ({
+  page,
+  context,
+}) => {
   const { dialog, release } = await openPicker(page, context);
   release();
-  const want = { 320: 2, 375: 2, 667: 2, 744: 4, 1280: 4, 1920: 4 } as Record<number, number>;
   await sweep(page, {
-    widths: [
-      { width: 320, height: 568 },
-      { width: 375, height: 667 },
-      { width: 667, height: 375 },
-      { width: 744, height: 1133 },
-      { width: 1280, height: 800 },
-      { width: 1920, height: 1080 },
-    ],
-    each: async ({ width, where }) => {
-      expect.soft(await columns(dialog), `columns ${where}`).toBe(want[width]);
+    widths: SCREENS.map(([width, height]) => ({ width, height })),
+    each: async ({ width, height, where }) => {
+      const want = SCREENS.find(([w, h]) => w === width && h === height)![2];
+      expect.soft(await columns(dialog), `columns ${where}`).toBe(want);
       await capture(page, `columns-${width}`);
     },
   });
 });
+
+// Larger text needs wider columns: three, or two, on a phone on its side.
+test('fewer columns as the text grows on a phone on its side', async ({ page, context }) => {
+  const { dialog, release } = await openPicker(page, context);
+  release();
+  for (const [width, height, at130, at160] of [
+    [568, 320, 3, 2],
+    [667, 375, 3, 3],
+  ] as const) {
+    await resize(page, { width, height });
+    for (const [scale, want] of [
+      [1.3, at130],
+      [1.6, at160],
+    ] as const) {
+      await textScale(page, scale as TextScale);
+      expect.soft(await columns(dialog), `columns ${width} at ${scale}`).toBe(want);
+    }
+  }
+});
+
+test('from 100 to 160% text the picture takes nearly the whole width of its choice', async ({
+  page,
+  context,
+}) => {
+  const { dialog, release } = await openPicker(page, context);
+  release();
+  await expect(dialog.getByRole('radio').nth(FAILS)).toContainText("Picture didn't load");
+  await sweep(page, {
+    widths: SCREENS.map(([width, height]) => ({ width, height })),
+    scales: [1, 1.3 as TextScale, 1.6],
+    each: async ({ where }) => {
+      const narrowest = Math.min(...(await boxes(dialog)).map(([box, , art]) => art / box));
+      expect.soft(narrowest, `picture's share of its choice ${where}`).toBeGreaterThanOrEqual(0.9);
+      await noCutText(page, '.cp-grid', { where });
+    },
+  });
+});
+
+for (const [width, height] of [
+  [568, 320],
+  [640, 360],
+  [667, 375],
+  [844, 390],
+] as const) {
+  test(`the first row is whole as the results arrive at ${width}x${height}`, async ({
+    page,
+    context,
+  }) => {
+    await resize(page, { width, height });
+    const { dialog, release } = await openPicker(page, context);
+    release();
+    await expect(dialog.getByRole('radio').nth(FAILS)).toContainText("Picture didn't load");
+    await settle(page);
+    // A choice with a one-line name: its picture, its name and its outline above the buttons.
+    const over = await dialog
+      .getByRole('radio')
+      .first()
+      .evaluate((el) => {
+        const name = el.querySelector('.cp-name')!;
+        const footer = document.querySelector('.cp-footer')!.getBoundingClientRect();
+        const style = getComputedStyle(name);
+        const line = parseFloat(style.lineHeight) + parseFloat(style.paddingBottom);
+        return (
+          name.getBoundingClientRect().top + parseFloat(style.paddingTop) + line + 2 - footer.top
+        );
+      });
+    expect(over, 'under the buttons').toBeLessThanOrEqual(0.5);
+    await capture(page, `first-row-${width}x${height}`);
+  });
+}
 
 for (const { width, height, scale } of [
   { width: 375, height: 667, scale: 1 },
