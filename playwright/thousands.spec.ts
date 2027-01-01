@@ -26,6 +26,8 @@ for (const [id, path, ready, grouped] of screens) {
   test(
     id + ' groups large counts in visible and accessible words',
     async ({ page, context }, info) => {
+      // The phone run sweeps two faces, two widths and two text sizes after the first look.
+      test.setTimeout(180_000);
       await routeFixtures(page);
       const deck = deck100();
       deck.cards[0].quantity = 1234;
