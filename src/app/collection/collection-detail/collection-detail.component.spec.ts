@@ -662,6 +662,21 @@ describe('CollectionDetailComponent — onPanelCardAdd', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('keeps the foil finish of a dragged search result', () => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData(
+      'application/x-search-card',
+      JSON.stringify({ oracleId: 'o', scryfallId: 'p', foil: true, language: 'ja' }),
+    );
+    component.onAreaDrop(new DragEvent('drop', { dataTransfer }));
+    expect(store.dispatch).toHaveBeenCalledWith(
+      CollectionActions.addCard({
+        collectionId: 'col-1',
+        request: { oracleId: 'o', scryfallId: 'p', quantity: 0, quantityFoil: 1, language: 'ja' },
+      }),
+    );
+  });
+
   it('dispatches addCard with quantity 1 and quantityFoil 0 for a normal add', () => {
     component.onPanelCardAdd({ oracleId: 'oracle-x', scryfallId: 'scry-x' });
 
