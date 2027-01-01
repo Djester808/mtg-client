@@ -1,4 +1,4 @@
-<section aria-labelledby="account-safety-heading">
+<section class="account-card" aria-labelledby="account-safety-heading">
   <h2 #heading id="account-safety-heading">Hidden and blocked</h2>
   <p class="safety-lead">
     Blocked players' decks and comments don't appear for you in the forum, and they can't comment on
@@ -6,7 +6,7 @@
     when you block, hide or report.
   </p>
 
-  <p role="status" *ngIf="loading() && loadReason() === null">Loading…</p>
+  <p class="account-meta" role="status" *ngIf="loading() && loadReason() === null">Loading…</p>
   <app-load-error
     inline
     *ngIf="loadReason() !== null"
@@ -16,50 +16,65 @@
     [focusTarget]="heading"
     (action)="load(true)"
   />
-  <p class="safety-error" role="alert" *ngIf="error()">{{ error() }}</p>
+  <p class="account-error" role="alert">{{ error() }}</p>
 
   <ng-container *ngIf="!loading() && loadReason() === null">
-    <h3 tabindex="-1" data-safety-heading="blocked">Blocked players</h3>
-    <p class="safety-empty" *ngIf="!blocks().length">You haven't blocked anyone.</p>
-    <article class="safety-row" *ngFor="let user of blocks(); trackBy: trackBlock">
-      <div>
-        <a class="safety-name" [routerLink]="['/u', user.username]" dir="auto">{{
-          user.username
-        }}</a>
-        <p class="safety-meta">Blocked {{ user.blockedAt | date: 'mediumDate' }}</p>
+    <div class="account-row safety-none" *ngIf="!blocks().length && !hidden().length; else lists">
+      <p class="safety-empty" tabindex="-1" data-safety-heading="blocked hidden">
+        You haven't blocked or hidden anything.
+      </p>
+    </div>
+    <ng-template #lists>
+      <h3 tabindex="-1" data-safety-heading="blocked">Blocked players</h3>
+      <p class="safety-empty" *ngIf="!blocks().length">You haven't blocked anyone.</p>
+      <div class="safety-list">
+        <article class="account-row safety-row" *ngFor="let user of blocks(); trackBy: trackBlock">
+          <div class="account-text">
+            <a class="safety-name" [routerLink]="['/u', user.username]" dir="auto">{{
+              user.username
+            }}</a>
+            <p class="account-meta">Blocked {{ user.blockedAt | date: 'mediumDate' }}</p>
+          </div>
+          <button
+            type="button"
+            class="account-button"
+            data-safety-action="blocked"
+            [offButFocusable]="pending() === 'user:' + user.username"
+            [appNeedsConnection]="false"
+            [attr.aria-label]="'Unblock ' + user.username"
+            (click)="unblock(user)"
+          >
+            Unblock
+          </button>
+        </article>
       </div>
-      <button
-        type="button"
-        data-safety-action="blocked"
-        [disabled]="pending() === 'user:' + user.username"
-        [attr.aria-label]="'Unblock ' + user.username"
-        (click)="unblock(user)"
-      >
-        Unblock
-      </button>
-    </article>
 
-    <h3 tabindex="-1" data-safety-heading="hidden">Hidden decks and comments</h3>
-    <p class="safety-empty" *ngIf="!hidden().length">Nothing hidden.</p>
-    <article class="safety-row" *ngFor="let item of hidden(); trackBy: trackHidden">
-      <div>
-        <a class="safety-name" [routerLink]="['/forum', item.postId]" dir="auto">{{
-          item.excerpt
-        }}</a>
-        <p class="safety-meta">
-          {{ item.kind === 'Post' ? 'Deck' : 'Comment' }} by {{ item.authorUsername }} · hidden
-          {{ item.hiddenAt | date: 'mediumDate' }}
-        </p>
+      <h3 tabindex="-1" data-safety-heading="hidden">Hidden decks and comments</h3>
+      <p class="safety-empty" *ngIf="!hidden().length">Nothing hidden.</p>
+      <div class="safety-list">
+        <article class="account-row safety-row" *ngFor="let item of hidden(); trackBy: trackHidden">
+          <div class="account-text">
+            <a class="safety-name" [routerLink]="['/forum', item.postId]" dir="auto">{{
+              item.excerpt
+            }}</a>
+            <p class="account-meta">
+              {{ item.kind === 'Post' ? 'Deck' : 'Comment' }} by {{ item.authorUsername }} · hidden
+              {{ item.hiddenAt | date: 'mediumDate' }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="account-button"
+            data-safety-action="hidden"
+            [offButFocusable]="pending() === item.kind + ':' + item.id"
+            [appNeedsConnection]="false"
+            [attr.aria-label]="'Show ' + (item.kind === 'Post' ? 'deck' : 'comment') + ' again'"
+            (click)="unhide(item)"
+          >
+            Show again
+          </button>
+        </article>
       </div>
-      <button
-        type="button"
-        data-safety-action="hidden"
-        [disabled]="pending() === item.kind + ':' + item.id"
-        [attr.aria-label]="'Show ' + (item.kind === 'Post' ? 'deck' : 'comment') + ' again'"
-        (click)="unhide(item)"
-      >
-        Show again
-      </button>
-    </article>
+    </ng-template>
   </ng-container>
 </section>

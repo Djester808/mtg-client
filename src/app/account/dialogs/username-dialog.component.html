@@ -1,0 +1,65 @@
+<app-account-dialog
+  heading="Change username"
+  submitLabel="Change username"
+  [busy]="busy()"
+  [message]="faults.formText()"
+  (submitted)="submit()"
+  (closed)="closed.emit()"
+>
+  <p class="account-lead">
+    You sign in with it, and it is in your profile link. Old links stop working. You can change it
+    once every 30 days. You will be signed out on every device.
+  </p>
+  <div class="field-group">
+    <label class="field-label" for="new-username">New username</label>
+    <div class="account-beside">
+      <input
+        id="new-username"
+        name="username"
+        class="account-field"
+        [formControl]="username.control"
+        required
+        pattern="[A-Za-z0-9_]{3,32}"
+        minlength="3"
+        maxlength="32"
+        autocomplete="username"
+        autofocus
+        [attr.readonly]="busy() ? '' : null"
+        [attr.aria-invalid]="bad(username)"
+        aria-describedby="new-username-note"
+      />
+      <button
+        type="button"
+        class="account-side"
+        [attr.aria-disabled]="checking() || null"
+        [attr.aria-busy]="checking() || null"
+        (click)="check()"
+      >
+        Check availability
+      </button>
+    </div>
+    <app-field-note id="new-username-note" [error]="error(username)" />
+    <p class="field-hint account-good" role="status">
+      @if (free()) {
+        <i class="bi bi-check-circle" aria-hidden="true"></i> {{ free() }} is available.
+      }
+    </p>
+  </div>
+  <div class="field-group">
+    <label class="field-label" for="username-password">Current password</label>
+    <input
+      id="username-password"
+      name="password"
+      type="password"
+      class="account-field"
+      [formControl]="password.control"
+      required
+      maxlength="128"
+      autocomplete="current-password"
+      [attr.readonly]="busy() ? '' : null"
+      [attr.aria-invalid]="bad(password)"
+      aria-describedby="username-password-note"
+    />
+    <app-field-note id="username-password-note" [error]="error(password)" />
+  </div>
+</app-account-dialog>

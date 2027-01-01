@@ -1,128 +1,79 @@
+@use '../../styles/account-rows' as *;
 @use '../../styles/preferences' as *;
 @use '../../styles/breakpoints' as *;
-@use '../../styles/controls' as *;
-@use '../../styles/form-controls' as *;
 
 .account-page {
   @include preferences-page;
+
   h1 {
     @include preferences-title;
-  }
-  h2 {
-    @include preferences-section;
-  }
-  p {
-    color: var(--text-secondary);
-    margin-bottom: 12px;
-    overflow-wrap: anywhere;
-  }
-  a {
-    color: var(--accent-text);
-  }
-  section {
-    @include preferences-card;
-    margin-top: 20px;
-  }
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  // One field each: label, box, then what is wrong with it (MtgEngine#893).
-  input {
-    @include ctl-field;
-    @include field-size(260px);
-  }
-  // An address is longer than a name.
-  input.email-field {
-    width: calc(320px * var(--text-scale, 1));
-    @include upto($bp-phone) {
-      width: 100%;
-    }
-  }
-  // A code is a number: a small box on every screen. Six digits at 16 px need the padding.
-  input.code-field {
-    width: calc(88px * var(--text-scale, 1));
-    padding-inline: 8px;
-  }
-  .field-group p.field-error {
     margin: 0;
-    color: var(--danger-text);
   }
-  button {
-    @include preferences-action;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  form > button {
-    align-self: flex-start;
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .account-actions {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .account-error {
-    color: #ff8a5b;
-  }
-  .account-notice {
-    color: #6fcf8f;
-  }
-  .account-session {
-    @include preferences-row;
-  }
-  .device-label {
-    overflow-wrap: anywhere;
-    font-size: calc(12px * var(--text-scale, 1));
-  }
-  .account-danger {
-    border-color: #ff8a5b;
-  }
-  // The page's own padding stays, so the tabs stand at the same place on all three pages.
-  @include upto($bp-phone) {
-    section {
-      padding: 16px;
-    }
-  }
+
+  @include account-rows;
 }
 
-.account-page header a {
-  display: inline-flex;
-  min-height: 44px;
+.account-loading {
+  margin-top: 16px;
+  color: var(--text-dim);
+}
+
+// Label, value and action on one line; the label column lines the values up.
+.account-page .account-text.is-field {
+  display: grid;
+  grid-template-columns: calc(128px * var(--text-scale, 1)) minmax(0, 1fr);
   align-items: center;
-  margin-right: 16px;
+  column-gap: 16px;
+
+  > .account-meta {
+    font-size: calc(13px * var(--text-scale, 1));
+  }
 }
 
-.account-page header {
+#email-verification > .account-text.is-field {
+  align-items: start;
+}
+
+.account-value {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  margin-bottom: 24px;
+  column-gap: 12px;
+  min-width: 0;
+
+  strong {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
 }
-.account-page header h1 {
-  flex: 1 1 260px;
-}
-.account-page header p {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--text-dim);
+
+.account-page .verification-status {
   font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 700;
+  color: var(--danger-text);
+
+  &.is-verified {
+    color: var(--value-up);
+  }
 }
-.account-page header a {
-  @include preferences-action;
-  margin: 0;
+
+// On a phone the label stands over its value, and the action keeps the end of the line.
+@include upto($bp-phone) {
+  .account-page .account-text.is-field {
+    display: block;
+
+    > .account-meta {
+      font-size: calc(12px * var(--text-scale, 1));
+    }
+  }
 }
-.account-page form > button {
-  border-color: var(--accent);
-}
+
 .account-page .account-danger {
-  border-color: rgba(239, 68, 68, 0.4);
-}
-.account-page .account-danger h2 {
-  color: #f87171;
+  h2 {
+    margin: 0;
+  }
+
+  .account-row {
+    padding-top: 0;
+  }
 }

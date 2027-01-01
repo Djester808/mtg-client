@@ -1,0 +1,48 @@
+<app-account-dialog
+  heading="Change email"
+  submitLabel="Change email"
+  [busy]="busy()"
+  [message]="faults.formText()"
+  (submitted)="submit()"
+  (closed)="closed.emit()"
+>
+  <p class="account-lead">
+    You will be signed out on every device. We send a code to the new address to verify it.
+  </p>
+  <div class="field-group">
+    <label class="field-label" for="new-email">New email address</label>
+    <input
+      id="new-email"
+      name="email"
+      type="email"
+      email
+      class="account-field"
+      [formControl]="email.control"
+      required
+      maxlength="254"
+      autocomplete="email"
+      autofocus
+      [attr.readonly]="busy() ? '' : null"
+      [attr.aria-invalid]="bad(email)"
+      aria-describedby="new-email-note"
+    />
+    <app-field-note id="new-email-note" [error]="error(email)" />
+  </div>
+  <div class="field-group">
+    <label class="field-label" for="email-password">Current password</label>
+    <input
+      id="email-password"
+      name="currentPassword"
+      type="password"
+      class="account-field"
+      [formControl]="password.control"
+      required
+      maxlength="128"
+      autocomplete="current-password"
+      [attr.readonly]="busy() ? '' : null"
+      [attr.aria-invalid]="bad(password)"
+      aria-describedby="email-password-note"
+    />
+    <app-field-note id="email-password-note" [error]="error(password)" />
+  </div>
+</app-account-dialog>

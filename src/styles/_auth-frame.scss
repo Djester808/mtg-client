@@ -4,6 +4,7 @@
 @use 'breakpoints' as *;
 @use 'controls' as *;
 @use 'preferences' as *;
+@use 'form-controls' as *;
 
 @mixin auth-frame {
   :host {
@@ -51,17 +52,16 @@
     margin-top: var(--step);
   }
 
+  // Why a change to the account signed the player out, over the form.
+  .sign-out-note {
+    margin: 0 0 var(--step);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
   // A label stands 6 px over its field; a message 8 px under it.
-  .auth-form .field-group {
-    gap: 6px;
-  }
-
-  .auth-form .field-label {
-    line-height: 1.3;
-  }
-
-  .field-group > app-field-note:not(.is-empty) {
-    margin-top: 2px;
+  .auth-form {
+    @include field-stack;
   }
 
   // The tick box's row is the next section; a message is 8 px under what it is about.

@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { selectAuthLoading } from '../../store/auth/auth.selectors';
+import { SignOutService } from '../../services/sign-out.service';
 import { serverFaults } from '../server-faults';
 import { FieldNoteComponent } from '../../components/field-note/field-note.component';
 import { withNextStep } from '../../utils/http-error.utils';
@@ -24,6 +25,8 @@ export class LoginComponent {
   private readonly fb = inject(FormBuilder);
   private readonly store = inject(Store);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** Why a change to the account signed the player out (MtgEngine#1200); said once. */
+  readonly why = inject(SignOutService).take();
 
   form = this.fb.nonNullable.group({
     username: ['', Validators.required],

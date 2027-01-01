@@ -14,6 +14,7 @@ import { SafetyApiService } from '../services/safety-api.service';
 import { BlockedUser, HiddenContent } from '../models/safety.models';
 import { describeHttpError, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
+import { NeedsConnectionDirective } from '../shared/needs-connection.directive';
 
 /**
  * "Hidden and blocked" on Account & security: the players the member blocked and the decks
@@ -23,7 +24,7 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
 @Component({
   selector: 'app-account-safety',
   standalone: true,
-  imports: [DatePipe, NgFor, NgIf, RouterLink, LoadErrorComponent],
+  imports: [DatePipe, NgFor, NgIf, RouterLink, LoadErrorComponent, NeedsConnectionDirective],
   templateUrl: './account-safety.component.html',
   styleUrls: ['./account-safety.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -66,6 +67,8 @@ export class AccountSafetyComponent implements OnInit {
   }
 
   unblock(user: BlockedUser): void {
+    // The button keeps focus while it waits, so a second press must not send again.
+    if (this.pending()) return;
     this.pending.set(`user:${user.username}`);
     this.api.unblock(user.username).subscribe({
       next: () => {
@@ -79,6 +82,7 @@ export class AccountSafetyComponent implements OnInit {
   }
 
   unhide(item: HiddenContent): void {
+    if (this.pending()) return;
     this.pending.set(`${item.kind}:${item.id}`);
     this.api.unhide(item.kind, item.id).subscribe({
       next: () => {
@@ -100,7 +104,8 @@ export class AccountSafetyComponent implements OnInit {
     this.cdr.detectChanges();
     const root = this.host.nativeElement;
     const buttons = root.querySelectorAll<HTMLElement>(`[data-safety-action="${group}"]`);
-    const heading = root.querySelector<HTMLElement>(`[data-safety-heading="${group}"]`);
+    // With both lists empty one line stands for the two headings.
+    const heading = root.querySelector<HTMLElement>(`[data-safety-heading~="${group}"]`);
     const target = buttons[Math.min(removedAt, buttons.length - 1)] ?? heading;
     // mutation-gate equivalent `target.focus()`: the heading is rendered whenever the lists are, so target is never null
     target?.focus();

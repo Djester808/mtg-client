@@ -1,0 +1,44 @@
+<app-account-dialog
+  heading="Verify your email"
+  submitLabel="Verify email"
+  [busy]="busy()"
+  [message]="faults.formText()"
+  (submitted)="submit()"
+  (closed)="closed.emit()"
+>
+  <p class="account-lead">
+    Enter the six-digit code we sent to <strong>{{ email }}</strong
+    >. A code expires after 10 minutes.
+  </p>
+  <div class="field-group">
+    <label class="field-label" for="verification-code">Six-digit email code</label>
+    <div class="account-beside">
+      <input
+        id="verification-code"
+        name="code"
+        class="account-field is-code"
+        [formControl]="code.control"
+        required
+        pattern="[0-9]{6}"
+        maxlength="6"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        autofocus
+        [attr.readonly]="busy() ? '' : null"
+        [attr.aria-invalid]="bad(code)"
+        aria-describedby="verification-code-note"
+      />
+      <button
+        type="button"
+        class="account-side verification-resend"
+        [attr.aria-disabled]="sending() || retryIn() > 0 || null"
+        [attr.aria-busy]="sending() || null"
+        (click)="resend()"
+      >
+        {{ retryIn() > 0 ? 'Send new code in ' + retryIn() + ' s' : 'Send new code' }}
+      </button>
+    </div>
+    <app-field-note id="verification-code-note" [error]="error(code)" />
+    <p class="field-hint" role="status">{{ notice() }}</p>
+  </div>
+</app-account-dialog>

@@ -1,214 +1,146 @@
 <div class="account-security account-page">
   <app-account-nav />
-  <header>
-    <h1>Account &amp; security</h1>
-    <a routerLink="/account/sharing">Collection sharing →</a>
-    <p>Manage your email, password, signed-in devices, and who and what you've hidden.</p>
-  </header>
-  <app-load-error
-    inline
-    *ngIf="loadReason() !== null"
-    heading="Account settings didn't load"
-    [failure]="loadReason()"
-    [busy]="busy()"
-    (action)="load(true)"
-  />
-  <p class="account-error" role="alert" *ngIf="error()">{{ error() }}</p>
-  <p class="account-notice" role="status" *ngIf="notice()">{{ notice() }}</p>
-  <p role="status" *ngIf="busy() && loadReason() === null">Working…</p>
-  <ng-container *ngIf="account() as me">
-    <app-email-verification />
-    <app-account-identity />
-    <section>
-      <h2>Change password</h2>
-      <p>Changing your password signs out every device, including this one.</p>
-      <form #passwordForm="ngForm" (ngSubmit)="changePassword()">
-        <div class="field-group">
-          <label class="field-label" for="current-password">Current password</label>
-          <input
-            id="current-password"
-            name="currentPassword"
-            type="password"
-            [(ngModel)]="password"
-            (ngModelChange)="faults.changed('current-password')"
-            required
-            maxlength="128"
-            autocomplete="current-password"
-            [attr.aria-invalid]="faults.bad('current-password') || null"
-            [attr.aria-describedby]="
-              faults.text('current-password') ? 'current-password-error' : null
-            "
-          />
-          <p
-            class="field-error"
-            id="current-password-error"
-            role="alert"
-            *ngIf="faults.text('current-password') as text"
-          >
-            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
-          </p>
+  <h1>Account &amp; security</h1>
+  @if (loadReason() !== null) {
+    <app-load-error
+      inline
+      heading="Account settings didn't load"
+      [failure]="loadReason()"
+      [busy]="loading()"
+      (action)="load(true)"
+    />
+  }
+  <p class="account-error" role="alert">{{ error() }}</p>
+  @if (account(); as me) {
+    <section class="account-card" aria-labelledby="sign-in-title">
+      <h2 id="sign-in-title">Sign-in details</h2>
+      <div class="account-row">
+        <div class="account-text is-field">
+          <p class="account-meta">Username</p>
+          <strong dir="auto">{{ me.username }}</strong>
         </div>
-        <div class="field-group">
-          <label class="field-label" for="new-password">New password</label>
-          <input
-            id="new-password"
-            name="newPassword"
-            type="password"
-            [(ngModel)]="newPassword"
-            (ngModelChange)="faults.changed('new-password')"
-            #newPasswordModel="ngModel"
-            required
-            minlength="8"
-            maxlength="128"
-            autocomplete="new-password"
-            [attr.aria-invalid]="faults.bad('new-password', newPasswordModel) || null"
-            [attr.aria-describedby]="
-              faults.text('new-password', newPasswordModel, 'x') ? 'new-password-error' : null
-            "
-          />
-          <p
-            class="field-error"
-            id="new-password-error"
-            role="alert"
-            *ngIf="
-              faults.text('new-password', newPasswordModel, 'Use at least 8 characters.') as text
-            "
-          >
-            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
-          </p>
-        </div>
-        <button [disabled]="busy() || passwordForm.invalid">Change password</button>
-      </form>
-    </section>
-    <section>
-      <h2>Change email</h2>
-      <p>Confirm your current password above. You will sign in again and verify the new address.</p>
-      <form #emailForm="ngForm" (ngSubmit)="changeEmail()">
-        <div class="field-group">
-          <label class="field-label" for="new-email">New email address</label>
-          <input
-            class="email-field"
-            id="new-email"
-            name="email"
-            type="email"
-            email
-            [(ngModel)]="email"
-            (ngModelChange)="faults.changed('new-email')"
-            #emailModel="ngModel"
-            required
-            maxlength="254"
-            autocomplete="email"
-            [attr.aria-invalid]="faults.bad('new-email', emailModel) || null"
-            [attr.aria-describedby]="
-              faults.text('new-email', emailModel, 'x') ? 'new-email-error' : null
-            "
-          />
-          <p
-            class="field-error"
-            id="new-email-error"
-            role="alert"
-            *ngIf="
-              faults.text(
-                'new-email',
-                emailModel,
-                'Enter a full email address, like you@example.com.'
-              ) as text
-            "
-          >
-            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
-          </p>
-        </div>
-        <button [disabled]="busy() || emailForm.invalid || !password">Change email</button>
-      </form>
-    </section>
-    <section>
-      <h2>Signed-in devices</h2>
-      <p *ngIf="!sessions().length">
-        This sign-in predates device tracking. Sign out and sign in again to track this device.
-      </p>
-      <article class="account-session" *ngFor="let session of sessions(); trackBy: trackSession">
-        <div>
-          <strong>{{ session.current ? 'This device' : 'Another device' }}</strong>
-          <p class="device-label">{{ session.deviceLabel || 'Unknown browser' }}</p>
-          <p>Last active {{ session.lastUsedAt | date: 'medium' }}</p>
-        </div>
-        <button type="button" (click)="revoke(session)" [disabled]="busy()">Sign out</button>
-      </article>
-      <button type="button" (click)="signOutAll()" [disabled]="busy()">Sign out everywhere</button>
-    </section>
-    <app-account-safety />
-    <section class="account-danger">
-      <h2>Delete account</h2>
-      <p>
-        This permanently removes your collections, decks, profile and forum contributions. Shared
-        game history may remain. This cannot be undone.
-      </p>
-      <form #deletion="ngForm" (ngSubmit)="deleteAccount()">
-        <div class="field-group">
-          <label class="field-label" for="delete-password">Current password</label>
-          <input
-            id="delete-password"
-            name="deletePassword"
-            type="password"
-            [(ngModel)]="deletePassword"
-            (ngModelChange)="faults.changed('delete-password')"
-            required
-            maxlength="128"
-            autocomplete="current-password"
-            [attr.aria-invalid]="faults.bad('delete-password') || null"
-            [attr.aria-describedby]="
-              faults.text('delete-password') ? 'delete-password-error' : null
-            "
-          />
-          <p
-            class="field-error"
-            id="delete-password-error"
-            role="alert"
-            *ngIf="faults.text('delete-password') as text"
-          >
-            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
-          </p>
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="delete-confirmation"
-            >Type {{ me.username }} to confirm</label
-          >
-          <input
-            id="delete-confirmation"
-            name="deleteConfirmation"
-            [(ngModel)]="deleteConfirmation"
-            #confirmationModel="ngModel"
-            required
-            autocomplete="off"
-            [attr.aria-invalid]="
-              faults.bad('delete-confirmation', confirmation(confirmationModel, me.username)) ||
-              null
-            "
-            [attr.aria-describedby]="
-              faults.text('delete-confirmation', confirmation(confirmationModel, me.username), 'x')
-                ? 'delete-confirmation-error'
-                : null
-            "
-          />
-          <p
-            class="field-error"
-            id="delete-confirmation-error"
-            role="alert"
-            *ngIf="
-              faults.text(
-                'delete-confirmation',
-                confirmation(confirmationModel, me.username),
-                'Type ' + me.username + ' exactly, capitals included.'
-              ) as text
-            "
-          >
-            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ text }}</span>
-          </p>
-        </div>
-        <button [disabled]="busy() || deletion.invalid || deleteConfirmation !== me.username">
-          Delete my account
+        <button
+          type="button"
+          class="account-button change-username"
+          aria-label="Change username"
+          [appNeedsConnection]="false"
+          (click)="window.set('username')"
+        >
+          Change
         </button>
-      </form>
+      </div>
+      <div class="account-row">
+        <div class="account-text is-field">
+          <p class="account-meta">Email</p>
+          <div class="account-value">
+            <strong>{{ me.email }}</strong>
+            @if (me.emailVerified && !verification()) {
+              <span class="verification-status is-verified"
+                ><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Verified</span
+              >
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="account-button change-email"
+          aria-label="Change email"
+          [appNeedsConnection]="false"
+          (click)="window.set('email')"
+        >
+          Change
+        </button>
+      </div>
+      @if (verification()) {
+        <div #verificationRow class="account-row" id="email-verification" tabindex="-1">
+          <div class="account-text is-field">
+            <p class="account-meta">Verification</p>
+            <div>
+              <p class="verification-status" role="status" [class.is-verified]="me.emailVerified">
+                <i
+                  class="bi"
+                  [class.bi-patch-check-fill]="me.emailVerified"
+                  [class.bi-envelope-exclamation]="!me.emailVerified"
+                  aria-hidden="true"
+                ></i>
+                {{ me.emailVerified ? 'Verified' : 'Not verified' }}
+              </p>
+              @if (!me.emailVerified) {
+                <p class="account-meta">We sent a six-digit code to your email.</p>
+              }
+            </div>
+          </div>
+          @if (!me.emailVerified) {
+            <button
+              type="button"
+              class="account-button is-primary enter-code"
+              [appNeedsConnection]="false"
+              (click)="window.set('code')"
+            >
+              Enter code
+            </button>
+          }
+        </div>
+      }
+      <div class="account-row">
+        <div class="account-text is-field">
+          <p class="account-meta">Password</p>
+          <strong><span aria-hidden="true">••••••••••</span></strong>
+        </div>
+        <button
+          type="button"
+          class="account-button change-password"
+          aria-label="Change password"
+          [appNeedsConnection]="false"
+          (click)="window.set('password')"
+        >
+          Change
+        </button>
+      </div>
     </section>
-  </ng-container>
+
+    <app-account-visibility />
+    <app-account-devices [sessions]="sessions()" (changed)="load()" />
+    <app-account-safety />
+
+    <section class="account-card account-danger" aria-labelledby="delete-title">
+      <div class="account-row">
+        <div class="account-text">
+          <h2 id="delete-title">Delete account</h2>
+          <p class="account-meta">
+            Removes your collections, decks, profile and forum posts for good.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="account-button is-danger delete-account"
+          aria-label="Delete account"
+          [appNeedsConnection]="false"
+          (click)="window.set('delete')"
+        >
+          Delete
+        </button>
+      </div>
+    </section>
+
+    @switch (window()) {
+      @case ('username') {
+        <app-username-dialog (closed)="window.set(null)" />
+      }
+      @case ('password') {
+        <app-password-dialog (closed)="window.set(null)" />
+      }
+      @case ('email') {
+        <app-email-dialog (closed)="window.set(null)" />
+      }
+      @case ('code') {
+        <app-code-dialog [email]="me.email" (verified)="verified()" (closed)="window.set(null)" />
+      }
+      @case ('delete') {
+        <app-delete-dialog [username]="me.username" (closed)="window.set(null)" />
+      }
+    }
+  } @else if (loadReason() === null) {
+    <p class="account-loading" role="status">Loading your account…</p>
+  }
 </div>

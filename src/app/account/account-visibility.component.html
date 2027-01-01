@@ -1,0 +1,90 @@
+<section #card class="account-card" aria-labelledby="visibility-title">
+  <h2 id="visibility-title">What others can see</h2>
+
+  <div class="account-row is-top">
+    <div class="account-text">
+      <strong id="decks-title">Decks on my profile</strong>
+      <p class="account-meta" id="decks-about">
+        Deck lists, deck counts, commanders and deck activity. Decks you posted in the forum stay
+        public until you unpublish them.
+      </p>
+    </div>
+    @if (decks.on() !== null) {
+      <button
+        id="deck-privacy"
+        type="button"
+        class="ctl-switch"
+        role="switch"
+        aria-labelledby="decks-title"
+        [attr.aria-checked]="decks.on()"
+        [appNeedsConnection]="false"
+        (click)="decks.toggle()"
+      >
+        <span class="ctl-switch-track" aria-hidden="true"
+          ><span class="ctl-switch-knob"></span
+        ></span>
+      </button>
+    }
+    <p class="account-error" role="alert">{{ decks.error() }}</p>
+    @if (decks.on() === null) {
+      @if (decks.loadReason() === null) {
+        <p class="account-meta" role="status">Loading privacy settings…</p>
+      } @else {
+        <app-load-error
+          inline
+          heading="Privacy settings didn't load"
+          [failure]="decks.loadReason()"
+          [busy]="decks.loading()"
+          [focusTarget]="card"
+          focusNew="#deck-privacy"
+          (action)="decks.load()"
+        />
+      }
+    }
+  </div>
+
+  <div class="account-row is-top">
+    <div class="account-text">
+      <strong id="collection-title">Collection summary</strong>
+      <p class="account-meta">
+        <span id="collection-about"
+          >Counts by color, type, rarity, set, finish and mana value. Never card names, notes,
+          prices or value.</span
+        >
+        <a class="account-link" routerLink="/account/sharing">See what is shared</a>
+      </p>
+    </div>
+    @if (collection.on() !== null) {
+      <button
+        id="collection-summary"
+        type="button"
+        class="ctl-switch"
+        role="switch"
+        aria-labelledby="collection-title"
+        [attr.aria-checked]="collection.on()"
+        [appNeedsConnection]="false"
+        (click)="collection.toggle()"
+      >
+        <span class="ctl-switch-track" aria-hidden="true"
+          ><span class="ctl-switch-knob"></span
+        ></span>
+      </button>
+    }
+    <p class="account-error" role="alert">{{ collection.error() }}</p>
+    @if (collection.on() === null) {
+      @if (collection.loadReason() === null) {
+        <p class="account-meta" role="status">Loading your sharing setting…</p>
+      } @else {
+        <app-load-error
+          inline
+          heading="Your sharing setting didn't load"
+          [failure]="collection.loadReason()"
+          [busy]="collection.loading()"
+          [focusTarget]="card"
+          focusNew="#collection-summary"
+          (action)="collection.load()"
+        />
+      }
+    }
+  </div>
+</section>

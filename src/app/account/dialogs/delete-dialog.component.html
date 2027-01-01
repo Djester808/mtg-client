@@ -1,0 +1,47 @@
+<app-account-dialog
+  heading="Delete account"
+  submitLabel="Delete my account"
+  tone="danger"
+  [busy]="busy()"
+  [message]="faults.formText()"
+  (submitted)="submit()"
+  (closed)="closed.emit()"
+>
+  <p class="account-lead">
+    This permanently removes your collections, decks, profile and forum contributions. Shared game
+    history may remain. This cannot be undone.
+  </p>
+  <div class="field-group">
+    <label class="field-label" for="delete-password">Current password</label>
+    <input
+      id="delete-password"
+      name="deletePassword"
+      type="password"
+      class="account-field"
+      [formControl]="password.control"
+      required
+      maxlength="128"
+      autocomplete="current-password"
+      autofocus
+      [attr.readonly]="busy() ? '' : null"
+      [attr.aria-invalid]="bad(password)"
+      aria-describedby="delete-password-note"
+    />
+    <app-field-note id="delete-password-note" [error]="error(password)" />
+  </div>
+  <div class="field-group">
+    <label class="field-label" for="delete-confirmation">Type {{ username }} to confirm</label>
+    <input
+      id="delete-confirmation"
+      name="deleteConfirmation"
+      class="account-field"
+      [formControl]="confirmation.control"
+      required
+      autocomplete="off"
+      [attr.readonly]="busy() ? '' : null"
+      [attr.aria-invalid]="bad(confirmation)"
+      aria-describedby="delete-confirmation-note"
+    />
+    <app-field-note id="delete-confirmation-note" [error]="error(confirmation)" />
+  </div>
+</app-account-dialog>
