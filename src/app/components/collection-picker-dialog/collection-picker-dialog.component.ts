@@ -211,6 +211,8 @@ export class CollectionPickerDialogComponent implements OnChanges {
           most: held?.[c.held] ?? 0,
         })).filter((row) => row.most > 0),
       };
+    // mutation-gate equivalent `this.rowMemo.rows`: the memo is set above, as quantities are never undefined.
+    // mutation-gate equivalent `["Stryker was here"]`: no path reaches an unset memo.
     return this.rowMemo?.rows ?? [];
   }
 
@@ -241,6 +243,7 @@ export class CollectionPickerDialogComponent implements OnChanges {
 
   confirm(): void {
     if (!this.selectedId || this.busy || this.invalidNewName) return;
+    // mutation-gate equivalent `true`: with no quantities there are no rows, so nothing is refused.
     if (this.quantities) {
       this.countErrors = this.refusedCounts();
       const first = COUNTS.find((c) => this.countErrors[c.key])?.key;

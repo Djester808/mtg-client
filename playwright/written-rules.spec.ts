@@ -196,6 +196,17 @@ const SCREENS: Record<string, Screen> = {
     scope: '[role=dialog]',
     open: binder('Filters'),
   },
+  'bulk editor': {
+    menus: of('app-collection-bulk-tools', 'Condition'),
+    scope: '.bulk-panel',
+    open: async (page, context) => {
+      await binder()(page, context);
+      await page.locator('.collection-select').press('Enter');
+      await page.locator('.tile-select').first().press('Space');
+      await page.locator('.select-edit-btn').press('Enter');
+      await page.locator('.bulk-panel').getByRole('tab', { name: 'Set condition' }).click();
+    },
+  },
   'Import cards': {
     menus: of('app-collection-import', 'File format'),
     scope: '[role=dialog]',
@@ -471,53 +482,8 @@ async function faults(
   return found;
 }
 
-// Broken on master on 2027-01-01, and repaired by no open pull request: these buttons are
-// wider than 240 px at 200% text. Several hosts let the limit grow with the text on purpose,
-// which the written rule does not say. A new name here fails, and so does a repaired one that
-// is still listed: the list only gets shorter.
-const WIDE_AT_200: Record<string, string[]> = {
-  'se-375 Filters': ['Set', 'Location', 'Language', 'Tag'],
-  'desktop-1280 Filters': ['Set', 'Location', 'Language', 'Tag'],
-  'se-375 New Deck': ['Format'],
-  'desktop-1280 New Deck': ['Format'],
-  'se-375 explore': ['Search for', 'Sort'],
-  'desktop-1280 explore': [
-    'Search for',
-    'Sort',
-    'Direction',
-    'View',
-    'Group by',
-    'Color identity',
-    'Rarity',
-    'Type',
-  ],
-  'se-375 directory': ['Search for', 'Sort'],
-  'desktop-1280 directory': [
-    'Search for',
-    'Color match',
-    'Sort',
-    'Direction',
-    'Page size',
-    'View',
-    'Group by',
-    'Color identity',
-    'Rarity',
-    'Type',
-  ],
-  'desktop-1280 Build': ['Sort'],
-  'se-375 commander page': ['Deck variant', 'Sort'],
-  'desktop-1280 commander page': [
-    'Deck variant',
-    'Sort',
-    'Direction',
-    'View',
-    'Group by',
-    'Color identity',
-    'Rarity',
-    'Type',
-    'Section',
-  ],
-};
+// Buttons wider than 240 px at 200% text, by "<project> <screen>". None is left: a new one fails.
+const WIDE_AT_200: Record<string, string[]> = {};
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(!PROJECTS.includes(info.project.name), 'measured at 375 and 1280 only');
@@ -566,6 +532,8 @@ interface Suggestions {
   today: number;
   /** Leaves the list with nothing to show, after `open`. */
   empty: (page: Page) => Promise<unknown>;
+  /** Where the list puts its one line for having nothing to show, if it has one. */
+  line?: string;
 }
 
 /** The lines of text a list shows: 0 when it is not on screen. */
@@ -612,10 +580,27 @@ async function set(page: Page, selector: string, state: Record<string, unknown>)
 const NAMES = ['Spellstutter Sprite', 'Island'];
 
 const SUGGESTIONS: Record<string, Suggestions> = {
+  'bulk tag': {
+    host: 'app-suggest-field',
+    list: 'app-suggest-field .suggestions',
+    today: 8.5,
+    line: 'app-suggest-field .line',
+    empty: (page) => page.locator('app-suggest-field input').fill('zzzz'),
+    open: async (page, context) => {
+      await binder()(page, context);
+      await page.route('**/api/collections/*/filter-choices', (r) =>
+        r.fulfill({ json: { tags: ['Ramp'], sets: [], languages: ['en'] } }),
+      );
+      await page.locator('.collection-select').press('Enter');
+      await page.locator('.tile-select').first().press('Space');
+      await page.locator('.select-edit-btn').press('Enter');
+      await page.locator('app-suggest-field input').fill('r');
+    },
+  },
   'binder search': {
     host: 'app-binder-search',
     list: 'app-binder-search .suggestions',
-    today: 8.1,
+    today: 8.5,
     empty: (page) => page.locator('app-binder-search input').fill('zzzz'),
     open: async (page, context) => {
       await binder()(page, context);
@@ -672,20 +657,15 @@ const SUGGESTIONS: Record<string, Suggestions> = {
 
 test('every component that draws a suggestion list has a test here', ({}, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'reads the source, once');
-  const listed = [
-    ...Object.values(SUGGESTIONS).map((s) => s.host),
-    'app-collection-bulk-tools',
-    'app-select-menu',
-  ];
+  const listed = [...Object.values(SUGGESTIONS).map((s) => s.host), 'app-select-menu'];
   expect(listed.sort()).toEqual(
     hostsWith(/<datalist\b|role="listbox"|class="([^"]* )?(suggestions|[\w-]+-(sugg|hist)-menu)"/),
   );
 });
 
-// The one datalist left breaks the rule. #455 replaces it: delete this entry then.
-test('the only datalist is the bulk tag one', ({}, info) => {
+test('no template draws a datalist', ({}, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'reads the source, once');
-  expect(hostsWith(/<datalist\b/)).toEqual(['app-collection-bulk-tools']);
+  expect(hostsWith(/<datalist\b/)).toEqual([]);
 });
 
 test('the row and line counts tell a kept rule from a broken one', async ({
@@ -713,16 +693,18 @@ test('the row and line counts tell a kept rule from a broken one', async ({
   expect(await linesShown(list)).toBeGreaterThan(1);
 });
 
-// No suggestion list has a loading, empty or failed line on master: an empty one is hidden.
-// These hold that state, so the day a line appears the test fails and must assert one line.
+// Only the shared suggestion field has a loading, empty or failed line: the other lists are hidden
+// when empty. These hold that state, so the day a line appears the test fails and must assert one.
 for (const [id, suggestion] of Object.entries(SUGGESTIONS)) {
-  test(id + ' shows no empty line today', async ({ page, context }, info) => {
+  test(id + ' shows its empty line, or none today', async ({ page, context }, info) => {
     test.skip(info.project.name !== 'desktop-1280', 'measured with the lists');
     await suggestion.open(page, context);
     const list = page.locator(suggestion.list).first();
     await expect(list).toBeVisible();
     await suggestion.empty(page);
     await expect.poll(() => linesShown(list)).toBe(0);
+    if (suggestion.line)
+      await expect.poll(() => linesShown(page.locator(suggestion.line!))).toBe(1);
   });
 }
 
@@ -744,21 +726,18 @@ for (const [state, answer] of Object.entries({
 }
 
 for (const [id, suggestion] of Object.entries(SUGGESTIONS)) {
-  test(
-    id + ' shows the rows it did on 2027-01-01, not 8 and a half',
-    async ({ page, context }, info) => {
-      test.skip(
-        info.project.name !== 'desktop-1280',
-        'a phone list also keeps clear of the keyboard',
-      );
-      await suggestion.open(page, context);
-      const list = page.locator(suggestion.list).first();
-      await expect(list).toBeVisible();
-      await settle(page);
-      // Thirty copies of the first row: the limit is a matter of style, not of this data.
-      const rows = await rowsShown(list);
-      // Today's number, which is a break: a repair, or a further slip, fails here.
-      expect(Math.abs(rows - suggestion.today), `${rows} rows`).toBeLessThan(0.2);
-    },
-  );
+  test(id + ' shows the rows it did on 2027-01-01', async ({ page, context }, info) => {
+    test.skip(
+      info.project.name !== 'desktop-1280',
+      'a phone list also keeps clear of the keyboard',
+    );
+    await suggestion.open(page, context);
+    const list = page.locator(suggestion.list).first();
+    await expect(list).toBeVisible();
+    await settle(page);
+    // Thirty copies of the first row: the limit is a matter of style, not of this data.
+    const rows = await rowsShown(list);
+    // Today's number, which is a break: a repair, or a further slip, fails here.
+    expect(Math.abs(rows - suggestion.today), `${rows} rows`).toBeLessThan(0.2);
+  });
 }

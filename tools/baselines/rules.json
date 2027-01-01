@@ -90,7 +90,7 @@
     "src/app/components/card-prices-panel/card-prices-panel.component.html": 2,
     "src/app/components/card-scanner/card-scanner.component.html": 3,
     "src/app/components/card-search-panel/card-search-panel.component.html": 3,
-    "src/app/components/collection-bulk-tools/collection-bulk-tools.component.html": 3,
+    "src/app/components/collection-bulk-tools/collection-bulk-tools.component.html": 2,
     "src/app/components/collection-filters/collection-filters.component.html": 2,
     "src/app/components/collection-import/collection-import.component.html": 1,
     "src/app/components/collection-tools/collection-tools.component.html": 1,
