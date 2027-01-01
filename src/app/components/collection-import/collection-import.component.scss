@@ -309,15 +309,22 @@ app-select-menu {
   flex: 0 0 auto;
 }
 
+// The fix has its own line under the card's name: beside it a 260 px field and its button do
+// not both fit (MtgEngine#889).
+.import-fix {
+  flex-basis: 100%;
+}
+
 // The name stays readable at large text: the button drops under the field instead of
 // squeezing it (MtgEngine#998).
 .import-fix .import-field {
   margin-top: 0;
   flex-basis: 16ch;
 
-  // A name field is 260 px on a desktop; a phone fills the line (MtgEngine#889).
+  // A name field is at most 260 px on a desktop; a phone fills the line (MtgEngine#889). A cap,
+  // not a basis: the button wraps under the field only where 16ch no longer fits beside it.
   @include from($bp-phone) {
-    flex: 0 1 calc(260px * var(--text-scale, 1));
+    max-width: calc(260px * var(--text-scale, 1));
   }
 }
 
