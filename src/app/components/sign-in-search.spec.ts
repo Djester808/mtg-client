@@ -197,8 +197,9 @@ describe('A search that needs sign-in', () => {
     keys.forEach((k) => localStorage.setItem(k, '{}'));
     return {
       token,
-      left: () => {
-        TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+      left: (throughHttp = true) => {
+        if (throughHttp)
+          TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
         const kept = keys.map((k) => localStorage.getItem(k));
         keys.forEach((k) => localStorage.removeItem(k));
         return kept;
@@ -210,8 +211,13 @@ describe('A search that needs sign-in', () => {
     const drafts = draftsOfTwo();
     // A second tab signs somebody else in.
     saveAuth(drafts.token('you'), 'you');
+    const sent = spyOn(window, 'fetch').and.resolveTo(new Response(null, { status: 204 }));
     TestBed.inject(Store).dispatch(AuthActions.logout());
-    expect(drafts.left()).toEqual([null, '{}', '{}']);
+    // The cookie is theirs: the sign-out goes without it, as the page's account (MtgEngine#1206).
+    const init = sent.calls.mostRecent().args[1]!;
+    expect(init.credentials).toBe('omit');
+    expect(init.headers).toEqual({ Authorization: 'Bearer ' + drafts.token('me') });
+    expect(drafts.left(false)).toEqual([null, '{}', '{}']);
   });
 
   it('keeps the report draft where a session ends by itself', () => {
