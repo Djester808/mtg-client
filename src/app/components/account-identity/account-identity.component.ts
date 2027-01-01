@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { AccountApiService } from '../../services/account-api.service';
+import { sameSession } from '../../services/auth-storage';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { describeHttpError, loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
@@ -29,6 +31,7 @@ export class AccountIdentityComponent implements OnInit {
   constructor(
     private api: AccountApiService,
     private store: Store,
+    private page: OwnerDraftsService,
   ) {}
   ngOnInit() {
     this.loadPrivacy();
@@ -74,11 +77,13 @@ export class AccountIdentityComponent implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.faults.clear();
+    const asked = this.page.token();
     this.api.changeUsername(this.username.trim(), this.password).subscribe({
       next: () => {
         this.password = '';
         this.busy.set(false);
-        this.store.dispatch(AuthActions.logout());
+        // A late answer must not end a sign-in made since.
+        if (sameSession(this.page.token(), asked)) this.store.dispatch(AuthActions.logout());
       },
       error: (e) => {
         this.busy.set(false);

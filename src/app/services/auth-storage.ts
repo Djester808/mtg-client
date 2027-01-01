@@ -22,6 +22,23 @@ export function ownerOf(read: () => string | null): string | null {
     return null;
   }
 }
+/**
+ * The account and the server sign-in a token belongs to: a renewal keeps both, a new sign-in
+ * does not. A token that names no sign-in stands only for itself.
+ */
+function sessionOf(token: string | null): string | null {
+  const account = ownerOf(() => token);
+  if (account === null) return token;
+  const { session } = JSON.parse(atob(token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  return typeof session === 'string' ? account + ' ' + session : token;
+}
+/**
+ * The one answer to "may what was asked then sign this page out now": only while the page
+ * still shows the account and the sign-in that asked (MtgEngine#1206).
+ */
+export function sameSession(shown: string | null, asked: string | null): boolean {
+  return sessionOf(shown) === sessionOf(asked);
+}
 export function rememberSession(): boolean {
   return sessionStorage.getItem('auth_session_only') !== 'true';
 }

@@ -55,10 +55,14 @@ export class OwnerDraftsService {
       // A browser that refuses its storage kept no draft in it.
     }
   }
-  /** The account this page shows, whatever another tab stored since. */
-  owner(): string | null {
+  /** The token of the session this page shows, whatever another tab stored since. */
+  token(): string | null {
     // With no session state at all (a test of one part), the stored token is all there is.
-    return ownerOf(() => (this.page ? this.page.token : storedAuth('auth_token')));
+    return this.page ? this.page.token : storedAuth('auth_token');
+  }
+  /** The account this page shows. */
+  owner(): string | null {
+    return ownerOf(() => this.token());
   }
   /** Where a draft of this page's account is kept; null when nobody is signed in. */
   key(scope: string, id: string): string | null {

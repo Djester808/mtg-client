@@ -39,18 +39,21 @@ describe('DeckApiService writes', () => {
       .toBe('Bearer ' + jwt('ann'));
   });
 
-  for (const [after, sessionThen, asked] of [
+  const claims = (sub: string, session: string, renewal = '') =>
+    'x.' + btoa(JSON.stringify({ sub, session })) + '.x' + renewal;
+  for (const [after, then, asked] of [
     ['the page signed out', null, 0],
-    ['another account signed in on the page', 'bob', 0],
-    ['the page still shows the sender', 'ann', 1],
+    ['another account signed in on the page', claims('bob', 'bob-1'), 0],
+    ['the same account signed in again', claims('ann', 'ann-2'), 0],
+    ['the page still shows the sender', claims('ann', 'ann-1'), 1],
+    ['the sender’s token has been renewed', claims('ann', 'ann-1', '2'), 1],
   ] as const)
     it('signs out for a refused suggestion stream only while ' + after + ' says so', async () => {
-      const jwt = (sub: string) => 'x.' + btoa(JSON.stringify({ sub })) + '.x';
       const store = TestBed.inject(MockStore);
-      store.setState({ auth: { token: jwt('ann'), username: 'Ann' } });
+      store.setState({ auth: { token: claims('ann', 'ann-1'), username: 'Ann' } });
       const dispatch = spyOn(store, 'dispatch');
       spyOn(window, 'fetch').and.callFake(() => {
-        store.setState({ auth: { token: sessionThen && jwt(sessionThen), username: sessionThen } });
+        store.setState({ auth: { token: then, username: then && 'x' } });
         return Promise.resolve(new Response(null, { status: 401 }));
       });
       await new Promise<void>((done) =>

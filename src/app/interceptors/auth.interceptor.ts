@@ -6,7 +6,7 @@ import { AuthActions } from '../store/auth/auth.actions';
 import { selectToken, selectUsername } from '../store/auth/auth.selectors';
 import { AuthRefreshService } from '../services/auth-refresh.service';
 import { SignInReturn } from '../services/sign-in-return.service';
-import { ownerOf } from '../services/auth-storage';
+import { sameSession } from '../services/auth-storage';
 
 const signed = (request: HttpRequest<unknown>, token: string) =>
   request.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
@@ -57,10 +57,9 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
         catchError((failure) => {
           if (!(failure instanceof HttpErrorResponse && failure.status === 401))
             return throwError(() => failure);
-          // One refusal reaches every waiting request. Only a page that still shows the sender
-          // signs out.
-          const shows = session().token;
-          if (shows && ownerOf(() => shows) === ownerOf(() => sent.token))
+          // One refusal reaches every waiting request. Only a page that still shows the sender's
+          // session signs out.
+          if (sameSession(session().token, sent.token))
             store.dispatch(AuthActions.logout(true, sent.user ?? undefined));
           // null: ask again as a guest.
           return read ? of(null) : throwError(() => failure);

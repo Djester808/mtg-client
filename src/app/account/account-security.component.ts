@@ -9,6 +9,8 @@ import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, forkJoin } from 'rxjs';
 import { AccountApiService, AccountDetails, AccountSession } from '../services/account-api.service';
+import { sameSession } from '../services/auth-storage';
+import { OwnerDraftsService } from '../services/owner-drafts.service';
 import { AuthActions } from '../store/auth/auth.actions';
 import { describeHttpError, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
@@ -48,6 +50,7 @@ export class AccountSecurityComponent implements OnInit {
   constructor(
     private api: AccountApiService,
     private store: Store,
+    private page: OwnerDraftsService,
   ) {}
   ngOnInit() {
     this.load();
@@ -86,6 +89,7 @@ export class AccountSecurityComponent implements OnInit {
     this.error.set('');
     this.faults.clear();
     this.notice.set('');
+    const asked = this.page.token();
     request.subscribe({
       next: () => {
         this.busy.set(false);
@@ -93,8 +97,10 @@ export class AccountSecurityComponent implements OnInit {
         this.password = '';
         this.newPassword = '';
         this.deletePassword = '';
-        if (signOut) this.store.dispatch(AuthActions.logout());
-        else if (reload) this.load();
+        // A late answer must not end a sign-in made since.
+        if (signOut) {
+          if (sameSession(this.page.token(), asked)) this.store.dispatch(AuthActions.logout());
+        } else if (reload) this.load();
       },
       error: (error) => {
         this.busy.set(false);
