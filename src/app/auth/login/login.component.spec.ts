@@ -4,6 +4,7 @@ import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { provideRouter } from '@angular/router';
 import { LoginComponent } from './login.component';
 import { AuthActions } from '../../store/auth/auth.actions';
+import { SignOutService } from '../../services/sign-out.service';
 describe('Login persistence choice', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({
@@ -38,6 +39,25 @@ describe('Login persistence choice', () => {
     c.submit();
     expect(document.activeElement).toBe(host.querySelector('#username'));
     host.remove();
+  });
+
+  it('says once why the last change signed the account out (MtgEngine#1200)', () => {
+    const signOut = TestBed.inject(SignOutService);
+    spyOn(TestBed.inject(MockStore), 'dispatch');
+    signOut.after(signOut.asked(), 'Password changed. Sign in again.');
+    const draw = () => {
+      const fixture = TestBed.createComponent(LoginComponent);
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    };
+    const first = draw();
+    const note = first.querySelector('#sign-out-note')!;
+    expect(note.textContent!.trim()).toBe('Password changed. Sign in again.');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(first.querySelector('h1')!.getAttribute('aria-describedby')).toBe('sign-out-note');
+    const second = draw();
+    expect(second.querySelector('#sign-out-note')).toBeNull();
+    expect(second.querySelector('h1')!.hasAttribute('aria-describedby')).toBeFalse();
   });
 
   /** The page with both fields filled, sent once, and the store answering `sentence`. */

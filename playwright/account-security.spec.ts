@@ -159,6 +159,26 @@ test('a window keeps the keyboard, empties on close and closes on Back', async (
   await expect(page.locator('#current-password'), 'the password is gone').toHaveValue('');
 });
 
+test('a window keeps the steps: 16 between blocks, 6 under a label, 8 between buttons', async ({
+  page,
+  context,
+}) => {
+  await open(page, context);
+  await page.locator('.change-password').click();
+  await settle(page);
+  const gaps = await page.getByRole('dialog').evaluate((dialog) => {
+    const box = (selector: string) => dialog.querySelector(selector)!.getBoundingClientRect();
+    const round = Math.round;
+    return {
+      leadToLabel: round(box('label[for=current-password]').top - box('.account-lead').bottom),
+      labelToField: round(box('#current-password').top - box('label[for=current-password]').bottom),
+      fieldToLabel: round(box('label[for=new-password]').top - box('#current-password').bottom),
+      betweenButtons: round(box('.account-submit').left - box('.account-cancel').right),
+    };
+  });
+  expect(gaps).toEqual({ leadToLabel: 16, labelToField: 6, fieldToLabel: 16, betweenButtons: 8 });
+});
+
 test('a press with nothing typed marks the first field and sends nothing', async ({
   page,
   context,
