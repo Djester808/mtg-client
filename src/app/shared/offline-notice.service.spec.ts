@@ -79,7 +79,8 @@ describe('OfflineNoticeService', () => {
   });
 
   it('says when the lists on screen were saved, and that the device is offline', () => {
-    const savedAt = new Date(2026, 11, 14, 9, 30).getTime();
+    // This year's date, or the line names the year as the next test expects (MtgEngine#1197).
+    const savedAt = new Date(new Date().getFullYear(), 11, 14, 9, 30).getTime();
     const time = new Date(savedAt)
       .toLocaleString(undefined, {
         month: 'short',
