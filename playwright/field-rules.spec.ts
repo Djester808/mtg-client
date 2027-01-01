@@ -1271,7 +1271,10 @@ for (const screen of ['binder', 'deck'] as const) {
       await openRoute(page, context, SCREENS.find((s) => s.id === 'deck-detail')!);
     }
     await textScale(page, 2);
-    await page.getByRole('button', { name: /^View:/ }).first().click();
+    await page
+      .getByRole('button', { name: /^View:/ })
+      .first()
+      .click();
     const view = page.getByRole('dialog', { name: 'View', exact: true });
     await expect(view).toBeVisible();
     await settle(page);
