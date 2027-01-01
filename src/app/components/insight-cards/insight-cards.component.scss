@@ -110,7 +110,8 @@ button[aria-disabled='true'] {
     flex-basis: max(280px, 30%);
   }
   :host(.compact) article {
-    flex-basis: max(280px, 22%);
+    // The wide deck drawer asks for its own narrower card (MtgEngine#1159).
+    flex-basis: var(--insight-basis, max(280px, 22%));
   }
 }
 // A long list of card names can make the row very tall. Only cap the vertical plot:

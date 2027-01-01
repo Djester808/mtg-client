@@ -37,6 +37,7 @@ import { DeckViewState } from '../deck-detail/deck-view-state';
 import { DeckLegalityService } from '../deck-legality.service';
 import { DeckStatsService } from '../deck-stats.service';
 import { balanceCard, deckCards, deckChoice } from './deck-insights';
+import { PanelWidthButtonComponent } from '../deck-insights-tabs/panel-width-button.component';
 
 @Component({
   selector: 'app-deck-insights',
@@ -50,11 +51,17 @@ import { balanceCard, deckCards, deckChoice } from './deck-insights';
     ChartMarkDirective,
     PieChartComponent,
     SplitBarComponent,
+    PanelWidthButtonComponent,
   ],
   templateUrl: './deck-insights.component.html',
   styleUrls: ['./deck-insights.component.scss'],
+  host: { '[class.wide]': 'wide()' },
 })
 export class DeckInsightsComponent {
+  /** The drawer is drawn wide; `expanded` is what its button says. */
+  readonly wide = input(false);
+  readonly expanded = input(false);
+  readonly widthToggle = output<void>();
   readonly deck = input.required<DeckDetailDto>();
   readonly selection = input.required<ReturnType<DeckViewState['insights']>>();
   readonly showPrices = input.required<boolean>();

@@ -2,7 +2,8 @@
   border: 1px solid var(--border-dim);
   border-radius: var(--ctl-radius);
   background: var(--bg-surface);
-  padding: 16px;
+  // The wide deck drawer tightens both, to stand two rows of cards (MtgEngine#1159).
+  padding: var(--insight-pad, 16px);
 }
 @mixin article {
   @include frame;
@@ -10,7 +11,7 @@
   flex-direction: column;
   min-width: 0;
   flex: 1 1 100%;
-  gap: 12px;
+  gap: var(--insight-gap, 12px);
 }
 @mixin title {
   margin: 0;

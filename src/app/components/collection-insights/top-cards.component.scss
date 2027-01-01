@@ -157,16 +157,16 @@ li:only-child {
 // the right edge. The cap keeps the value near its name where the card is wide.
 ol.rows {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--rank-gap, var(--space-2));
   max-width: 30em;
   li {
     display: grid;
-    grid-template-columns: 72px minmax(0, 1fr) auto;
+    grid-template-columns: var(--top-art, 72px) minmax(0, 1fr) auto;
     align-items: center;
     column-gap: 12px;
   }
   li .art {
-    width: 72px;
+    width: var(--top-art, 72px);
   }
   li > div {
     min-width: 0;
@@ -187,7 +187,7 @@ ol.rows {
   // Large text in a narrow panel: the value goes under the name, not beside a split word.
   @container (width < 18em) {
     li {
-      grid-template-columns: 72px minmax(0, 1fr);
+      grid-template-columns: var(--top-art, 72px) minmax(0, 1fr);
     }
     .amount {
       grid-column: 2;

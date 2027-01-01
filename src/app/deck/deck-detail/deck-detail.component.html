@@ -389,6 +389,7 @@
       showSuggestionsPanel ||
       showRefinePanel
     "
+    (obscured)="narrowPanel()"
   >
     <!-- Left: card groups -->
     <div
@@ -1142,6 +1143,7 @@
       [trapFocus]="breakpoints.isNavCollapsed()"
       [attr.aria-labelledby]="sidePanelOpen ? 'side-panel-title' : null"
       [class.is-open]="sidePanelOpen"
+      [class.is-wide]="panelWidth.wide"
       [attr.inert]="sidePanelOpen ? null : ''"
       (keydown.escape)="onDrawerKeydown($event, showManaSuggestPanel ? 'mana' : sideTab)"
     >
@@ -1200,6 +1202,9 @@
           <app-deck-insights-tabs
             *ngIf="sideTab === 'stats'"
             [active]="showManaSuggestPanel ? 'mana' : 'stats'"
+            [wide]="panelWidth.wide"
+            [widthButton]="showManaSuggestPanel && hasMainCards(deck) ? panelWidth.expanded : null"
+            (widen)="togglePanelWidth()"
             (pick)="showInsights($event)"
           />
           <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
@@ -1429,6 +1434,9 @@
               [selection]="view.insights(deck)"
               [showPrices]="showPrices"
               [group]="sortMode"
+              [wide]="panelWidth.wide"
+              [expanded]="panelWidth.expanded"
+              (widthToggle)="togglePanelWidth()"
               (changed)="onInsightFilter()"
               (opened)="openCard($event)"
               (showCards)="closeDrawer('stats')"

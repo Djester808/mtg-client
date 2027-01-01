@@ -51,9 +51,11 @@ import {
   afterNextRender,
   afterRender,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
+import { PanelWidth } from './panel-width';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DeckInsightsComponent } from '../deck-insights/deck-insights.component';
@@ -901,6 +903,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
+    this.panelWidth = new PanelWidth(host.nativeElement.ownerDocument, () => {
+      cdr.markForCheck();
+      cdr.detectChanges();
+    });
+    // A window with no room for Wide: narrow, and it stays narrow when the window grows back.
+    effect(() => {
+      if (this.breakpoints.isNavCollapsed()) {
+        this.panelWidth.reset();
+        cdr.markForCheck();
+      }
+    });
     sessionChanges(inject(ActionsSubject))
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
@@ -3388,6 +3401,23 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (hadFocus) returnFocusFromDrawer(host, drawer);
   }
 
+  /** The Insights drawer's Wide / Narrow (MtgEngine#1159). */
+  readonly panelWidth: PanelWidth;
+
+  togglePanelWidth(): void {
+    const panel = this.host.nativeElement.querySelector<HTMLElement>('.side-panel');
+    if (panel) this.panelWidth.set(panel, !this.panelWidth.expanded);
+  }
+
+  /** A card the keyboard reached is under the wide drawer (WCAG 2.4.11). */
+  narrowPanel(): void {
+    if (this.panelWidth.expanded) this.togglePanelWidth();
+  }
+
+  hasMainCards(deck: DeckDetailDto): boolean {
+    return deck.cards.some((c) => (c.board ?? 'main') === 'main');
+  }
+
   /**
    * Escape inside a drawer closes it, unless something inside it owns the key. The drawer marks
    * the key used, so the board's own Escape (free view's selection) leaves it be.
@@ -3404,6 +3434,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       return this.closeCommanderSearch();
     }
     event.preventDefault();
+    // The first Escape takes a wide drawer back to narrow, the second closes it.
+    if (this.panelWidth.expanded && (drawer === 'stats' || drawer === 'mana')) {
+      this.togglePanelWidth();
+      this.host.nativeElement
+        .querySelector<HTMLElement>('.side-panel app-panel-width-button button')
+        ?.focus({ preventScroll: true });
+      return;
+    }
     this.closeDrawer(drawer);
   }
 
@@ -3421,6 +3459,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.showManaSuggestPanel = false;
     this.showSuggestionsPanel = false;
     this.showRefinePanel = false;
+    // Every opening, and every other tab, starts narrow.
+    this.panelWidth.reset();
     this.sideTab = tab;
     this.focusCommanderId = null;
     const body = this.host.nativeElement.querySelector('.side-panel-body');

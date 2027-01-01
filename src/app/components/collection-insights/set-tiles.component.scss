@@ -23,7 +23,7 @@ app-insight-table {
   position: relative;
   // Money captions are one short line: the map needs less height, until the text grows.
   &.money {
-    height: min(300px, calc(176px * var(--text-scale, 1)));
+    height: min(300px, calc(var(--tree-money, 176px) * var(--text-scale, 1)));
   }
   [role='tooltip'] {
     inset: clamp(25%, var(--y), 75%) auto auto clamp(0px, var(--x) - 11ch, 100% - 22ch);

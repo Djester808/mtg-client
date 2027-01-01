@@ -29,6 +29,7 @@
         <button type="button" class="show" (click)="showCards.emit()">Show cards</button>
       </div>
     }
+    <app-panel-width-button class="width" [wide]="expanded()" (toggle)="widthToggle.emit()" />
   </div>
   <div class="cards">
     <app-insight-cards

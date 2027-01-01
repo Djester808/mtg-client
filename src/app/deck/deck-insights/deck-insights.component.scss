@@ -26,8 +26,47 @@
   padding: 12px;
   color: var(--text-primary);
 }
+// Wide (MtgEngine#1159): the host gives its box to the drawer's grid, so the switch, the
+// summary and Narrow make one row, and the cards scroll under it.
+:host(.wide) {
+  display: contents;
+  .summary {
+    grid-area: 1 / 2;
+    position: static;
+  }
+  .cards {
+    grid-area: 2 / 1 / auto / -1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: flex-start;
+    // The card grid's own queries ask for a `panel`, which the host no longer is.
+    container-name: insights panel;
+    --insight-basis: calc(270px * var(--text-scale, 1));
+    // Two rows of cards stand at 1600 x 900: less air, and chart rows at the 24 px
+    // pointer minimum (WCAG 2.5.8). Touch keeps its own larger targets.
+    gap: 8px;
+    padding: 8px 12px;
+    --insight-pad: 12px;
+    --insight-gap: 8px;
+    --ring-size: 76px;
+    --top-art: 56px;
+    --rank-gap: 4px;
+    --tree-money: 140px;
+    // A finger keeps the full rows; only a mouse or a pen gets the short ones.
+    @media (pointer: fine) {
+      --mark-h: 24px;
+      --balance-row: 28px;
+    }
+  }
+}
+.width {
+  grid-area: 1 / 2;
+}
 .summary {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
   align-items: center;
   padding: 6px 12px;
   border-bottom: 1px solid var(--border-dim);
@@ -51,7 +90,7 @@
 }
 .overview,
 .selection {
-  grid-area: 1/1;
+  grid-area: 1 / 1;
   min-width: 0;
   min-height: var(--ctl-h);
   display: flex;
@@ -150,7 +189,7 @@ tbody th,
 td {
   border-top: 1px solid var(--border-dim);
   padding-block: 0;
-  height: var(--ctl-h);
+  height: var(--balance-row, var(--ctl-h));
 }
 // A count and its share are one amount: the table moves under the ring before they part.
 td {
@@ -172,7 +211,7 @@ tbody th span {
   width: fit-content;
   align-items: center;
   gap: 4px;
-  min-height: var(--ctl-h);
+  min-height: var(--balance-row, var(--ctl-h));
   margin-top: -1px;
   // Room between the chosen outline and the name, outside the column's own edge.
   padding-inline: 6px;
