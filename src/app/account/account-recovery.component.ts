@@ -28,6 +28,7 @@ import { FieldFaults } from '../utils/field-faults';
             type="email"
             email
             [(ngModel)]="email"
+            (ngModelChange)="faults.changed('recovery-email')"
             #emailModel="ngModel"
             required
             maxlength="254"
@@ -66,6 +67,7 @@ import { FieldFaults } from '../utils/field-faults';
             id="reset-code"
             name="code"
             [(ngModel)]="code"
+            (ngModelChange)="faults.changed('reset-code')"
             #codeModel="ngModel"
             required
             pattern="[0-9]{6}"
@@ -92,6 +94,7 @@ import { FieldFaults } from '../utils/field-faults';
             id="reset-password"
             name="password"
             [(ngModel)]="password"
+            (ngModelChange)="faults.changed('reset-password')"
             #passwordModel="ngModel"
             type="password"
             required

@@ -667,7 +667,13 @@ body.is-dragging-card * {
     display: flex;
     align-items: flex-start;
     gap: 6px;
+    min-width: 0;
     color: var(--danger-text);
+    // An address at 200% text is wider than a phone: it breaks rather than leaving the box.
+    span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
   }
 
   // The sign-in and register column: as wide as an email address asks on a desktop, which is

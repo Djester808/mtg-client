@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
+import { HeldWhilePressed } from './held-while-pressed';
 import { describeHttpError } from './http-error.utils';
 
 /** What a form control says about itself (`NgModel` and `FormControl` both do). */
@@ -17,8 +18,15 @@ interface Typed {
 export class FieldFaults {
   private readonly answer = signal<{ field: string; text: string; refused: boolean } | null>(null);
 
+  private readonly rules = new HeldWhilePressed();
+
   clear(): void {
     this.answer.set(null);
+  }
+
+  /** The field's value changed: what the server said was about the old one. */
+  changed(field: string): void {
+    if (this.answer()?.field === field) this.clear();
   }
 
   /** A failed request, shown under `field` (the field's id). */
@@ -35,16 +43,16 @@ export class FieldFaults {
   text(field: string, typed?: Typed, rule = ''): string {
     const answer = this.answer();
     if (answer?.field === field) return answer.text;
-    return this.breaksRule(typed) ? rule : '';
+    return this.breaksRule(field, typed) ? rule : '';
   }
 
   /** Whether the field is marked wrong. A lost connection is not the field's fault. */
   bad(field: string, typed?: Typed): boolean {
     const answer = this.answer();
-    return (answer?.field === field && answer.refused) || this.breaksRule(typed);
+    return (answer?.field === field && answer.refused) || this.breaksRule(field, typed);
   }
 
-  private breaksRule(typed?: Typed): boolean {
-    return !!(typed?.touched && typed.invalid && typed.value);
+  private breaksRule(field: string, typed?: Typed): boolean {
+    return this.rules.see(field, !!(typed?.touched && typed.invalid && typed.value));
   }
 }

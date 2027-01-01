@@ -14,7 +14,7 @@
           #usernameInput="ngModel"
           name="username"
           [(ngModel)]="username"
-          (ngModelChange)="available.set(null)"
+          (ngModelChange)="available.set(null); faults.changed('new-username')"
           required
           pattern="[A-Za-z0-9_]{3,32}"
           minlength="3"
@@ -55,6 +55,7 @@
           name="password"
           type="password"
           [(ngModel)]="password"
+          (ngModelChange)="faults.changed('username-password')"
           required
           maxlength="128"
           autocomplete="current-password"

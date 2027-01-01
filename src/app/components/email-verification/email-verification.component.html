@@ -21,6 +21,7 @@
             id="verification-code"
             name="code"
             [(ngModel)]="code"
+            (ngModelChange)="faults.changed('verification-code')"
             #codeModel="ngModel"
             required
             pattern="[0-9]{6}"

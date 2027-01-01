@@ -84,6 +84,8 @@
 
 .pe-avatar-row {
   display: flex;
+  // At large text the actions go under the picture, or they run out of the card.
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   margin-top: 12px;

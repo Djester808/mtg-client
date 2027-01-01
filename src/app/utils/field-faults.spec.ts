@@ -30,6 +30,33 @@ describe('What is said under a field', () => {
     expect(faults.bad('new-email')).toBeFalse();
   });
 
+  it('drops the server answer when its own field changes, not another', () => {
+    const faults = new FieldFaults();
+    faults.say('new-username', 'That username is taken.');
+    faults.changed('current-password');
+    expect(faults.text('new-username')).toBe('That username is taken.');
+    faults.changed('new-username');
+    expect(faults.text('new-username', typed, 'The rule.')).toBe('The rule.');
+  });
+
+  it('keeps what it showed while a press is on, and catches up when it is let go', (done) => {
+    const faults = new FieldFaults();
+    const mouse = (type: string) => window.dispatchEvent(new MouseEvent(type, { button: 0 }));
+    expect(faults.text('old', typed, 'Old.')).toBe('Old.');
+    mouse('mousedown');
+    expect(faults.text('new', typed, 'New.'))
+      .withContext('not mid-press')
+      .toBe('');
+    expect(faults.text('old', { ...typed, invalid: false }, 'Old.'))
+      .withContext('nor taken away mid-press')
+      .toBe('Old.');
+    mouse('mouseup');
+    setTimeout(() => {
+      expect(faults.text('new', typed, 'New.')).toBe('New.');
+      done();
+    });
+  });
+
   it('says the field own rule only once something was typed and the field left', () => {
     const faults = new FieldFaults();
     expect(faults.text('code', typed, 'Six digits.')).toBe('Six digits.');

@@ -129,6 +129,14 @@ export class AccountSecurityComponent implements OnInit {
   signOutAll() {
     this.run(this.api.signOutAll(), 'All devices signed out.', true);
   }
+  /**
+   * The typed name against the account's, character for character: a name may hold `+` or
+   * brackets, so it is never read as a pattern.
+   */
+  confirmation(field: { touched: boolean | null }, username: string) {
+    const value = this.deleteConfirmation;
+    return { touched: field.touched, invalid: value !== username, value };
+  }
   deleteAccount() {
     if (this.deleteConfirmation !== this.account()?.username || !this.deletePassword) return;
     this.run(

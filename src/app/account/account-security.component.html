@@ -30,6 +30,7 @@
             name="currentPassword"
             type="password"
             [(ngModel)]="password"
+            (ngModelChange)="faults.changed('current-password')"
             required
             maxlength="128"
             autocomplete="current-password"
@@ -54,6 +55,7 @@
             name="newPassword"
             type="password"
             [(ngModel)]="newPassword"
+            (ngModelChange)="faults.changed('new-password')"
             #newPasswordModel="ngModel"
             required
             minlength="8"
@@ -91,6 +93,7 @@
             type="email"
             email
             [(ngModel)]="email"
+            (ngModelChange)="faults.changed('new-email')"
             #emailModel="ngModel"
             required
             maxlength="254"
@@ -148,6 +151,7 @@
             name="deletePassword"
             type="password"
             [(ngModel)]="deletePassword"
+            (ngModelChange)="faults.changed('delete-password')"
             required
             maxlength="128"
             autocomplete="current-password"
@@ -174,12 +178,14 @@
             name="deleteConfirmation"
             [(ngModel)]="deleteConfirmation"
             #confirmationModel="ngModel"
-            [pattern]="me.username"
             required
             autocomplete="off"
-            [attr.aria-invalid]="faults.bad('delete-confirmation', confirmationModel) || null"
+            [attr.aria-invalid]="
+              faults.bad('delete-confirmation', confirmation(confirmationModel, me.username)) ||
+              null
+            "
             [attr.aria-describedby]="
-              faults.text('delete-confirmation', confirmationModel, 'x')
+              faults.text('delete-confirmation', confirmation(confirmationModel, me.username), 'x')
                 ? 'delete-confirmation-error'
                 : null
             "
@@ -191,7 +197,7 @@
             *ngIf="
               faults.text(
                 'delete-confirmation',
-                confirmationModel,
+                confirmation(confirmationModel, me.username),
                 'Type ' + me.username + ' exactly, capitals included.'
               ) as text
             "
