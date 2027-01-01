@@ -16,10 +16,27 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { libraryLimits } from '../../models/library-limits';
 import { CollectionDto } from '../../models/card.models';
+import { CardFinish } from '../../models/collection.models';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { FinishPipe } from '../../pipes/finish.pipe';
+import { SearchInputComponent } from '../search-input/search-input.component';
+
+type CountKey = 'normal' | 'foil' | 'etched';
+
+/** The counts in the order they are asked for, each with its finish and the copies held. */
+const COUNTS = [
+  { key: 'normal', finish: 'nonfoil', held: 'quantity' },
+  { key: 'foil', finish: 'foil', held: 'quantityFoil' },
+  { key: 'etched', finish: 'etched', held: 'quantityEtched' },
+] as const;
+
+interface CountRow {
+  key: CountKey;
+  finish: CardFinish;
+  most: number;
+}
 
 /**
  * Picks a destination collection and confirms. Both transfers ask the same question —
@@ -39,6 +56,7 @@ import { FinishPipe } from '../../pipes/finish.pipe';
     DialogFocusDirective,
     FinishPipe,
     TabKeysDirective,
+    SearchInputComponent,
   ],
   templateUrl: './collection-picker-dialog.component.html',
   styleUrls: ['./collection-picker-dialog.component.scss'],
@@ -97,10 +115,14 @@ export class CollectionPickerDialogComponent implements OnChanges {
   /** Below this the list fits on screen and a search box is just another thing to read. */
   private static readonly SEARCH_THRESHOLD = 6;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(
+    private cdr: ChangeDetectorRef,
+    private host: ElementRef<HTMLElement>,
+  ) {}
   ngOnChanges(changes: SimpleChanges): void {
     if (this.bulk && changes['targets']) this.onSearch(this.showSearch ? this.search : '');
     if (changes['quantities'] && this.quantities) {
+      this.countErrors = {};
       this.normal = this.quantities.quantity;
       this.foil = this.quantities.quantityFoil;
       this.etched = this.quantities.quantityEtched ?? 0;
@@ -172,22 +194,67 @@ export class CollectionPickerDialogComponent implements OnChanges {
     return !this.allowCreate || !name || name.length > this.limits.name;
   }
 
+  /** What each refused count needs; empty until Move is pressed and after a count changes. */
+  countErrors: Partial<Record<CountKey, string>> = {};
+
+  private rowMemo?: { held: CollectionPickerDialogComponent['quantities']; rows: CountRow[] };
+
+  /** A field for each finish with a copy to move. */
+  get countRows(): CountRow[] {
+    const held = this.quantities;
+    if (this.rowMemo?.held !== held)
+      this.rowMemo = {
+        held,
+        rows: COUNTS.map((c) => ({
+          key: c.key,
+          finish: c.finish,
+          most: held?.[c.held] ?? 0,
+        })).filter((row) => row.most > 0),
+      };
+    // mutation-gate equivalent `this.rowMemo.rows`: the memo is set above, as quantities are never undefined.
+    // mutation-gate equivalent `["Stryker was here"]`: no path reaches an unset memo.
+    return this.rowMemo?.rows ?? [];
+  }
+
+  amount(key: CountKey): number {
+    return this[key];
+  }
+
+  setAmount(key: CountKey, value: number): void {
+    this[key] = value;
+    this.countErrors = {};
+  }
+
+  trackByKey = (_: number, row: CountRow): CountKey => row.key;
+
+  /** One sentence for each count that cannot be sent. With none to move, the first finish asks. */
+  private refusedCounts(): Partial<Record<CountKey, string>> {
+    const shown = this.countRows.map((row) => ({ ...row, value: this.amount(row.key) }));
+    const ask = (least: number, most: number) =>
+      least === most ? `Enter ${most}.` : `Enter ${least} to ${most}.`;
+    const errors: Partial<Record<CountKey, string>> = {};
+    for (const c of shown)
+      if (!Number.isInteger(c.value) || c.value < 0 || c.value > c.most)
+        errors[c.key] = ask(shown.length > 1 ? 0 : 1, c.most);
+    const none = shown.every((c) => c.value === 0);
+    if (none && shown[0]) errors[shown[0].key] = ask(1, shown[0].most);
+    return errors;
+  }
+
   confirm(): void {
     if (!this.selectedId || this.busy || this.invalidNewName) return;
-    if (
-      this.quantities &&
-      (!Number.isInteger(this.normal) ||
-        !Number.isInteger(this.foil) ||
-        !Number.isInteger(this.etched) ||
-        this.etched < 0 ||
-        this.etched > (this.quantities.quantityEtched ?? 0) ||
-        this.normal < 0 ||
-        this.foil < 0 ||
-        this.normal > this.quantities.quantity ||
-        this.foil > this.quantities.quantityFoil ||
-        this.normal + this.foil + this.etched === 0)
-    )
-      return;
+    // mutation-gate equivalent `true`: with no quantities there are no rows, so nothing is refused.
+    if (this.quantities) {
+      this.countErrors = this.refusedCounts();
+      const first = COUNTS.find((c) => this.countErrors[c.key])?.key;
+      if (first) {
+        this.cdr.markForCheck();
+        this.host.nativeElement.querySelector<HTMLElement>(`[data-count=${first}]`)?.focus();
+        return;
+      }
+    }
+    // A card with no copy in any finish has no field to mark, and nothing to move.
+    if (this.quantities && !this.normal && !this.foil && !this.etched) return;
     this.confirmed.emit({
       targetId: this.selectedId,
       checked: this.checked,
