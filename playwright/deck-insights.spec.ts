@@ -118,14 +118,16 @@ for (const [key, label] of [
     expect(total).toBeGreaterThan(1);
     await mark.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await settleLayout(page);
-    // The existing filter chip moves the whole desktop drawer (step 1). Measure its contents against the drawer.
+    // Where they stand on the screen: the chip takes the tool row, so the drawer stays put.
     const boxes = () =>
-      page.locator(panel + ' .summary, ' + panel + ' article').evaluateAll((nodes) =>
-        nodes.map((e) => {
-          const { x, y, width, height } = e.getBoundingClientRect();
-          return { x, y: y - e.closest('.side-panel')!.getBoundingClientRect().top, width, height };
-        }),
-      );
+      page
+        .locator('.side-panel, ' + panel + ' .summary, ' + panel + ' article')
+        .evaluateAll((nodes) =>
+          nodes.map((e) => {
+            const { x, y, width, height } = e.getBoundingClientRect();
+            return { x, y, width, height };
+          }),
+        );
     const before = await boxes();
     await mark.click();
     await expect(mark).toHaveAttribute('aria-pressed', 'true');

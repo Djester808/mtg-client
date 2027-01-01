@@ -81,7 +81,9 @@ async function boxes(page: Page) {
       view: tool('.view-trigger'),
       tabs: tool('.board-tabs'),
       panel: document.querySelector('.side-panel')?.getBoundingClientRect().top,
-      chart: document.querySelector('app-stats-chart[type="vbar"]')?.getBoundingClientRect().top,
+      chart: document
+        .querySelector('app-deck-insights [data-section="manaCurve"]')
+        ?.getBoundingClientRect().top,
     };
   });
 }
@@ -117,7 +119,7 @@ for (const [width, height, scale, insights, face] of [
     if (insights) {
       await page.locator('.deck-insights-btn').click();
       await expect(page.locator('.side-panel')).toBeVisible();
-      await expect(page.locator('app-stats-chart[type="vbar"]')).toBeVisible();
+      await expect(page.locator('app-deck-insights [data-section="manaCurve"]')).toBeVisible();
     }
     await settleLayout(page);
     // At 320px with doubled text, the bar itself starts below the fold.
@@ -323,6 +325,50 @@ test('Filters is as tall as View at 200% text, with and without a filter', async
   await mana(page);
   const [filtered, beside] = await heights();
   expect.soft(filtered, 'filtered').toBeCloseTo(beside, 0);
+});
+
+test('a two-digit count has room and "Filters" stands level with View', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await open(page, 1600, 900);
+  await mana(page);
+  const measure = (digits: string) =>
+    page.evaluate((digits) => {
+      const ink = (node: Node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect();
+      };
+      const word = (host: string, text: string) => {
+        const walker = document.createTreeWalker(
+          document.querySelector(host)!,
+          NodeFilter.SHOW_TEXT,
+        );
+        while (walker.nextNode())
+          if (walker.currentNode.textContent!.includes(text)) return ink(walker.currentNode).y;
+        throw new Error('no ' + text);
+      };
+      const badge = document.querySelector('.filters-trigger .badge-count')!;
+      badge.textContent = digits;
+      const box = badge.getBoundingClientRect();
+      return {
+        width: box.width,
+        height: box.height,
+        room: (box.width - ink(badge).width) / 2,
+        filters: word('.filters-trigger', 'Filters'),
+        view: word('.view-trigger', 'Stacks'),
+      };
+    }, digits);
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await settleLayout(page);
+    const one = await measure('1');
+    const two = await measure('12');
+    // One digit stays a circle; two make a pill of the same height.
+    expect.soft(one.width, 'circle ' + scale).toBeCloseTo(one.height, 0);
+    expect.soft(two.height, 'height ' + scale).toBeCloseTo(one.height, 1);
+    expect.soft(two.room, 'room ' + scale).toBeGreaterThanOrEqual(2.5 * scale);
+    expect.soft(one.filters, 'level ' + scale).toBeCloseTo(one.view, 1);
+  }
 });
 
 test('keyboard reaches overflow, removes filters and clears without losing focus', async ({
