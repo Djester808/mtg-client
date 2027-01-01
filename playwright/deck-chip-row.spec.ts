@@ -81,8 +81,9 @@ async function boxes(page: Page) {
       view: tool('.view-trigger'),
       tabs: tool('.board-tabs'),
       panel: document.querySelector('.side-panel')?.getBoundingClientRect().top,
+      // A closed drawer is drawn off the screen, so only an open one can jump.
       chart: document
-        .querySelector('app-deck-insights [data-section="manaCurve"]')
+        .querySelector('.side-panel.is-open app-deck-insights [data-section="manaCurve"]')
         ?.getBoundingClientRect().top,
     };
   });
