@@ -30,7 +30,7 @@
 .mana-section {
   // The land count reflows against the section's own width (MtgEngine#604).
   container-type: inline-size;
-  padding: 16px 16px 12px;
+  padding: 16px 12px 12px;
   border-bottom: 1px solid var(--border-subtle);
   &:last-child {
     border-bottom: none;

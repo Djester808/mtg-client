@@ -146,8 +146,12 @@ export class CollectionInsightsComponent implements OnChanges, OnDestroy {
   }
   focusChart(center = true) {
     const mark =
-      this.host.querySelector<HTMLElement>('.chart-selected[tabindex]:not([inert] *)') ??
-      this.host.querySelector<HTMLElement>('.chart-action[tabindex]:not([inert] *)');
+      this.host.querySelector<HTMLElement>(
+        '.chart-selected[tabindex]:not([inert] *):not(.pc-wrap *)',
+      ) ??
+      this.host.querySelector<HTMLElement>(
+        '.chart-action[tabindex]:not([inert] *):not(.pc-wrap *)',
+      );
     mark?.focus({ preventScroll: true });
     if (center) mark?.scrollIntoView({ block: 'center' });
   }

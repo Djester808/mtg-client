@@ -185,6 +185,19 @@ header {
   }
 }
 
+// The hint over a column wraps by the room its own card has. A host says how many lines to keep
+// free for it: --column-tip-lines-narrow and --column-tip-lines-narrowest.
+@container insight-card (width < 18em) {
+  app-stats-chart {
+    --column-tip-lines: var(--column-tip-lines-narrow, 1);
+  }
+}
+@container insight-card (width < 10em) {
+  app-stats-chart {
+    --column-tip-lines: var(--column-tip-lines-narrowest, 1);
+  }
+}
+
 @container insight-card (width < 17em) {
   header {
     flex-direction: column;

@@ -250,7 +250,7 @@ const drawers = {
   Commander: { press: '.tool-btn--cmdr', panel: '.side-panel.is-open .cp-panel', key: 'commander' },
   Insights: {
     press: '.deck-insights-btn',
-    panel: '.side-panel.is-open .stats-section',
+    panel: '.side-panel.is-open app-deck-insights',
     key: 'stats',
   },
 } as const;

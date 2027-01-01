@@ -43,7 +43,13 @@
         />
       }
     </header>
-    @for (section of card.sections; track section.title) {
+    @if (card.body; as body) {
+      <ng-container
+        [ngTemplateOutlet]="body"
+        [ngTemplateOutletContext]="{ $implicit: card.view }"
+      />
+    }
+    @for (section of card.body ? [] : card.sections; track section.title) {
       @if (card.sections.length > 1 && (card.view !== 'table' || !section.points.length)) {
         <h4>{{ section.title }}</h4>
       }
@@ -143,7 +149,12 @@
           [copies]="copies()"
         />
       } @else if (card.view === 'art') {
-        <app-top-cards [appChart]="section" [actions]="actions()" [section]="section" />
+        <app-top-cards
+          [appChart]="section"
+          [actions]="actions()"
+          [section]="section"
+          [rows]="!!card.artRows"
+        />
       } @else if (card.view === 'gainsAndLosses') {
         <app-movers-list [appChart]="section" [actions]="actions()" [section]="section" />
       } @else if (card.view === 'line' || card.view === 'runningTotal') {
@@ -166,6 +177,9 @@
       @if (section.points.length && section.title === 'Types') {
         <p>A card with two types counts in both.</p>
       }
+    }
+    @if (card.note) {
+      <p class="note">{{ card.note }}</p>
     }
   </article>
 }

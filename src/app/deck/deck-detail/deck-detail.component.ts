@@ -56,14 +56,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  StatsChartComponent,
-  ChartEntry,
-} from '../../components/stats-chart/stats-chart.component';
-import {
-  ChartType,
-  ChartTypeToggleComponent,
-} from '../../components/chart-type-toggle/chart-type-toggle.component';
+import { DeckInsightsComponent } from '../deck-insights/deck-insights.component';
 import {
   BoardKey,
   BoardSwitchComponent,
@@ -122,7 +115,6 @@ import {
 } from '../../services/card-grid-filter.service';
 import { DeckLegalityService } from '../deck-legality.service';
 import { COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS } from '../deck-formats';
-import { DeckStatsService, DeckStats } from '../deck-stats.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
@@ -187,6 +179,7 @@ import { PublishWindow } from '../../store/forum/publish-window';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { CardOpenDirective } from '../../shared/card-open.directive';
+import { PressHoldsDirective } from '../../shared/press-holds.directive';
 import { isTouchTap } from '../../shared/touch-tap';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { finishTotal } from '../../models/card-finishes';
@@ -260,8 +253,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     DeckSuggestionsPanelComponent,
     ManaSuggestPanelComponent,
     DeckRefinePanelComponent,
-    StatsChartComponent,
-    ChartTypeToggleComponent,
+    DeckInsightsComponent,
     BoardSwitchComponent,
     BoardOverlayDirective,
     HeightVarDirective,
@@ -277,6 +269,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     ConfirmDialogComponent,
     DialogFocusDirective,
     MenuKeysDirective,
+    PressHoldsDirective,
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
@@ -594,6 +587,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
+  // Like collection Insights, refresh the OnPush bar even if every visible card matched.
+  onInsightFilter(): void {
+    this.view.filters = Object.assign(new CardFilters(), this.filters);
+    this.onFiltersChanged();
+  }
+
   onFiltersChanged(): void {
     keepFilters(this.publicationDrafts.owner(), 'deck', this.deckId, this.filters);
     if (this.currentDeck) this.pruneSelection(this.currentDeck);
@@ -699,9 +698,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   publishError = '';
   private readonly forumError = inject(Store).selectSignal(selectForumError);
   private readonly publishWindow = inject(PublishWindow);
-
-  tokenCardCache = new Map<string, CardDto | null>();
-  landCardCache = new Map<string, CardDto | null>();
 
   currentDeck: DeckDetailDto | null = null;
 
@@ -904,7 +900,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private host: ElementRef<HTMLElement>,
     private zone: NgZone,
     readonly legality: DeckLegalityService,
-    private stats: DeckStatsService,
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
@@ -1100,7 +1095,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.qtySheet = updated ? { ...this.qtySheet, card: updated } : null;
         this.cdr.markForCheck();
       }
-      if (deck) this.loadTokenImages(deck);
     });
 
     // A loading placeholder or the previous deck must never shrink a saved layout.
@@ -3376,42 +3370,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.boardCountsMemo.counts;
   }
 
-  // Stats are computed by DeckStatsService (pure, memoized by deck identity); this
-  // thin delegate keeps the template binding and token-image loading unchanged.
-  getDeckStats(deck: DeckDetailDto): DeckStats {
-    return this.stats.getDeckStats(deck);
-  }
-
-  // ---- Token image loading ----------------------------------
-
-  private loadTokenImages(deck: DeckDetailDto): void {
-    const stats = this.getDeckStats(deck);
-
-    for (const { tokenName } of stats.tokensNeeded) {
-      if (this.tokenCardCache.has(tokenName)) continue;
-      this.tokenCardCache.set(tokenName, null);
-      this.deckApi
-        .getCardByName(tokenName)
-        .pipe(takeUntil(this.destroy$))
-        .subscribe((card) => {
-          this.tokenCardCache.set(tokenName, card);
-          this.cdr.markForCheck();
-        });
-    }
-
-    for (const { name } of stats.landSubtypes) {
-      if (this.landCardCache.has(name)) continue;
-      this.landCardCache.set(name, null);
-      this.deckApi
-        .getCardByName(name)
-        .pipe(takeUntil(this.destroy$))
-        .subscribe((card) => {
-          this.landCardCache.set(name, card);
-          this.cdr.markForCheck();
-        });
-    }
-  }
-
   // ---- Side panel / Search panel ----------------------------
 
   /**
@@ -4676,17 +4634,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.gameChangerClass(card, deck);
   }
 
-  // ── Stats chart ────────────────────────────────────────────────────────────
-
-  private readonly MANA_COLORS: Record<string, string> = {
-    w: '#f0ead6',
-    u: '#60a5fa',
-    b: '#9ca3af',
-    r: '#f87171',
-    g: '#4ade80',
-    c: '#d1d5db',
-  };
-
   tagHistory: string[] = [];
 
   private loadTagHistory(): void {
@@ -4701,52 +4648,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private saveTagToHistory(tag: string): void {
     this.tagHistory = [...new Set([tag, ...this.tagHistory])].slice(0, 200);
     localStorage.setItem('mtg-tag-history', JSON.stringify(this.tagHistory));
-  }
-
-  sectionChartType: Record<string, ChartType> = {};
-
-  getChartType(section: string): ChartType {
-    return this.sectionChartType[section] ?? 'bar';
-  }
-
-  setChartType(section: string, type: ChartType): void {
-    this.sectionChartType[section] = type;
-    this.cdr.markForCheck();
-  }
-
-  cardTypeData(stats: DeckStats): ChartEntry[] {
-    return [
-      { label: 'Creatures', value: stats.creatures },
-      { label: 'Lands', value: stats.lands },
-      { label: 'Instants', value: stats.instants },
-      { label: 'Sorceries', value: stats.sorceries },
-      { label: 'Enchantments', value: stats.enchantments },
-      { label: 'Artifacts', value: stats.artifacts },
-      { label: 'Planeswalkers', value: stats.planeswalkers },
-      { label: 'Other', value: stats.other },
-    ].filter((e) => e.value > 0);
-  }
-
-  manaPipData(stats: DeckStats): ChartEntry[] {
-    return stats.manaPips.map((p) => ({
-      label: p.color === 'm' ? 'Multi' : p.color.toUpperCase(),
-      value: p.count,
-      color: this.MANA_COLORS[p.color.toLowerCase()],
-      manaSymbol: p.color.toLowerCase(),
-    }));
-  }
-
-  manaProductionData(stats: DeckStats): ChartEntry[] {
-    return stats.manaProduction.map((p) => ({
-      label: p.color === 'm' ? 'Multi' : p.color.toUpperCase(),
-      value: p.count,
-      color: this.MANA_COLORS[p.color.toLowerCase()],
-      manaSymbol: p.color.toLowerCase(),
-    }));
-  }
-
-  subtypeData(stats: DeckStats): ChartEntry[] {
-    return stats.creatureSubtypes.map((s) => ({ label: s.name, value: s.count }));
   }
 }
 

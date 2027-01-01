@@ -1,4 +1,4 @@
-<ol>
+<ol [class.rows]="rows()">
   @for (card of layout().cards; track card.oracleId || card.label) {
     <li
       [class.second]="$index >= layout().split"
@@ -8,26 +8,37 @@
       [attr.aria-label]="card.name"
     >
       <app-tile-art class="art" framed [lazy]="true" [src]="card.artUri" />
-      <div>
-        <!-- may-truncate: Movers limits names to two lines. The list item names the full card. -->
-        <strong [attr.data-may-truncate]="section().title === 'Movers since added' ? '' : null">{{
-          card.label
-        }}</strong>
-        <div class="price">
-          @if (section().title === 'Movers since added') {
-            <span class="change" [class.loss]="card.value < 0"
-              ><span aria-hidden="true">{{ card.value < 0 ? '↓' : '↑' }}</span>
-              {{ card.amount }}</span
-            >
-            @if (card.copiesText) {
-              <span class="copies">{{ card.copiesText }}</span>
-            }
-          } @else {
-            <span>{{ card.amount }}</span
-            >{{ card.copiesText ? ' · ' + card.copiesText : '' }}
+      @if (rows()) {
+        <div>
+          <strong>{{ card.label }}</strong>
+          <!-- Decks are mostly singles, where "1 copy" says nothing. -->
+          @if ((card.copies ?? 0) > 1) {
+            <span class="copies">{{ card.copiesText }}</span>
           }
         </div>
-      </div>
+        <span class="amount">{{ card.amount }}</span>
+      } @else {
+        <div>
+          <!-- may-truncate: Movers limits names to two lines. The list item names the full card. -->
+          <strong [attr.data-may-truncate]="section().title === 'Movers since added' ? '' : null">{{
+            card.label
+          }}</strong>
+          <div class="price">
+            @if (section().title === 'Movers since added') {
+              <span class="change" [class.loss]="card.value < 0"
+                ><span aria-hidden="true">{{ card.value < 0 ? '↓' : '↑' }}</span>
+                {{ card.amount }}</span
+              >
+              @if (card.copiesText) {
+                <span class="copies">{{ card.copiesText }}</span>
+              }
+            } @else {
+              <span>{{ card.amount }}</span
+              >{{ card.copiesText ? ' · ' + card.copiesText : '' }}
+            }
+          </div>
+        </div>
+      }
     </li>
   }
 </ol>

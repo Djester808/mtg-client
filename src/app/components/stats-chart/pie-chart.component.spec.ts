@@ -83,6 +83,44 @@ describe('PieChartComponent', () => {
     ]);
   });
 
+  function rings(outer: number[], inner: number[]) {
+    const fixture = TestBed.createComponent(PieChartComponent);
+    const slices = (values: number[]) =>
+      values.map((value, i) => ({ label: 'c' + i, value, color: 'var(--chart-bar)' }));
+    fixture.componentRef.setInput('slices', slices(outer));
+    fixture.componentRef.setInput('inner', slices(inner));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const drawn = (ring: string) =>
+      Array.from(
+        el.querySelectorAll('circle.' + ring),
+        (c) => +c.getAttribute('stroke-dasharray')!.split(' ')[0],
+      );
+    return { el, outer: drawn('outer'), inner: drawn('inner') };
+  }
+
+  it('draws two rings with no legend and no number in the middle when given an inner one', () => {
+    const { el, outer, inner } = rings([1, 1], [2]);
+    expect(outer.length).toBe(2);
+    expect(inner).toEqual([100]);
+    expect(el.querySelector('.pc-legend')).toBeNull();
+    expect(el.querySelector('.pc-center')).toBeNull();
+  });
+
+  it('keeps a very small share of a ring wide enough to see, taking the room from the rest', () => {
+    const { outer } = rings([999, 1], [1]);
+    // 1.5 of 100, less the seam: 0.1% alone would draw 0.075.
+    expect(outer[1]).toBeCloseTo(1.5 - 1.5 / 4, 2);
+    expect(outer[0]).toBeCloseTo(98.5 - 0.6, 2);
+  });
+
+  it('draws the only ring at the outer size when the other side is empty', () => {
+    const { el, outer, inner } = rings([], [3]);
+    expect(outer).toEqual([]);
+    expect(inner).toEqual([100]);
+    expect(el.querySelector('circle')!.getAttribute('r')).toBe('76');
+  });
+
   it('lines up the numbers and shares of a breakdown legend at their right, evenly apart', () => {
     host.style.width = '400px';
     const fixture = TestBed.createComponent(PieChartComponent);

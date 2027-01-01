@@ -118,7 +118,8 @@ const byName = (a: CollectionCardDto, b: CollectionCardDto): number =>
 const byCmcThenName = (a: CollectionCardDto, b: CollectionCardDto): number =>
   mv(a) - mv(b) || byName(a, b);
 
-function isLand(card: CollectionCardDto): boolean {
+/** The one rule for what a land is: the Lands group, the curve and the deck's mana value 0. */
+export function isLand(card: CollectionCardDto): boolean {
   return card.cardDetails?.cardTypes?.includes(CardType.Land) ?? false;
 }
 
@@ -285,6 +286,7 @@ export class CardGridFilterService {
       [...s.types].sort().join('|'),
       [...s.rarities].sort().join('|'),
       s.cmc ?? '',
+      s.landsOffCurve,
       s.set ?? '',
       s.sort,
       s.sortDir,
@@ -306,7 +308,8 @@ export class CardGridFilterService {
       // A printing with no rarity recorded never matches a rarity filter — it is
       // unknown, not common.
       (s.rarities.size === 0 || s.rarities.has(d?.rarity ?? '')) &&
-      (s.cmc === null || (!!d && matchesCmc(d.manaValue, s.cmc)))
+      (s.cmc === null || (!!d && matchesCmc(d.manaValue, s.cmc))) &&
+      !(s.landsOffCurve && s.cmc === '0' && isLand(card))
     );
   }
 

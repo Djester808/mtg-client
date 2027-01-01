@@ -1,3 +1,4 @@
+import { sections, validViews } from '../services/chart-views';
 import { DeckStatsService } from './deck-stats.service';
 import { CardType, CollectionCardDto } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
@@ -45,12 +46,12 @@ describe('Audited deck regressions', () => {
     } as DeckDetailDto);
     expect(stats.curve.find((b) => b.cmc === 0)?.value).toBe(2);
   });
-  // The chart's palette is for categories; the curve's bars are one series (MtgEngine#730).
-  it('draws every bar of the curve in the accent', () => {
+  // The curve is one series, drawn in the chart's own colour like every other bar.
+  it('gives no bar of the curve a colour of its own', () => {
     const stats = new DeckStatsService().getDeckStats({
       cards: [row('memnite')],
     } as DeckDetailDto);
-    expect(stats.curve.map((b) => b.color)).toEqual(Array(8).fill('var(--accent)'));
+    expect(stats.curve.filter((b) => 'color' in b)).toEqual([]);
   });
   it('counts every available color once per source, including repeated abilities', () => {
     const stats = new DeckStatsService().getDeckStats({
@@ -60,5 +61,59 @@ describe('Audited deck regressions', () => {
       { color: 'R', count: 2 },
       { color: 'G', count: 2 },
     ]);
+  });
+  it('counts main-board rarities and prices by oracle, including the commander and only priced finishes', () => {
+    const cards = ['Z', 'A', 'B', 'C', 'D', 'E', 'F'].map((id, i) => {
+      const card = row(id);
+      Object.assign(card.cardDetails!, {
+        name: id,
+        rarity: i ? 'common' : 'rare',
+        prices: { usd: i ? 2 : null, usdFoil: 5 },
+      });
+      return card;
+    });
+    cards[0].quantityFoil = 1;
+    const deck = {
+      commanderOracleId: 'Z',
+      cards: [
+        ...cards,
+        { ...cards[1], scryfallId: 'a2', quantity: 1 },
+        row('outside', 'side'),
+        row('maybe', 'maybe'),
+      ],
+    } as DeckDetailDto;
+    const service = new DeckStatsService();
+    const stats = service.getDeckStats(deck);
+    expect(service.getDeckStats(deck)).toBe(stats);
+    expect(stats).toEqual(
+      jasmine.objectContaining({
+        rarities: [
+          { label: 'Rare', value: 3 },
+          { label: 'Common', value: 13 },
+        ],
+        unpriced: 2,
+        mostValuable: [
+          ['A', 6, 3],
+          ['Z', 5, 1],
+          ['B', 4, 2],
+          ['C', 4, 2],
+          ['D', 4, 2],
+        ].map(([label, value, copies]) =>
+          jasmine.objectContaining({ label, value, copies, oracleId: label, scryfallId: label }),
+        ),
+      }),
+    );
+  });
+  it('recognizes deck views, ignores unknown choices and leaves older copies alone', () => {
+    const deck = {
+      colorBalance: 'donut',
+      priceByGroup: 'tiles',
+      subtypes: 'table',
+      deckRarity: 'splitBar',
+    };
+    expect(validViews({ ...deck, types: 'bad', unknown: 'bars' })).toEqual(deck);
+    expect(validViews({ types: 'table' })).toEqual({ types: 'table' });
+    expect(validViews(undefined)).toBeUndefined();
+    expect(sections.types[1]).toBe('bars');
   });
 });
