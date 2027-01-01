@@ -99,6 +99,21 @@ describe('A second sign-out of one page', () => {
     expectOnlyAnnLeft();
   });
 
+  for (const [left, leave] of [
+    ['a cookie, its sign-in kept in that tab', () => localStorage.removeItem('auth_token')],
+    ['a sign-in no cookie note names', () => localStorage.removeItem('auth_cookie_account')],
+  ] as const)
+    it('sends nothing when the page shows nobody and another tab left ' + left, () => {
+      store.dispatch(AuthActions.logout());
+      http.expectOne('/api/auth/logout').flush(null);
+      otherTabSignsInBob();
+      leave();
+      store.dispatch(AuthActions.logout(true, 'ann'));
+
+      http.expectNone('/api/auth/logout');
+      expect(sent).not.toHaveBeenCalled();
+    });
+
   it('does not end the account that signed in on this page since the read was sent', () => {
     read();
     refuseReads();

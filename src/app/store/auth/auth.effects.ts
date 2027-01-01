@@ -100,15 +100,15 @@ export class AuthEffects {
           // A report is private, and the computer may be shared. A session that ends by itself
           // keeps it, for the sign-in that follows.
           this.drafts.forget(expired ? undefined : 'report');
-          // A page that shows nobody has no session to end.
-          if (token) {
+          // A page that shows nobody has no session: what a tab left since is not its to end.
+          if (token || (cookieAccount() ?? storedAuth('auth_token')) === null) {
             this.authService.logout(token, ownCookie).subscribe({ error: () => undefined });
             clearAuth(mine);
             if (ownCookie) forgetCookieAccount();
-            forgetKeptFilters();
-            // The saved offline copy of this user's lists goes with the session (#152).
-            void this.offlineReads.clear();
           }
+          forgetKeptFilters();
+          // The saved offline copy of this user's lists goes with the session (#152).
+          void this.offlineReads.clear();
           // A public page stays. Guarded pages must still leave private data
           // behind, as must an explicit sign-out.
           if (!expired) void this.router.navigate(['/login']);
