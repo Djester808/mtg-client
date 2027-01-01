@@ -61,7 +61,6 @@ interface Row {
 
 const route = (id: string): SnapshotRoute => ROUTES.find((r) => r.id === id)!;
 const signIn = (r: SnapshotRoute): SnapshotRoute => ({ ...r, signedIn: true });
-const REDESIGN = 'MtgEngine#1200: redesign waiting';
 const WEAK = 'MtgEngine#1205';
 const headings = (
   keys: string[],
@@ -204,7 +203,6 @@ const TABLE: Row[] = [
     route: signIn({ id: 'security', path: '/account/security', ready: '#deck-privacy' }),
     header: 'main header',
     atLeast: { controls: 6, headings: 4 },
-    known: headings(['Blocked players', 'Hidden decks and comments'], '13 px 700', REDESIGN),
   },
   {
     page: 'Build with AI',

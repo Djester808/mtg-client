@@ -98,7 +98,9 @@ describe('Account management screens', () => {
       expect(text()).toContain('Not verified');
       expect(fixture.nativeElement.querySelector('input')).toBeNull();
       for (const label of ['Change username', 'Change email', 'Change password', 'Delete account'])
-        expect(q(`button[aria-label="${label}"]`)).withContext(label).not.toBeNull();
+        expect(q(`button[aria-label="${label}"]`))
+          .withContext(label)
+          .not.toBeNull();
     });
 
     it('opens the window of the row that was pressed, one at a time, and closes it', () => {
@@ -159,9 +161,7 @@ describe('Account management screens', () => {
       render();
       document.body.append(fixture.nativeElement);
       await tick();
-      expect(document.activeElement)
-        .withContext('under the intro')
-        .not.toBe(q('.enter-code'));
+      expect(document.activeElement).withContext('under the intro').not.toBe(q('.enter-code'));
 
       intro.playing.set(false);
       TestBed.flushEffects();

@@ -10,6 +10,7 @@ import {
   settle,
   fonts,
   textScale,
+  resize,
 } from './support/kit';
 
 test.beforeEach(async ({ page }, info) => {
@@ -194,7 +195,7 @@ test('login says a refusal under the password and keeps its first line on screen
   if (phone(page)) {
     // The keyboard is up: the card must start inside the page, not above it, and the button
     // must be reachable.
-    await page.setViewportSize({ width: 375, height: 407 });
+    await resize(page, { width: 375, height: 407 });
     await textScale(page, 2);
     await settle(page);
     // A card centred in a box too short for it hangs out of the top, where no scroll reaches.

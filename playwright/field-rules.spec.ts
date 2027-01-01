@@ -347,7 +347,23 @@ for (const screen of SCREENS) {
     await sweepFixtures(page, screen.id);
     await openRoute(page, context, screen);
     const { found, seen } = await measure(page, page.locator('body'), info);
-    expect(seen, 'controls on ' + screen.id).toBeGreaterThan(0);
+    // Security has its fields only in its windows (MtgEngine#1200).
+    if (screen.id !== 'security') expect(seen, 'controls on ' + screen.id).toBeGreaterThan(0);
+    else
+      for (const opener of ['username', 'password', 'email']
+        .map((w) => `.change-${w}`)
+        .concat('.delete-account')) {
+        await page.locator(opener).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await settle(page);
+        const window = await measure(page, dialog, info);
+        expect(window.seen, 'controls behind ' + opener).toBeGreaterThan(0);
+        found.push(...window.found.map((f) => opener + ' / ' + f));
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toHaveCount(0);
+        await page.waitForFunction(() => !history.state?.accountDialog);
+      }
     // The deck's tag field is in the Tags panel: a phone opens it from More, a desktop from the
     // tags in the header.
     if (screen.id === 'deck-detail') {

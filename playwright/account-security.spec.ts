@@ -119,13 +119,15 @@ test('every control of the page and the windows is a full target', async ({
   await open(page, context);
   const target = ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width);
   const short = async (scope: string) =>
-    page.locator(scope).evaluateAll(
-      (nodes, min) =>
-        nodes
-          .filter((n) => n.getBoundingClientRect().height < min - 0.5)
-          .map((n) => `${n.className} ${n.getBoundingClientRect().height}`),
-      target,
-    );
+    page
+      .locator(scope)
+      .evaluateAll(
+        (nodes, min) =>
+          nodes
+            .filter((n) => n.getBoundingClientRect().height < min - 0.5)
+            .map((n) => `${n.className} ${n.getBoundingClientRect().height}`),
+        target,
+      );
   expect(await short('.account-page section button, .account-page section a')).toEqual([]);
   for (const [, button] of DIALOGS) {
     await page.locator(button).click();

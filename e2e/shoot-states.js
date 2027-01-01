@@ -1004,6 +1004,40 @@ const STATES = [
     },
   },
 
+  {
+    id: 'account-sharing-switches',
+    label: 'Account & security — what others can see',
+    root: 'app-account-visibility',
+    async drive(d) {
+      await ensureSignedIn(d);
+      await d.get(baseUrl + '/account/security');
+      await d.wait(until.elementLocated(By.css('app-account-visibility .ctl-switch')), 15000);
+      await sleep(1200);
+    },
+  },
+  // The windows of Account & security (MtgEngine#1200). Nothing is typed or sent. The code
+  // window needs an unverified account; playwright/account-security.spec.ts measures it.
+  ...[
+    ['username', '.change-username', 'app-username-dialog .account-panel'],
+    ['password', '.change-password', 'app-password-dialog .account-panel'],
+    ['email', '.change-email', 'app-email-dialog .account-panel'],
+    ['delete', '.delete-account', 'app-delete-dialog .account-panel'],
+  ].map(([id, opener]) => ({
+    id: 'account-window-' + id,
+    label: 'Account & security — ' + id + ' window',
+    // The window is moved to the body, so its overlay is the root, not its host.
+    root: '.account-overlay',
+    async drive(d) {
+      await ensureSignedIn(d);
+      await d.get(baseUrl + '/account/security');
+      const button = await d.wait(until.elementLocated(By.css(opener)), 15000);
+      await sleep(800);
+      await d.executeScript('arguments[0].click()', button);
+      await d.wait(until.elementLocated(By.css('.account-panel-body')), 5000);
+      await sleep(600);
+    },
+  })),
+
   // ---- Profile ---------------------------------------------------------------
   //
   // Two states because the page has two halves that never share the screen: the stat

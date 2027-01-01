@@ -133,7 +133,9 @@ describe('account windows', () => {
           expect(input(id).closest('form')).withContext(id).not.toBeNull();
           expect(input(id).name).withContext(id).toBe(name);
           expect(input(id).getAttribute('autocomplete')).withContext(id).toBe(autocomplete);
-          expect(q(`label[for=${id}]`)).withContext(id).not.toBeNull();
+          expect(q(`label[for=${id}]`))
+            .withContext(id)
+            .not.toBeNull();
         }
       });
 
@@ -440,7 +442,9 @@ describe('account windows', () => {
     it('counts the server’s wait down, sends nothing during it, then allows another', fakeAsync(() => {
       start();
       press('.verification-resend');
-      http.expectOne('/api/account/verify-email/resend').flush({ sent: true, retryAfterSeconds: 2 });
+      http
+        .expectOne('/api/account/verify-email/resend')
+        .flush({ sent: true, retryAfterSeconds: 2 });
       fixture.detectChanges();
       expect(notice()).toContain('We sent a new code');
       expect(resend().textContent!.trim()).toBe('Send new code in 2 s');
@@ -475,7 +479,9 @@ describe('account windows', () => {
     it('stops counting when the window is closed', fakeAsync(() => {
       const component = start();
       press('.verification-resend');
-      http.expectOne('/api/account/verify-email/resend').flush({ sent: true, retryAfterSeconds: 60 });
+      http
+        .expectOne('/api/account/verify-email/resend')
+        .flush({ sent: true, retryAfterSeconds: 60 });
       fixture.destroy();
       tick(60_000);
       expect(component.retryIn()).toBe(60);
