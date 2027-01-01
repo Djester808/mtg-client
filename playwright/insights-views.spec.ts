@@ -16,9 +16,20 @@ import {
   noCutText,
   noOverlappingText,
   noSmallText,
+  fonts,
 } from './support/kit';
 import { DECK_READY, openInsights } from './support/deck-page';
-import { artCards, spaced, open, scope, sections, point, showAll } from './support/insights';
+import {
+  artCards,
+  spaced,
+  open,
+  scope,
+  sections,
+  point,
+  showAll,
+  brokenTableWords,
+  showTables,
+} from './support/insights';
 test('Bars share table marks and fade only on choice', async ({ page }, info) => {
   // The reduced-motion project starts with the preference on; this test switches it itself.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -1003,16 +1014,19 @@ async function captureLandscape(page: Page, card: (key: string) => Locator): Pro
   }
 }
 
-// The note stands under the last tile, and each view button fits its word.
+// The note, where a card has two types, stands under the last tile; each view button fits its word.
 async function checkSpacing(
   panel: Locator,
   types: Locator,
   tiles: Locator,
   where: string,
+  twoTypes: boolean,
 ): Promise<void> {
-  const note = (await types.locator('p').boundingBox())!;
-  const last = (await tiles.last().boundingBox())!;
-  expect.soft(note.y - last.y - last.height, where + ' note gap').toBeCloseTo(12, 0);
+  if (twoTypes) {
+    const note = (await types.locator('p').boundingBox())!;
+    const last = (await tiles.last().boundingBox())!;
+    expect.soft(note.y - last.y - last.height, where + ' note gap').toBeCloseTo(12, 0);
+  } else await expect(types.locator('p')).toHaveCount(0);
   const gaps = await panel.locator('app-view-menu .current').evaluateAll((labels) =>
     labels
       .filter((l) => l.getClientRects().length)
@@ -1413,7 +1427,8 @@ for (const copies of [1, 3, 5, 12345]) {
             expect.soft(gap, where + ' donut gap').toBeLessThanOrEqual(48);
           }
           await checkPairs(panel, tiles, large, copies, where);
-          await checkSpacing(panel, card('types'), tiles, where);
+          // One card has one type here: nothing is counted twice.
+          await checkSpacing(panel, card('types'), tiles, where, copies > 1);
         }
         if (
           (large && width !== 667 && (scale === 1 || width === 375)) ||
@@ -1525,3 +1540,28 @@ test('Deck Rarity offers the shared donut and its legend', async ({ page, contex
   await settleLayout(page);
   await capture(page, 'deck-stats', pie);
 });
+for (const face of ['system', 'dejavu'] as const)
+  test(
+    'no table breaks a word or runs its headings together in ' + face,
+    async ({ page }, info) => {
+      test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+      test.setTimeout(180000);
+      await fonts(page, face);
+      await open(page);
+      await showAll(page);
+      await showTables(page, scope);
+      await expect(page.locator(scope + ' app-insight-table table')).not.toHaveCount(0);
+      await sweep(page, {
+        widths:
+          info.project.name === 'se-375'
+            ? [320, 360, 375, 390, 412, { width: 667, height: 375 }]
+            : [1280, 1920],
+        scales: [1, 1.25, 1.5, 1.6, 2],
+        each: async ({ where }) => {
+          await showAll(page);
+          expect.soft(await brokenTableWords(page, scope), where).toEqual([]);
+          await noOverlappingText(page, scope + ' app-insight-table', { where });
+        },
+      });
+    },
+  );

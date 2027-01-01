@@ -15,6 +15,7 @@ import {
   resize,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
+import { brokenTableWords, showTables } from './support/insights';
 import fixture from './fixtures/deck-detail.json';
 const panel = 'app-deck-insights';
 const article = (key: string) => panel + ' [data-section="' + key + '"]';
@@ -214,6 +215,57 @@ test('the summary scrolls away on a short screen', async ({ page, context }, inf
   expect(after[0]).toBeCloseTo(before[0], 0);
   expect(after[1]).toBeCloseTo(before[1] - 120, 0);
 });
+test('on a phone held sideways the curve keeps its own height', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await start(page, context, (deck) => {
+    // Every color, so that the card beside the curve is tall.
+    deck.cards[0].cardDetails.manaCost = '{W}{U}{B}{R}{G}{C}';
+  });
+  await resize(page, { width: 667, height: 375 });
+  await settleLayout(page);
+  const box = async (key: string) => (await page.locator(article(key)).boundingBox())!;
+  const [curve, colors] = [await box('manaCurve'), await box('colorBalance')];
+  expect(curve.y, 'the two share a row').toBeCloseTo(colors.y, 0);
+  expect(curve.height).toBeLessThanOrEqual(375);
+  expect(curve.height).toBeLessThan(colors.height);
+  // The color card takes two rows, so the next card stands under the curve, not under both.
+  const types = await box('types');
+  expect(types.x).toBeCloseTo(curve.x, 0);
+  expect(types.y - curve.y - curve.height).toBeLessThanOrEqual(16);
+  expect(types.y).toBeLessThan(colors.y + colors.height);
+  // A card left alone on the last row takes the whole of it.
+  const all = await page.locator(panel + ' article[data-section]').evaluateAll((cards) =>
+    cards.map((c) => {
+      const r = c.getBoundingClientRect();
+      return { top: Math.round(r.top), right: Math.round(r.right) };
+    }),
+  );
+  const right = Math.max(...all.map((c) => c.right));
+  expect(all.at(-1)!.right, 'no hole beside the last card').toBe(right);
+});
+test('at double text the colors only made are counted under Made', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await start(page, context, (deck) => {
+    // One card alone makes red and green, equally, so the two share the folded row.
+    for (const card of deck.cards) Object.assign(card.cardDetails, { producedMana: [] });
+    Object.assign(deck.cards[0].cardDetails, { manaCost: '{W}', producedMana: ['R', 'G'] });
+  });
+  await textScale(page, 2);
+  const table = page.locator(article('colorBalance') + ' table');
+  const words = table.locator('.rest td > span:last-child');
+  await expect(words).toContainText('each made');
+  const left = (e: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return range.getBoundingClientRect().left;
+  };
+  expect(await words.evaluate(left)).toBeGreaterThanOrEqual(
+    (await table.locator('thead th').nth(2).evaluate(left)) - 1,
+  );
+});
 /** A deck with columns at 2 and 4 and none at 0, 1 or 3. */
 function twoColumns(deck: typeof fixture) {
   const id = 'ce000000-0000-4000-8000-000000000004';
@@ -316,6 +368,27 @@ for (const face of ['system', 'dejavu'] as const) {
           return found;
         });
         expect(broken, where).toEqual([]);
+        // A share leaves its count only where the two do not fit side by side.
+        const parted = await page.locator(article('colorBalance') + ' tbody td').evaluateAll(
+          (all) =>
+            all.filter((td) => {
+              const [count, share] = [td.querySelector('b'), td.querySelector('b + span')];
+              if (!count || !share?.textContent) return false;
+              // The words' own boxes: a block share is as wide as its cell.
+              const words = (e: Element) => {
+                const range = document.createRange();
+                range.selectNodeContents(e);
+                return range.getBoundingClientRect();
+              };
+              const a = words(count);
+              const b = words(share);
+              const gap = parseFloat(getComputedStyle(td).fontSize);
+              const under = b.top >= a.bottom - 1;
+              // Side by side, the two must not read as one number.
+              return under ? a.width + b.width + gap <= td.clientWidth : b.left - a.right < gap / 4;
+            }).length,
+        );
+        expect(parted, where).toBe(0);
         await noCutText(page, article('colorBalance'), { where });
         await noOverlappingText(page, article('colorBalance'), { where });
         await capture(page, 'colors-' + face + '-' + where.replace(/\W+/g, '-'));
@@ -594,3 +667,26 @@ test('Color balance rows are one control high', async ({ page, context }, info) 
     expect(button).toBeCloseTo(height, 0);
   }
 });
+for (const face of ['system', 'dejavu'] as const)
+  test(
+    'no deck table breaks a word or runs its headings together in ' + face,
+    async ({ page, context }, info) => {
+      test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+      test.setTimeout(180000);
+      await fonts(page, face);
+      await start(page, context);
+      await showTables(page, panel);
+      await expect(page.locator(panel + ' app-insight-table table')).not.toHaveCount(0);
+      await sweep(page, {
+        widths:
+          info.project.name === 'se-375'
+            ? [320, 360, 375, 390, 412, { width: 667, height: 375 }]
+            : [1280, 1920],
+        scales: [1, 1.25, 1.5, 1.6, 2],
+        each: async ({ where }) => {
+          expect.soft(await brokenTableWords(page, panel), where).toEqual([]);
+          await noOverlappingText(page, panel + ' app-insight-table', { where });
+        },
+      });
+    },
+  );

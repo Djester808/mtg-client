@@ -180,7 +180,7 @@ const NAMED = 3;
 
 /**
  * Try the original ranking first, then fold into an existing or new tail, keeping three leaders. A
- * map with a rest and three groups or fewer never folds.
+ * map with a rest and four groups or fewer never folds.
  */
 export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, aspect: number) {
   if (bars) return [];
@@ -192,7 +192,7 @@ export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, 
     const maps = tries.map((tiles) => tileLayout(tiles, aspect));
     // Last, for a name that no side by side map has room for: a tall aspect stacks the leader over
     // the others, each across the whole width. Five groups and more become three and the rest.
-    if (points.length === 2 || points.length > NAMED) {
+    if (points.length > 1) {
       const [leader, ...others] = points;
       const lower =
         others.length > NAMED

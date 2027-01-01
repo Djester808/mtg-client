@@ -31,7 +31,7 @@
     }
     <app-panel-width-button class="width" [wide]="expanded()" (toggle)="widthToggle.emit()" />
   </div>
-  <div class="cards">
+  <div class="cards" [class.tall-second]="cards()[1]?.key === 'colorBalance'">
     <app-insight-cards
       [compact]="true"
       [cards]="cards()"

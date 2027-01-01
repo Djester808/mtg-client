@@ -1,17 +1,30 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
-import { ChartType, ChartTypeToggleComponent } from './chart-type-toggle.component';
+import { ChartTypeToggleComponent } from './chart-type-toggle.component';
+
+type Chart = 'bar' | 'vbar' | 'pie';
+const OPTIONS = [
+  { type: 'bar', name: 'Horizontal bars', icon: 'bi-bar-chart-fill bar-sideways' },
+  { type: 'vbar', name: 'Vertical bars', icon: 'bi-bar-chart-fill' },
+  { type: 'pie', name: 'Pie chart', icon: 'bi-pie-chart-fill' },
+] as const;
 
 @Component({
   standalone: true,
   imports: [ChartTypeToggleComponent],
   template: `
-    <app-chart-type-toggle label="Card Types" [chart]="chart" (chartChange)="chart = $event" />
+    <app-chart-type-toggle
+      label="Card Types"
+      [options]="options"
+      [chart]="chart"
+      (chartChange)="chart = $event"
+    />
   `,
 })
 class HostComponent {
-  chart: ChartType = 'bar';
+  readonly options = OPTIONS;
+  chart: Chart = 'bar';
 }
 
 describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
@@ -33,9 +46,9 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
   const group = (): HTMLElement => radioGroup(fixture.nativeElement, 'Card Types chart type');
 
   it('positions the thumb using the supplied order and length', () => {
-    const toggle = TestBed.createComponent(ChartTypeToggleComponent);
+    const toggle = TestBed.createComponent(ChartTypeToggleComponent<Chart>);
     toggle.componentRef.setInput('chart', 'bar');
-    toggle.componentRef.setInput('options', toggle.componentInstance.options.slice(0, 2).reverse());
+    toggle.componentRef.setInput('options', OPTIONS.slice(0, 2).reverse());
     toggle.detectChanges();
     const el = toggle.nativeElement.querySelector('[role=radiogroup]');
     expect(el.querySelectorAll('button').length).toBe(2);
@@ -68,15 +81,6 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
     expect(getComputedStyle(glyphs[1]).transform).toBe('none');
   });
 
-  it('draws horizontal bars until told otherwise', () => {
-    const bare = TestBed.createComponent(ChartTypeToggleComponent);
-    bare.componentRef.setInput('label', 'Mana Curve');
-    bare.detectChanges();
-    const checked = bare.nativeElement.querySelectorAll('[role="radio"][aria-checked="true"]');
-    expect(checked.length).toBe(1);
-    expect(checked[0].getAttribute('aria-label')).toBe('Horizontal bars');
-  });
-
   it('checks only the chart drawn now, and only it is a Tab stop', () => {
     expect(radioStates(group())).toEqual(checkedAt(0, 3));
     host.chart = 'pie';
@@ -106,7 +110,7 @@ describe('ChartTypeToggleComponent (MtgEngine#494)', () => {
   it('slides the accent thumb under the chart drawn now', () => {
     const thumb: HTMLElement = fixture.nativeElement.querySelector('.ctl-seg-thumb');
     thumb.style.transition = 'none';
-    const charts: ChartType[] = ['bar', 'vbar', 'pie'];
+    const charts: Chart[] = ['bar', 'vbar', 'pie'];
     charts.forEach((chart, i) => {
       host.chart = chart;
       fixture.detectChanges();

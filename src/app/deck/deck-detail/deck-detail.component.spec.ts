@@ -2245,7 +2245,11 @@ describe('DeckDetailComponent — side panel', () => {
     });
 
     it('offers no click where the board has no filter for the group', async () => {
-      const { tile, click, tokens, group } = await open([priced('One', 10, { subtypes: ['Elf'] })]);
+      // Two groups: a map of one compares nothing and is left out.
+      const { tile, click, tokens, group } = await open([
+        priced('One', 10, { subtypes: ['Elf'] }),
+        priced('Two', 5, { subtypes: ['Goblin'] }),
+      ]);
       group('subtype');
       expect(tile('Elf').getAttribute('role')).toBe('img');
       expect(tile('Elf').getAttribute('aria-pressed')).toBeNull();
@@ -2290,7 +2294,20 @@ describe('DeckDetailComponent — side panel', () => {
     ]);
   });
   it('orders the compact cards, starts Types on Icons and omits prices when switched off', async () => {
-    const { component, fixture, panel } = await insights();
+    const { component, fixture, panel, store, card } = await insights();
+    // A second mana value, so that the price map has two groups to compare.
+    const second = makeDeckCard({
+      id: 'second',
+      oracleId: 'second',
+      cardDetails: makeCard({ cardTypes: [CardType.Instant], manaValue: 1, manaCost: '{R}' }),
+    });
+    Object.assign(second.cardDetails!, { prices: { usd: 1 } });
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([card, second]) },
+    });
+    component.onFiltersChanged();
+    fixture.detectChanges();
     expect(Array.from(panel.querySelectorAll('article')).map((e) => e.dataset['section'])).toEqual([
       'manaCurve',
       'colorBalance',
@@ -2345,6 +2362,19 @@ describe('DeckDetailComponent — side panel', () => {
       quantity,
       cardDetails: makeCard({ cardTypes, manaValue: 0, manaCost: '{0}' }),
     });
+  it('explains a card counted twice under Types only where a card has two types', async () => {
+    const { component, fixture, store, panel } = await insights();
+    const types = (cardTypes: CardType[]) => {
+      const deck = makeDeck([zero('one', cardTypes, 1)]);
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+      component.onFiltersChanged();
+      fixture.detectChanges();
+      return panel.querySelector('[data-section=types]')!.textContent!;
+    };
+    const note = 'A card with two types counts in both.';
+    expect(types([CardType.Artifact])).not.toContain(note);
+    expect(types([CardType.Artifact, CardType.Creature])).toContain(note);
+  });
   it('leaves lands out of mana value 0, as the curve and the Lands group do', async () => {
     const { component, fixture, store, panel, card } = await insights();
     const deck = makeDeck([

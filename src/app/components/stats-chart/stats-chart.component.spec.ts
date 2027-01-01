@@ -257,14 +257,6 @@ describe('StatsChartComponent columns that do not fit (MtgEngine#731)', () => {
     expect(el.querySelector('.sc-bar-row')).toBe(row);
   });
 
-  it('draws the pie that is chosen in place of columns that did not fit', async () => {
-    await draw(12);
-    fixture.componentRef.setInput('type', 'pie');
-    fixture.detectChanges();
-    expect(drawn()).toBe('0 columns, 0 rows');
-    expect(el.querySelector('app-pie-chart')).not.toBeNull();
-  });
-
   it('draws nothing more once it is destroyed', async () => {
     el.style.width = '600px';
     await draw(12);
@@ -300,7 +292,7 @@ describe('StatsChartComponent type floor (MtgEngine#731)', () => {
   afterEach(() => host.remove());
 
   /** The font size of every element that draws text of its own, by its class. */
-  const textSizes = (type: 'bar' | 'vbar' | 'pie', data: ChartEntry[]) => {
+  const textSizes = (type: 'bar' | 'vbar', data: ChartEntry[]) => {
     const fixture = TestBed.createComponent(StatsChartComponent);
     host.appendChild(fixture.nativeElement);
     fixture.componentRef.setInput('type', type);
@@ -342,18 +334,6 @@ describe('StatsChartComponent type floor (MtgEngine#731)', () => {
           `sc-vbar-label: ${px}`,
           `sc-vbar-val: ${px}`,
           `sc-vbar-label: ${px}`,
-        ]);
-      });
-
-      it("draws the pie's labels and shares at the floor", () => {
-        expect(textSizes('pie', DATA)).toEqual([
-          'pc-total: ' + (scale === 1 ? 24 : 26) + 'px',
-          `pc-label: ${px}`,
-          `pc-count: ${px}`,
-          `pc-pct: ${px}`,
-          `pc-label: ${px}`,
-          `pc-count: ${px}`,
-          `pc-pct: ${px}`,
         ]);
       });
 
