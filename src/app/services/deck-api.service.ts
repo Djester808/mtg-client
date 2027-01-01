@@ -4,7 +4,7 @@ import { finishTotal } from '../models/card-finishes';
 import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
-import { storedAuth } from './auth-storage';
+import { ownerOf, storedAuth } from './auth-storage';
 import { sseErrorMessage, streamBroke, streamFailure } from '../utils/sse';
 import { OwnerDraftsService } from './owner-drafts.service';
 import { Injectable, NgZone } from '@angular/core';
@@ -483,7 +483,8 @@ export class DeckApiService {
           if (!resp.ok || !resp.body) {
             // This path uses fetch, so the auth interceptor never runs — mirror its
             // behaviour and log out on an expired session instead of a silent inline error.
-            if (resp.status === 401 && token) {
+            // Not where the page has since signed out, or shows another account.
+            if (resp.status === 401 && token && this.page.owner() === ownerOf(() => token)) {
               this.zone.run(() =>
                 this.store.dispatch(AuthActions.logout(true, account ?? undefined)),
               );

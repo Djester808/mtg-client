@@ -275,3 +275,45 @@ test('a renewal that answers after Sign Out does not sign the page in again', as
   await capture(page, 'late-renewal-signed-out');
   await second.close();
 });
+
+test('one refused renewal signs out once, whatever the number of reads that wait', async ({
+  page,
+  context,
+}, info) => {
+  const server = await firstTab(page, context);
+  const second = await secondTab(context, server);
+  let refused = 0;
+  let release!: () => void;
+  const twoWait = new Promise<void>((done) => (release = done));
+  // Every read with A's expired token is refused; the renewal waits for two of them.
+  await page.route('**/api/**', async (r) => {
+    const auth = (await r.request().allHeaders())['authorization'];
+    if (r.request().url().includes('/api/auth/')) return r.fallback();
+    if (auth !== 'Bearer ' + fixtureToken(A)) return r.fallback();
+    await r.fulfill({ status: 401 });
+    if (++refused === 2) release();
+  });
+  await page.route('**/api/auth/refresh', async (r) => {
+    await twoWait;
+    await r.fulfill({ status: 401 });
+  });
+
+  await page.bringToFront();
+  // The binders' read waits for the renewal, and so does the decks' read after it.
+  for (const path of ['/collection', '/deck']) {
+    if (phone(info)) await (await openMenu(page, info)).locator(`a[href="${path}"]`).click();
+    else await page.locator(`app-root nav a[href="${path}"]`).first().click();
+    await expect.poll(() => refused).toBeGreaterThanOrEqual(path === '/deck' ? 2 : 1);
+  }
+
+  await expect(page).toHaveURL(/\/login/);
+  await expect.poll(() => server.signedOut).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  expect(refused).toBeGreaterThanOrEqual(2);
+  expect(server.signedOut).toBe(1);
+  expect([...server.revoked]).toEqual([A]);
+  await second.reload();
+  await second.locator('.intro-skip').press('Enter');
+  await expect(second.getByText(B + ' deck')).toBeVisible();
+  await second.close();
+});

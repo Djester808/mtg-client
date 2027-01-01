@@ -39,6 +39,29 @@ describe('DeckApiService writes', () => {
       .toBe('Bearer ' + jwt('ann'));
   });
 
+  for (const [after, sessionThen, asked] of [
+    ['the page signed out', null, 0],
+    ['another account signed in on the page', 'bob', 0],
+    ['the page still shows the sender', 'ann', 1],
+  ] as const)
+    it('signs out for a refused suggestion stream only while ' + after + ' says so', async () => {
+      const jwt = (sub: string) => 'x.' + btoa(JSON.stringify({ sub })) + '.x';
+      const store = TestBed.inject(MockStore);
+      store.setState({ auth: { token: jwt('ann'), username: 'Ann' } });
+      const dispatch = spyOn(store, 'dispatch');
+      spyOn(window, 'fetch').and.callFake(() => {
+        store.setState({ auth: { token: sessionThen && jwt(sessionThen), username: sessionThen } });
+        return Promise.resolve(new Response(null, { status: 401 }));
+      });
+      await new Promise<void>((done) =>
+        TestBed.inject(DeckApiService)
+          .getSuggestionsStream({} as never)
+          .subscribe({ complete: done, error: () => done() }),
+      );
+
+      expect(dispatch).toHaveBeenCalledTimes(asked);
+    });
+
   for (const options of [{}, { name: 'A & B', format: 'brawl' }]) {
     it('posts a single file part with only the chosen overrides ' + JSON.stringify(options), () => {
       const file = new File(['1 Island'], 'blue.txt');

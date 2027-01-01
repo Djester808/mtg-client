@@ -20,14 +20,16 @@ export class OwnerDraftsService {
       ?.select((state: { auth?: PageAuth } | undefined) => state?.auth)
       .subscribe((auth) => {
         this.page = auth;
-        if (auth && ownerOf(() => auth.token)) this.shown = auth;
+        if (auth?.token) this.shown = auth;
       });
   }
   /**
    * The session to act for this page's account with: the stored one, which may be newer,
-   * unless another tab signed in somebody else since (MtgEngine#1206).
+   * unless another tab signed in somebody else since (MtgEngine#1206). A page that shows
+   * nobody, as after its sign-out, has none: what is stored is another tab's.
    */
   session(): PageAuth {
+    if (this.page && !this.shown.token) return this.shown;
     const stored = {
       token: storedAuth('auth_token'),
       username: storedAuth('auth_username'),

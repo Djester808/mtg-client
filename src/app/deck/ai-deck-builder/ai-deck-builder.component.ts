@@ -365,10 +365,6 @@ export class AiDeckBuilderComponent implements OnDestroy {
    * without running ngOnDestroy, and any request started there dies with the context.
    * Measured: discard and in-app navigation both cleaned up, a hard unload left the deck
    * behind every time.
-   *
-   * `keepalive` is what survives that — the browser finishes the request after the page is
-   * gone. sendBeacon cannot be used here because it carries no Authorization header, and
-   * this endpoint is owner-only.
    */
   @HostListener('window:pagehide')
   onPageHide(): void {
@@ -377,13 +373,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
     if (!id) return;
 
     this.createdDeckId = null;
-    const { token } = this.page.session();
-
-    fetch(`/api/decks/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      keepalive: true,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).catch(() => undefined);
+    this.api.deleteOnUnload(id, this.page.session().token);
   }
 
   /**
