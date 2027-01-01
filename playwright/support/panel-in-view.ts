@@ -18,7 +18,7 @@ export async function panelInView(page: Page, info: TestInfo, name: string, butt
   const sizes = info.project.name === 'phone-landscape' ? LANDSCAPE : [page.viewportSize()!];
   for (const size of sizes) {
     await resize(page, size);
-    for (const scale of [1, 2]) {
+    for (const scale of [1, 2] as const) {
       await textScale(page, scale);
       await page.evaluate(() => {
         document.querySelectorAll('*').forEach((el) => (el.scrollTop = 0));
