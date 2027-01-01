@@ -86,12 +86,13 @@ p {
   overflow-wrap: anywhere;
 }
 
-// 8 px from the field to the message: this and the message's own 4 px.
+// 8 px from the field to the message: this and the message's own 4 px. Padding, as a margin
+// here would collapse into the message's.
 .bulk-messages {
   display: flow-root;
 
   app-save-status {
-    margin-top: 4px;
+    padding-top: 4px;
   }
 }
 
@@ -125,6 +126,8 @@ p {
 .actions {
   @include ctl-segmented;
   display: grid;
+  // The shared control flows into columns; this one wraps to rows.
+  grid-auto-flow: row;
   grid-template-columns: repeat(4, minmax(max-content, 1fr));
   margin-bottom: var(--gap);
 
@@ -278,6 +281,7 @@ p {
   display: flex;
   justify-content: center;
   flex: none;
+  order: 0;
   margin: -8px 0 0;
   padding: 0 var(--gap) 8px;
 }

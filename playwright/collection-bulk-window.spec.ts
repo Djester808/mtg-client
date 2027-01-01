@@ -41,9 +41,12 @@ async function choose(page: Page, dialog: Locator, name: string) {
 /** The space between the window's parts, in whole pixels. */
 const gaps = (dialog: Locator) =>
   dialog.evaluate((panel) => {
+    const shown = (s: string) =>
+      Array.from(panel.querySelectorAll<HTMLElement>(s)).find((e) => e.getClientRects().length);
     const box = (s: string) => {
-      const all = Array.from(panel.querySelectorAll<HTMLElement>(s));
-      return all.find((e) => e.getClientRects().length)!.getBoundingClientRect();
+      const found = shown(s);
+      if (!found) throw new Error(`nothing shown for ${s}`);
+      return found.getBoundingClientRect();
     };
     const p = panel.getBoundingClientRect();
     const edge = parseFloat(getComputedStyle(panel).borderLeftWidth);
@@ -51,10 +54,10 @@ const gaps = (dialog: Locator) =>
     const field = box('.bulk-field');
     const words = box('.bulk-field > :first-child');
     const control = box('.bulk-field .asm-btn');
-    const foot = box('.bulk-actions').height ? box('.bulk-actions') : box('.bulk-pair');
-    const line = parseFloat(
-      getComputedStyle(panel.querySelector('.bulk-actions')!).borderTopWidth || '1',
-    );
+    // On an upright phone the footer's wrapper goes away and the pair carries the line.
+    const footer = shown('.bulk-actions') ?? shown('.bulk-pair')!;
+    const foot = footer.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(footer).borderTopWidth);
     const cancel = box('.bulk-cancel');
     const apply = box('.bulk-apply');
     const remove = box('.bulk-remove');
