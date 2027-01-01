@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Page, type TestInfo } from '@playwright/test';
+import { type Locator, type Page, type TestInfo } from '@playwright/test';
 import {
   capture,
   ctlHeight,
@@ -91,6 +91,23 @@ test('the add dialog says what signing in shows when the decks are refused', asy
   await expect(dialog.locator('.empty-title')).toHaveText('Sign in to see your decks');
 });
 
+/** The dialog's space inside its border: above the heading, left, right and below the buttons. */
+function dialogEdges(dialog: Locator) {
+  return dialog.evaluate((el) => {
+    const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+    const outer = el.getBoundingClientRect();
+    const border = el.clientTop;
+    const last = box('footer .main-action, .le-action');
+    return [
+      box('h2').top - outer.top - border + el.scrollTop,
+      box('h2').left - outer.left - border,
+      // Inside the border and before a scrollbar.
+      outer.left + border + el.clientWidth - last.right,
+      el.scrollHeight - (last.bottom - outer.top - border + el.scrollTop),
+    ].map(Math.round);
+  });
+}
+
 // The refresh answers for the account a second tab signed in, so the read keeps its 401.
 for (const [name, path] of [
   ['the decks list', '/deck'],
@@ -128,6 +145,7 @@ for (const face of ['dejavu', 'system'] as const) {
       const dialog = page.getByRole('dialog', { name: 'Add to a deck' });
       await dialog.locator('.asm-btn').click();
       await page.getByRole('option', { name: 'Goblin Avalanche' }).click();
+      expect(await dialogEdges(dialog), 'edges with the fields').toEqual([16, 16, 16, 16]);
       await dialog.getByRole('button', { name: 'Add card' }).click();
       await offered(page, info, 'Sign in to add this card', 'add-' + face);
       await expect(dialog.getByRole('button', { name: 'Add card' })).toHaveCount(0);
@@ -142,8 +160,16 @@ for (const face of ['dejavu', 'system'] as const) {
           one.top === two.top ? two.left - one.right : two.top - one.bottom,
         ].map(Math.round);
       });
-      console.log('add dialog gaps words-buttons, between buttons: ' + gaps);
       expect(gaps).toEqual([16, 8]);
+      expect(await dialogEdges(dialog), 'edges with the panel').toEqual([16, 16, 16, 16]);
+      // The message stands one step under the card's name.
+      const step = await dialog.evaluate(
+        (el) =>
+          el.querySelector('.le-text')!.getBoundingClientRect().top -
+          el.querySelector('h2 + p')!.getBoundingClientRect().bottom,
+      );
+      expect(Math.round(step), 'card name to message').toBe(16);
+      await capture(page, 'add-edges-' + face);
       // Closing hands the keyboard to what stands where the card's button was.
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await expect(dialog).toHaveCount(0);
@@ -285,7 +311,6 @@ test('unblock on a profile offers Sign in', async ({ page, context }) => {
       box(el.nextElementSibling!).top - Math.max(...drawn.map((d) => d.bottom)),
     ].map(Math.round);
   });
-  console.log('profile gaps above, below: ' + gaps);
   expect(gaps).toEqual([16, 16]);
 });
 
