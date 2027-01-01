@@ -319,7 +319,7 @@ for (const face of ['system', 'dejavu'] as const) {
     });
   });
 }
-test('the switch, the summary and the cards start on one edge',async ({ page, context }) => {
+test('the switch, the summary and the cards start on one edge', async ({ page, context }) => {
   await start(page, context);
   const from = (selector: string) =>
     page
