@@ -147,7 +147,7 @@ async function visit(page: Page, screen: Screen) {
         });
       });
       await page.locator('.header-cover').click();
-      await page.locator('.cp-search-input').fill('Acorn');
+      await page.locator('.cp-search input').fill('Acorn');
     }
     return;
   }

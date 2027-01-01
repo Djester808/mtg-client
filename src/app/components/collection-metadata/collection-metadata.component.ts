@@ -200,6 +200,7 @@ export class CollectionMetadataComponent implements OnChanges {
     this.tags = tags;
     this.tagDraft = '';
     this.tagMessage.set(message);
+    this.saveError.set('');
   }
   /** The tags with the draft's parts added, and why any part was refused ('' if none was). */
   private mergeDraft(): { tags: string[]; message: string } {
@@ -251,6 +252,7 @@ export class CollectionMetadataComponent implements OnChanges {
     next?.focus();
     this.tags = this.tags.filter((_, i) => i !== index);
     this.tagMessage.set('');
+    this.saveError.set('');
   }
   save() {
     if (this.busy() || !this.loaded() || this.priceInvalid() || !this.takeDraft()) return;

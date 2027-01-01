@@ -20,17 +20,15 @@
           Delete one to make room for a new location.</ng-container
         >
       </p>
-      <input
-        #find
-        class="lm-find"
-        type="search"
-        placeholder="Find a location"
-        aria-label="Find a location"
-        autocomplete="off"
-        maxlength="64"
+      <app-search-input
+        class="lm-find is-field"
+        placeholder="e.g. Binder"
+        ariaLabel="Find a location"
+        [maxLength]="64"
         *ngIf="list.length"
         [value]="query()"
-        (input)="query.set(find.value)"
+        [debounceMs]="0"
+        (valueChange)="query.set($event)"
       />
     </ng-container>
     <p role="status" *ngIf="locations.loading() && !locations.error()">Loading locations…</p>
@@ -69,8 +67,11 @@
             [attr.aria-invalid]="problem() ? 'true' : null"
             [attr.aria-describedby]="problem() ? 'lm-problem' : null"
             [readOnly]="busy() === item.id"
+            (input)="problem.set('')"
           />
-          <p id="lm-problem" class="lm-problem" role="alert" *ngIf="problem()">{{ problem() }}</p>
+          <p id="lm-problem" class="field-error lm-problem" role="alert" *ngIf="problem()">
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ problem() }}</span>
+          </p>
           <div class="lm-actions">
             <button type="button" class="lm-cancel" (click)="stopEdit()">Cancel</button>
             <button type="submit" class="lm-save" [appNeedsConnection]="busy() === item.id">

@@ -418,7 +418,7 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
     expect(
       el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
     ).toBe('Set Cover Image');
-    const search = el.querySelector<HTMLInputElement>('.cp-search-input')!;
+    const search = el.querySelector<HTMLInputElement>('.cp-search input')!;
     expect(search.getAttribute('aria-label')).toBe('Search any card by name');
     expect(document.activeElement).toBe(search);
     expect(el.querySelector('.modal-close-btn')!.getAttribute('aria-label')).toBe('Close');
@@ -428,9 +428,27 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
     const { component, fixture } = await setup();
     spyOn(component.closed, 'emit');
     (fixture.nativeElement as HTMLElement)
-      .querySelector('.cp-search-input')!
+      .querySelector('.cp-search input')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(component.closed.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('the search shows a clear button once typed, which empties it and keeps the caret', async () => {
+    const { component, fixture } = await setup();
+    const el: HTMLElement = fixture.nativeElement;
+    const clear = () => el.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]');
+    expect(clear()).toBeNull();
+    const search = el.querySelector<HTMLInputElement>('.cp-search input')!;
+    search.value = 'forest';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    clear()!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.searchText).toBe('');
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
   });
 
   it('each result is a button named after its card, and the count is announced', async () => {

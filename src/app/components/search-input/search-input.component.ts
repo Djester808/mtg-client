@@ -43,6 +43,7 @@ import { SearchClearComponent } from '../search-clear/search-clear.component';
           [attr.aria-label]="ariaLabel"
           autocomplete="off"
           spellcheck="false"
+          [attr.autofocus]="autofocus ? '' : null"
         />
         <app-search-clear
           class="si-clear"
@@ -63,6 +64,8 @@ export class SearchInputComponent implements OnDestroy {
   @Input() title = '';
   @Input() ariaLabel: string | null = null;
   @Input() maxLength: number | null = null;
+  /** The field a dialog starts in. */
+  @Input() autofocus = false;
 
   /** Slightly shorter field, for dense panels. */
   @Input() compact = false;

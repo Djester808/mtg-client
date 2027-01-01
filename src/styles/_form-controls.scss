@@ -16,6 +16,18 @@
   }
 }
 
+/// A longer text under the same rules (MtgEngine#889): include it after `ctl-field`. The box
+/// fills its line and grows downward by hand; its `rows` say how tall it starts.
+@mixin field-area {
+  width: 100%;
+  height: auto;
+  min-height: 72px;
+  padding-block: 8px;
+  font-weight: 400;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 /// Use the shared control size, including phone and touch overrides.
 @mixin ctl-height {
   min-height: var(--ctl-h);

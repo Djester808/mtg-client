@@ -38,6 +38,14 @@ const ART =
 /** Picture 1 ("Shock") never arrives: it answers 404. */
 const FAILS = 1;
 
+/** From the search to the choices: the typed-in search has its clear button between them. */
+async function tabToChoices(page: Page, dialog: Locator) {
+  await dialog.getByRole('textbox').focus();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Clear search' })).toBeFocused();
+  await page.keyboard.press('Tab');
+}
+
 /** The picker with results, whose pictures wait until `release` is called. */
 async function openPicker(page: Page, context: BrowserContext, results = COVERS) {
   let release!: () => void;
@@ -97,8 +105,7 @@ for (const [width, height] of [
     const radios = dialog.getByRole('radio');
     for (const scale of [1, 2] as const) {
       await textScale(page, scale);
-      await dialog.getByRole('textbox').focus();
-      await page.keyboard.press('Tab');
+      await tabToChoices(page, dialog);
       // Off the list, so no choice is lifted by hover.
       await page.mouse.move(0, 0);
       const down = MANY.map((_, i) => i).slice(1);
@@ -315,8 +322,7 @@ test('on a phone on its side at 200% text a whole choice fits between the title 
   await textScale(page, 2);
 
   // The keyboard: Tab from the search reaches the first choice and brings it wholly into view.
-  await dialog.getByRole('textbox').focus();
-  await page.keyboard.press('Tab');
+  await tabToChoices(page, dialog);
   await expect(radios.nth(0)).toBeFocused();
   await settle(page);
   const first = await whole(radios.nth(0));

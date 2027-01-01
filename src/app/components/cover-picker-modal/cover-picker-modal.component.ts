@@ -11,7 +11,7 @@ import {
   OnDestroy,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { SearchInputComponent } from '../search-input/search-input.component';
 import { EMPTY, of, Subject } from 'rxjs';
 import { debounceTime, switchMap, catchError, takeUntil } from 'rxjs/operators';
 import { CardDto } from '../../models/card.models';
@@ -26,7 +26,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
   imports: [
     TileArtComponent,
     CommonModule,
-    FormsModule,
+    SearchInputComponent,
     DialogFocusDirective,
     TabKeysDirective,
     LoadErrorComponent,
