@@ -5,7 +5,11 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { BreakpointsService } from '../shared/breakpoints.service';
 import { EmailVerificationService } from '../services/email-verification.service';
-import { STARTUP_DESTINATIONS, UiPreferencesService } from '../services/ui-preferences.service';
+import {
+  MAX_TEXT_SIZE,
+  STARTUP_DESTINATIONS,
+  UiPreferencesService,
+} from '../services/ui-preferences.service';
 
 interface Setting {
   id: string;
@@ -26,7 +30,7 @@ const SETTINGS: Setting[] = [
     id: 'text',
     category: 'Accessibility',
     title: 'Text size',
-    description: 'Scale text from 85% to 160%.',
+    description: `Scale text from 85% to ${MAX_TEXT_SIZE}%.`,
     keywords: 'font larger smaller reading zoom',
   },
   {
@@ -88,6 +92,7 @@ export class SettingsComponent {
   readonly query = signal('');
   readonly category = signal<string | null>(null);
   readonly categories = ['Account', 'Accessibility', 'Navigation', 'About'];
+  readonly maxTextSize = MAX_TEXT_SIZE;
   readonly destinations = STARTUP_DESTINATIONS;
   readonly showCategories = computed(
     () => !this.query().trim() && (!this.breakpoints.isPhone() || !this.category()),

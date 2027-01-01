@@ -69,7 +69,7 @@
               id="text-size"
               type="range"
               min="85"
-              max="160"
+              [max]="maxTextSize"
               step="5"
               [ngModel]="preferences.state().textSize"
               (ngModelChange)="preferences.update({ textSize: +$event })"
