@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type Page, type TestInfo } from '@playwright/test';
 import {
   capture,
@@ -166,6 +168,66 @@ for (const face of ['dejavu', 'system'] as const) {
     );
   }
 }
+
+for (const where of ['a shared deck', 'a profile'] as const) {
+  test('block on ' + where + ' offers Sign in', async ({ page, context }, info) => {
+    await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
+      r.fulfill({ json: JSON.parse(forumPost()) }),
+    );
+    await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+    await endSessionOnWrites(page, '**/api/safety/blocks/**');
+    const deck = where === 'a shared deck';
+    const { profile } = JSON.parse(
+      readFileSync(join(__dirname, 'fixtures', 'my-profile.json'), 'utf8'),
+    ) as { profile: Record<string, unknown> };
+    await page.route('**/api/safety/blocks', (r) => r.fulfill({ json: [] }));
+    await page.route('**/api/users/other-player', (r) =>
+      r.fulfill({ json: { ...profile, username: 'other-player' } }),
+    );
+    await page.route('**/api/users/other-player/comments*', (r) =>
+      r.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 20 } }),
+    );
+    await openRoute(page, context, {
+      id: where,
+      path: deck ? '/forum/' + FORUM_POST : '/u/other-player',
+      ready: '.content-menu-btn',
+      signedIn: true,
+    });
+    await page.locator('.content-menu-btn').first().click();
+    await page.getByRole('menuitem', { name: /block/i }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Block', exact: true }).click();
+    const panel = page.locator('app-load-error:visible').filter({ hasText: 'block' });
+    await expect(panel.locator('.empty-title')).toHaveText('Sign in to block this player');
+    await expect(panel.getByRole('button', { name: 'Sign in' })).toBeFocused();
+    await capture(page, 'block-' + (deck ? 'deck' : 'profile') + '-' + info.project.name);
+  });
+}
+
+// Forty comments down, the refused action answers where the reader is.
+test('hide on a far comment stays at that comment', async ({ page, context }) => {
+  const post = JSON.parse(forumPost());
+  post.comments = Array.from({ length: 40 }, (_, i) => ({
+    id: 'c' + i,
+    authorUsername: 'commenter-' + i,
+    content: 'Comment number ' + i,
+    createdAt: '2026-06-09T12:00:00Z',
+    updatedAt: '2026-06-09T12:00:00Z',
+  }));
+  await page.route('**/api/forum/' + FORUM_POST + '*', (r) => r.fulfill({ json: post }));
+  await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+  await endSessionOnWrites(page, '**/api/safety/hidden/**');
+  await openRoute(page, context, {
+    id: 'far-comment',
+    path: '/forum/' + FORUM_POST,
+    ready: '.comment-menu',
+    signedIn: true,
+  });
+  const comment = page.locator('[data-comment="c35"]');
+  await comment.locator('.content-menu-btn').click();
+  await page.getByRole('menuitem', { name: /hide/i }).click();
+  await expect(comment.locator('.empty-title')).toHaveText('Sign in to hide this comment');
+  await expect(comment.getByRole('button', { name: 'Sign in' })).toBeInViewport({ ratio: 0.99 });
+});
 
 /** Explore's card search, typed by a signed-in reader whose session then ends. */
 async function endedSearch(page: Page) {

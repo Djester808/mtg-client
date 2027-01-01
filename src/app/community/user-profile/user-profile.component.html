@@ -43,6 +43,14 @@
         (blockedChange)="blockChanged($event)"
       />
     </header>
+    <app-load-error
+      *ngIf="offer.refused() as refused"
+      inline
+      takeFocus
+      start
+      [heading]="refused.heading"
+      [failure]="refused.failure"
+    />
     <p class="up-blocked" role="status" *ngIf="blocked">
       You blocked this player. Their decks and comments are hidden from you, and their comments are
       off your decks for everyone.

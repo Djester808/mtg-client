@@ -554,6 +554,12 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     this.router.navigate(['/community/forum']);
   }
 
+  /** The refused action the header answers for: a comment's own stands at that comment. */
+  refusedAt(post: ForumPostDetail) {
+    const refused = this.offer.refused();
+    return post.comments.some((c) => c.id === refused?.at) ? null : refused;
+  }
+
   /** Keeps a comment's open menu or report dialog alive when the store hands back a new list. */
   trackComment(_: number, comment: ForumComment): string {
     return comment.id;

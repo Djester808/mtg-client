@@ -306,8 +306,14 @@ export class ContentMenuComponent implements OnDestroy {
         this.toast.show(`Hidden. Account & security can bring the ${noun} back.`, 'success');
         this.removed.emit();
       },
-      (err) => this.offer.take(err, `The ${noun} was not hidden`, `Sign in to hide this ${noun}`),
+      this.offered(`The ${noun} was not hidden`, `Sign in to hide this ${noun}`),
     );
+  }
+
+  /** An action an ended session refused, whose Sign in the page shows. */
+  private offered(heading: string, words: string) {
+    const at = this.kind === 'Comment' ? this.targetId : undefined;
+    return (err: HttpErrorResponse) => this.offer.take(err, heading, words, at);
   }
 
   startBlock(): void {
@@ -320,19 +326,27 @@ export class ContentMenuComponent implements OnDestroy {
   block(): void {
     this.trigger?.nativeElement.focus();
     this.dialog = null;
-    this.run(this.api.block(this.author), () => {
-      this.toast.show(`You blocked ${this.author}.`, 'success');
-      this.blockedChange.emit(true);
-      if (this.kind !== 'Profile') this.removed.emit();
-    });
+    this.run(
+      this.api.block(this.author),
+      () => {
+        this.toast.show(`You blocked ${this.author}.`, 'success');
+        this.blockedChange.emit(true);
+        if (this.kind !== 'Profile') this.removed.emit();
+      },
+      this.offered('The player was not blocked', 'Sign in to block this player'),
+    );
   }
 
   unblock(): void {
     this.close();
-    this.run(this.api.unblock(this.author), () => {
-      this.toast.show(`You unblocked ${this.author}.`, 'success');
-      this.blockedChange.emit(false);
-    });
+    this.run(
+      this.api.unblock(this.author),
+      () => {
+        this.toast.show(`You unblocked ${this.author}.`, 'success');
+        this.blockedChange.emit(false);
+      },
+      this.offered('The player was not unblocked', 'Sign in to unblock this player'),
+    );
   }
 
   cancelDialog(): void {

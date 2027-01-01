@@ -160,6 +160,7 @@ export class ReportDialogComponent implements OnDestroy {
               err,
               'The report did not send',
               `Sign in to report this ${this.kind === 'Post' ? 'deck' : 'comment'}`,
+              this.kind === 'Comment' ? this.targetId : undefined,
             );
           if (refused) return this.cancelled.emit();
           this.error = describeRefusal(err, 'The report did not send.');
