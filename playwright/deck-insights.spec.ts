@@ -228,6 +228,43 @@ test('on a phone held sideways the curve keeps its own height', async ({ page, c
   expect(curve.y, 'the two share a row').toBeCloseTo(colors.y, 0);
   expect(curve.height).toBeLessThanOrEqual(375);
   expect(curve.height).toBeLessThan(colors.height);
+  // The color card takes two rows, so the next card stands under the curve, not under both.
+  const types = await box('types');
+  expect(types.x).toBeCloseTo(curve.x, 0);
+  expect(types.y - curve.y - curve.height).toBeLessThanOrEqual(16);
+  expect(types.y).toBeLessThan(colors.y + colors.height);
+  // A card left alone on the last row takes the whole of it.
+  const all = await page.locator(panel + ' article[data-section]').evaluateAll((cards) =>
+    cards.map((c) => {
+      const r = c.getBoundingClientRect();
+      return { top: Math.round(r.top), right: Math.round(r.right) };
+    }),
+  );
+  const right = Math.max(...all.map((c) => c.right));
+  expect(all.at(-1)!.right, 'no hole beside the last card').toBe(right);
+});
+test('at double text the colors only made are counted under Made', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await start(page, context, (deck) => {
+    // One card alone makes red and green, equally, so the two share the folded row.
+    for (const card of deck.cards) Object.assign(card.cardDetails, { producedMana: [] });
+    Object.assign(deck.cards[0].cardDetails, { manaCost: '{W}', producedMana: ['R', 'G'] });
+  });
+  await textScale(page, 2);
+  const table = page.locator(article('colorBalance') + ' table');
+  const words = table.locator('.rest td > span:last-child');
+  await expect(words).toContainText('each made');
+  const left = (e: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return range.getBoundingClientRect().left;
+  };
+  expect(await words.evaluate(left)).toBeGreaterThanOrEqual(
+    (await table.locator('thead th').nth(2).evaluate(left)) - 1,
+  );
 });
 /** A deck with columns at 2 and 4 and none at 0, 1 or 3. */
 function twoColumns(deck: typeof fixture) {
@@ -642,8 +679,10 @@ for (const face of ['system', 'dejavu'] as const)
       await expect(page.locator(panel + ' app-insight-table table')).not.toHaveCount(0);
       await sweep(page, {
         widths:
-          info.project.name === 'se-375' ? [320, 375, { width: 667, height: 375 }] : [1280, 1920],
-        scales: [1, 1.6, 2],
+          info.project.name === 'se-375'
+            ? [320, 360, 375, 390, 412, { width: 667, height: 375 }]
+            : [1280, 1920],
+        scales: [1, 1.25, 1.5, 1.6, 2],
         each: async ({ where }) => {
           expect.soft(await brokenTableWords(page, panel), where).toEqual([]);
           await noOverlappingText(page, panel + ' app-insight-table', { where });

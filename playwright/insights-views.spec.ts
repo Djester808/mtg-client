@@ -1553,8 +1553,10 @@ for (const face of ['system', 'dejavu'] as const)
       await expect(page.locator(scope + ' app-insight-table table')).not.toHaveCount(0);
       await sweep(page, {
         widths:
-          info.project.name === 'se-375' ? [320, 375, { width: 667, height: 375 }] : [1280, 1920],
-        scales: [1, 1.6, 2],
+          info.project.name === 'se-375'
+            ? [320, 360, 375, 390, 412, { width: 667, height: 375 }]
+            : [1280, 1920],
+        scales: [1, 1.25, 1.5, 1.6, 2],
         each: async ({ where }) => {
           await showAll(page);
           expect.soft(await brokenTableWords(page, scope), where).toEqual([]);

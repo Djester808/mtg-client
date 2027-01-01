@@ -160,10 +160,12 @@ describe('PieChartComponent text floor', () => {
       host.appendChild(fixture.nativeElement);
       fixture.componentRef.setInput('slices', [{ label: 'Creatures', value: 31, color: 'red' }]);
       fixture.detectChanges();
-      const sizes = ['.pc-label', '.pc-count', '.pc-pct'].map(
+      const sizes = ['.pc-total', '.pc-label', '.pc-count', '.pc-pct'].map(
         (c) => getComputedStyle(host.querySelector(c)!).fontSize,
       );
       host.remove();
-      expect(sizes).toEqual(Array(3).fill(`${12 * scale}px`));
+      // The ring's total is twice the floor, up to 26 px.
+      const total = scale === 1 ? '24px' : '26px';
+      expect(sizes).toEqual([total, ...Array(3).fill(`${12 * scale}px`)]);
     });
 });

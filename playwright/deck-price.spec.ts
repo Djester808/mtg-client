@@ -529,11 +529,14 @@ for (const [deck, rows] of Object.entries(lopsided))
         await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
         await capture(page, `price-lopsided-${deck.replace(' ', '-')}-${face}-${scale}`);
         const where = `${face} ${scale * 100}%`;
-        // Three groups never fold. At 100% all are tiles. At 200% a map that cannot name them all
-        // gives way to Bars; whether it can depends on the face and the width.
-        if (scale === 1 || (await page.locator(tiles).count())) {
+        // Neither deck folds, and two groups are always tiles. Three at 200% may give way to Bars
+        // where a map cannot name them all, which depends on the face and the width.
+        await settleLayout(page);
+        const bars = rows.length > 2 && scale === 2 && !(await page.locator(tiles).count());
+        if (bars) await barsInstead(page, where);
+        else {
           await expect(page.locator(tiles), where).toHaveCount(rows.length);
           await wholeWords(page, where);
-        } else await barsInstead(page, where);
+        }
       }
     });

@@ -26,6 +26,26 @@
   padding: 12px;
   color: var(--text-primary);
 }
+// On a phone held sideways two cards share a row. Color balance is far taller than the curve,
+// so it takes two rows and the next card stands under the curve (MtgEngine#1159).
+@include short-landscape {
+  @container panel (min-width: 600px) and (max-width: 879px) {
+    :host(:not(.wide)) .cards.tall-second {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
+      ::ng-deep {
+        article[data-section='colorBalance'] {
+          grid-row: span 2;
+        }
+        // Two cells for one card: an even count leaves the last card alone on its row.
+        article:last-of-type:nth-of-type(even) {
+          grid-column: 1 / -1;
+        }
+      }
+    }
+  }
+}
 // Wide (MtgEngine#1159): the host gives its box to the drawer's grid, so the switch, the
 // summary and Narrow make one row, and the cards scroll under it.
 :host(.wide) {
@@ -331,6 +351,11 @@ tbody th span {
   // The room trails the count, so a share that drops under it starts at the edge.
   td b {
     margin-inline-end: 0.4em;
+  }
+  // The folded colors' count is a Made amount: it stands under that heading.
+  .rest td > span:last-child {
+    display: block;
+    margin-inline-start: 50%;
   }
 }
 .stats-extra-row {
