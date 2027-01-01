@@ -1,4 +1,5 @@
 {
+  "src/app/components/set-picker/set-picker.component.ts": "The Set field on Home and in Add Cards: the shared select menu and one clear button. playwright/set-picker.spec.ts measures it closed, open, chosen and failed on both hosts at six widths and both text sizes.",
   "src/app/components/chart-type-toggle/chart-type-toggle.component.ts": "The chart switch on the commander page's charts. playwright/chart-type-toggle.spec.ts measures its buttons, focus ring and keys there, and forced-colors-selection.spec.ts its chosen look.",
   "src/app/components/tile-art/no-art.component.ts": "Words or an icon inside the deck and binder tiles, both lists captured as routes. playwright/tile-art.spec.ts measures them on phone and desktop at both text sizes.",
   "src/app/components/name-clamp-toggle/name-clamp-toggle.component.ts": "One button under the binder title in the collection header; the long binder title case in playwright/open-state.spec.ts opens it.",
