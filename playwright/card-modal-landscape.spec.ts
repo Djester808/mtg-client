@@ -633,6 +633,8 @@ test('an unpinned deck row is compared on the default printing only', async ({ p
     cardDetails: {
       ...signetCard(),
       cardId: ORACLE,
+      // The API names the shown printing by ID, set and number together (MtgEngine#1180).
+      scryfallId: STANDARD.scryfallId,
       setCode: STANDARD.setCode,
       collectorNumber: STANDARD.collectorNumber,
       prices: priced[1].prices,

@@ -1,3 +1,7 @@
+import { moveThroughSuggestions, placeSuggestions } from './explore-suggestions';
+import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
+import { SearchInputComponent } from '../components/search-input/search-input.component';
+import { SignInReturn } from '../services/sign-in-return.service';
 import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { ExploreScrollDirective } from '../shared/explore-scroll.directive';
@@ -11,6 +15,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -30,6 +36,9 @@ import {
   finalize,
   mergeMap,
   takeUntil,
+  map,
+  filter,
+  withLatestFrom,
 } from 'rxjs/operators';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
 import { DeckApiService, DeckDto } from '../services/deck-api.service';
@@ -37,7 +46,11 @@ import { CardDto } from '../models/card.models';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';
+import { SignInLinkDirective } from '../shared/sign-in-link.directive';
 import {
+  signInMessage,
+  SIGN_IN_LIST,
+  SIGN_IN_SEARCH,
   afterSearchPause,
   loadFailure,
   refusedQuery,
@@ -49,6 +62,8 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
   selector: 'app-explore',
   standalone: true,
   imports: [
+    SelectMenuComponent,
+    SearchInputComponent,
     TileArtComponent,
     ExploreScrollDirective,
     ExploreInsightsComponent,
@@ -60,9 +75,10 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
     CardModalComponent,
     DialogFocusDirective,
     LoadErrorComponent,
+    SignInLinkDirective,
   ],
   templateUrl: './explore.component.html',
-  styleUrls: ['./explore.component.scss'],
+  styleUrls: ['./explore.component.fields.scss', './explore.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExploreComponent {
@@ -99,12 +115,29 @@ export class ExploreComponent {
   readonly viewedCard = signal<CardDto | null>(null);
   readonly pending = signal<ExploreEntry | null>(null);
   readonly decks = signal<DeckDto[]>([]);
+  readonly variant = signal('');
+  readonly variants = computed(() =>
+    (this.page()?.variants ?? []).map((v) => ({
+      value: v.key,
+      label: v.decks === null ? v.label : v.label + ' · ' + v.decks + ' decks',
+    })),
+  );
+  readonly sections = computed(() => [
+    { value: '', label: 'All sections' },
+    ...(this.page()?.sections ?? []).map((s) => ({ value: s.tag, label: s.title })),
+  ]);
+  readonly destinations = computed(() => [
+    { value: '', label: 'Choose a deck' },
+    ...this.decks().map((d) => ({ value: d.id, label: d.name })),
+  ]);
   readonly saving = signal(false);
   readonly home = inject(ExploreHomeService);
   readonly daily = computed(() => this.home.pick(this.directory()));
   readonly suggestions = signal<ExploreEntry[]>([]);
   private searchRequest?: Subscription;
   private readonly typedSearch = new Subject<string>();
+  /** The reader left the list. Only the suggestions on their way are dropped. */
+  private readonly listClosed = new Subject<void>();
   readonly refusal = signal('');
   directoryOpen = false;
   searchText = '';
@@ -132,6 +165,18 @@ export class ExploreComponent {
 
   constructor() {
     this.visit.restore();
+    const saved = inject(SignInReturn).keep(this, () => ({
+      searchText: this.searchText,
+      searchKind: this.searchKind,
+      directoryOpen: this.directoryOpen,
+      // Words only typed on a page are not a search to run when the person comes back.
+      asked: this.refusal() === SIGN_IN_SEARCH || this.directoryTitle() === 'Search results',
+    }));
+    if (saved) {
+      this.searchText = saved.searchText;
+      this.searchKind = saved.searchKind;
+      this.directoryOpen = saved.directoryOpen;
+    }
     inject(OfflineNoticeService)
       .restored.pipe(takeUntilDestroyed())
       .subscribe(() => {
@@ -147,19 +192,29 @@ export class ExploreComponent {
                 afterSearchPause(),
                 catchError((err) => {
                   const failure = loadFailure(err, 'search');
-                  if (!failure.refused) return of([]);
+                  if (!failure.refused && failure.message !== SIGN_IN_SEARCH) return of([]);
                   // One message at a time: an older failed search gives way.
                   if (this.failedSearch) this.clearFailure();
                   this.refusal.set(failure.message);
                   // The older suggestions do not answer these words.
                   return of([]);
                 }),
+                // A closed list stays closed; a refusal of its words is still said.
+                withLatestFrom(
+                  this.listClosed.pipe(
+                    map(() => true),
+                    startWith(false),
+                  ),
+                ),
+                filter(([, closed]) => !closed),
+                map(([rows]) => rows),
               ),
         ),
         takeUntilDestroyed(this.destroy),
       )
       .subscribe((rows) => this.suggestions.set(rows.slice(0, 6)));
     const route = inject(ActivatedRoute);
+    let resume = !!saved?.asked;
     combineLatest([route.paramMap, route.queryParamMap, this.reload.pipe(startWith(0))])
       .pipe(
         tap(([, query]) => {
@@ -192,7 +247,10 @@ export class ExploreComponent {
             oldQuery.get('variant') === query.get('variant') &&
             oldReload === reload,
         ),
-        tap(() => {
+        tap(([params, query]) => {
+          this.variant.set(query.get('variant') ?? '');
+          // A change of variant keeps the trigger mounted, including keyboard focus.
+          if (params.get('id') !== this.page()?.subject.oracleId) this.page.set(null);
           this.loading.set(true);
           if (!this.retrying) {
             this.failedSearch = undefined;
@@ -200,9 +258,13 @@ export class ExploreComponent {
             this.errorReason.set('');
           }
           this.retrying = false;
-          this.page.set(null);
         }),
         switchMap(([params, query]) => {
+          if (resume) {
+            resume = false;
+            this.search();
+            return EMPTY;
+          }
           const id = params.get('id');
           return (
             id
@@ -210,6 +272,7 @@ export class ExploreComponent {
               : this.api.directory()
           ).pipe(
             catchError((err) => {
+              this.page.set(null);
               this.error.set("Community data didn't load");
               this.errorReason.set(loadFailure(err).message);
               return of(null);
@@ -250,10 +313,34 @@ export class ExploreComponent {
     this.error.set('');
     this.errorReason.set('');
   }
+  readonly signInSearch = SIGN_IN_SEARCH;
+  readonly signInList = SIGN_IN_LIST;
   onSearchInput(value: string): void {
     this.refusal.set('');
     this.searchText = value;
     this.typedSearch.next(value);
+  }
+  /** The words stay; nothing is asked until the reader types or searches. */
+  changeKind(kind: string): void {
+    this.searchKind = kind;
+    this.refusal.set('');
+    this.typedSearch.next('');
+  }
+  @ViewChild('suggestionsList')
+  set suggestionsList(ref: ElementRef<HTMLElement> | undefined) {
+    if (ref) placeSuggestions(ref.nativeElement);
+  }
+  readonly moveSuggestion = moveThroughSuggestions;
+
+  dismissSuggestions(event?: Event): void {
+    if (event)
+      (event.currentTarget as HTMLElement).querySelector('input')!.focus({ preventScroll: true });
+    this.listClosed.next();
+    this.suggestions.set([]);
+  }
+  leaveSearch(event: FocusEvent): void {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+      this.dismissSuggestions();
   }
   search(): void {
     if (!this.searchText.trim()) return;
@@ -313,6 +400,12 @@ export class ExploreComponent {
         },
         error: (err) => {
           const failure = loadFailure(err, 'search');
+          if (failure.message === SIGN_IN_SEARCH && !failure.refused) {
+            this.clearFailure();
+            if (query === this.searchText.trim() && kind === this.searchKind)
+              this.refusal.set(failure.message);
+            return;
+          }
           if (failure.refused) {
             this.refusal.set(failure.message);
             return;
@@ -363,6 +456,7 @@ export class ExploreComponent {
     this.quantity = entry.quantity;
     this.destination = this.visit.deck();
     this.notice.set('');
+    this.decks.set([]);
     this.readDestinations();
   }
 
@@ -371,10 +465,14 @@ export class ExploreComponent {
       .getDecks()
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
-        next: (d) => this.decks.set(d),
+        next: (d) => {
+          if (this.notice() === SIGN_IN_LIST) this.notice.set('');
+          this.decks.set(d);
+        },
         error: (err) =>
           this.notice.set(
-            `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
+            signInMessage(err) ||
+              `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
           ),
       });
   }

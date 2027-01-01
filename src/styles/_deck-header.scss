@@ -7,9 +7,6 @@
 /// its side rail, title and More, then format, status, count and price, then Insights and Add
 /// cards. Spacing is the approved mock-up's. Included under `app-deck-detail` in global.scss.
 @mixin deck-header {
-  // From here the wide header has room to name the commander beside its icon.
-  $deck-cmdr-named: 1600px;
-
   // The shared page chrome (rule, fill, stacking over the board), laid out as lines.
   .detail-header {
     @include workspace-header;
@@ -86,7 +83,7 @@
   }
 
   // The commander is its icon where the name has no room: a phone, its rail, and a wide header
-  // below $deck-cmdr-named, whose title block and tags need the width.
+  // below $bp-wide, whose title block and tags need the width.
   .detail-header.compact .tool-btn--cmdr.is-icon {
     @include ctl-square;
     flex: none;
@@ -95,17 +92,88 @@
   .detail-header:not(.compact) .deck-cmdr-name {
     display: none;
   }
-  .detail-header:not(.compact) .tool-btn--cmdr {
-    @include from($deck-cmdr-named) {
-      padding-block: 0;
-      .deck-cmdr-name {
-        display: block;
-        max-width: 16em;
-        line-height: 1.25;
-        // may-truncate: the button keeps its height; its label and tooltip carry both names.
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+  .deck-cmdr-space,
+  .deck-cmdr-slot {
+    display: contents;
+  }
+
+  .tool-btn--cmdr {
+    position: relative;
+
+    .deck-cmdr-hint {
+      position: absolute;
+      inset: 0;
+    }
+    .deck-cmdr-name[hidden] {
+      display: none;
+    }
+  }
+
+  @include from($bp-wide) {
+    .detail-header.has-commander:not(.compact) {
+      .deck-controls,
+      .deck-actions {
+        flex: none;
+        flex-wrap: nowrap;
+        align-items: stretch;
+      }
+
+      // Measure once with the title at its natural width and the actions at theirs.
+      // The commander can use the space between. After fitting, the title block
+      // grows again, giving all unused room to tags and to the rename field.
+      &.is-fitting {
+        html:not([data-large-text]) & {
+          flex-wrap: nowrap;
+          .deck-identity {
+            flex: 0 1 max-content;
+            min-width: 21rem;
+          }
+        }
+        .deck-controls {
+          flex: 1 0 max-content;
+        }
+        .deck-cmdr-space {
+          container-type: size;
+          display: flex;
+          flex: 1;
+          min-width: var(--ctl-h);
+          min-height: var(--ctl-h);
+        }
+        .deck-cmdr-slot {
+          max-width: max(
+            0px,
+            calc(100cqi - 2 * var(--ctl-pad-x) - 2px - 1em - var(--ctl-icon-gap))
+          );
+        }
+      }
+
+      .tool-btn--cmdr {
+        padding-block: 0;
+        .deck-cmdr-slot {
+          display: flex;
+          align-items: center;
+          height: 100%;
+        }
+        .deck-cmdr-name:not([hidden]) {
+          display: block;
+          min-width: min-content;
+          overflow-wrap: normal;
+          // Two centred 14px lines leave 4px on each side in a 36px control.
+          // Keep ascenders and descenders inside the measured text box.
+          padding-block: 2px;
+          line-height: calc(14px * var(--text-scale, 1));
+          html[data-large-text] & {
+            padding-block: 0;
+            line-height: max(1.35em, var(--ctl-h) - 2px);
+          }
+        }
+        &.is-spare .deck-cmdr-slot {
+          visibility: hidden;
+          position: absolute;
+          right: 0;
+          width: 0;
+          overflow: clip;
+        }
       }
     }
   }
@@ -165,11 +233,21 @@
       .deck-line--actions > .deck-insights-btn {
         flex-basis: max-content;
       }
+      // With display: contents, the empty rows need the same wrapping opportunities
+      // as their labelled controls. Allow two lines for the format and verdict.
+      .deck-line--facts[aria-hidden] > .deck-status-btn {
+        flex-basis: 100%;
+        min-height: max(var(--ctl-h), 2em + 10px);
+      }
+      .deck-line--actions[aria-hidden] > .deck-insights-btn {
+        flex-basis: 7.5em;
+      }
     }
   }
 
-  // Hidden tags add nothing to the width of the header.
+  // Neither visible nor hidden tags set the width that appHeaderFit measures.
   .deck-tag-summary {
+    contain: inline-size;
     position: relative;
     white-space: nowrap;
     .is-spare {
@@ -248,13 +326,6 @@
     align-items: center;
   }
 
-  // A short name leaves a field too narrow for a long one (MtgEngine#1098). The block takes up
-  // to 20rem of its row's free room and no more, so nothing wraps and Format stays clear.
-  .detail-header:not(.compact) .deck-identity:has(.header-rename-field) {
-    flex-grow: 1000;
-    min-width: fit-content;
-    max-width: 20rem;
-  }
   // A phone has no free room beside the name: the field grows left over the cover, never
   // over Back or More. Large text hides the cover, so there it stays on the name.
   @include upto($bp-phone) {
@@ -395,10 +466,11 @@
     min-width: 0;
     overflow-wrap: anywhere;
     text-align: start;
+    line-height: 1.25;
+    text-wrap: balance;
   }
 
-  // A small tablet (MtgEngine#1113): a long commander pair takes two even lines inside its
-  // button.
+  // Small tablets share the balanced lines above with wide buttons (MtgEngine#1113).
   @include from($bp-phone) {
     @include upto($bp-nav) {
       @include not-short-landscape {
@@ -407,9 +479,7 @@
           padding-block: 0;
         }
         .detail-header.compact .deck-cmdr-name {
-          line-height: 1.25;
           overflow-wrap: break-word;
-          text-wrap: balance;
         }
       }
     }
@@ -423,12 +493,19 @@
     min-width: var(--ctl-h);
   }
 
-  .detail-header .header-add-btn {
+  .detail-header .header-add-btn:not(.is-secondary) {
     @include ctl-button-variant(primary);
   }
 
-  // The empty board's button says the same words the same way.
-  .detail-body .add-btn-primary {
+  // Reserve the same rows while loading, without putting disabled controls in Tab order.
+  .deck-line--title > .deck-btn[aria-hidden],
+  .deck-meta-line[aria-hidden],
+  .deck-line[aria-hidden] {
+    visibility: hidden;
+  }
+
+  // The suggestions drawer keeps its sentence-case action.
+  .detail-body .sugg-empty-btn {
     text-transform: none;
     letter-spacing: normal;
   }
