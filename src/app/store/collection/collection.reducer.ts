@@ -268,10 +268,10 @@ export const collectionReducer = createReducer(
     pendingCardUpdates: {},
     confirmedCounts: {},
   })),
-  on(CollectionActions.loadCollectionFailure, (state, { id, status, message }) => ({
+  on(CollectionActions.loadCollectionFailure, (state, { id, status, message, kind }) => ({
     ...state,
     detailLoading: false,
-    detailError: { id, status, ...(message && { message }) },
+    detailError: { id, status, ...(message && { message }), ...(kind && { kind }) },
   })),
   // A refused query leaves the last results on screen and says why in the filter bar.
   on(CollectionActions.refreshCollectionFailure, (state, { id, queryNotice }) => ({

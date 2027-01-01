@@ -611,6 +611,17 @@ $board-full-names: 1100px;
       }
     }
   }
+  // In the rail the panel shares the cards' column with that body, which is a screen high: left
+  // in, it puts the panel under the screen's edge.
+  @include short-landscape {
+    app-deck-detail > .detail-shell.detail-shell.has-load-error {
+      // The body also gave the rail its height.
+      min-height: calc(100dvh - var(--nav-top));
+      > .detail-body {
+        display: none;
+      }
+    }
+  }
 
   // Short (`$bp-short`) and under `$bp-phone` wide: an upright small phone, or 400% zoom. At
   // 200% text the deck's header took all but 24 px of the screen, so no board or drawer button

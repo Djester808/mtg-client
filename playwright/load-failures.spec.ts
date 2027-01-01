@@ -13,6 +13,8 @@ import {
   openDialog,
   resize,
 } from './support/kit';
+import { panelInView } from './support/panel-in-view';
+import { FORUM_POST } from './support/forum-post';
 
 const SIZES = [
   { width: 320, height: 568 },
@@ -84,6 +86,27 @@ for (const screen of PAGES) {
       }
     });
   }
+}
+
+for (const [name, path, api] of [
+  ['deck page', '/deck/d0000000-0000-4000-8000-000000000001', /\/api\/decks\/d[0-9a-f-]+$/],
+  [
+    'binder',
+    '/collection/c0000000-0000-4000-8000-000000000001',
+    /\/api\/collections\/c[0-9a-f-]+(\/[^?]*)?(\?.*)?$/,
+  ],
+  ['shared deck', '/forum/' + FORUM_POST, '**/api/forum/' + FORUM_POST + '*'],
+] as const) {
+  test(
+    name + ': a failed load keeps Try again on the first screen',
+    async ({ page, context }, info) => {
+      await routeFixtures(page);
+      await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+      await page.route(api, (r) => r.fulfill({ status: 500, json: {} }));
+      await openRoute(page, context, { id: name, path, ready: 'app-load-error', signedIn: true });
+      await panelInView(page, info, 'failed-' + name, 'Try again');
+    },
+  );
 }
 
 test('a 429 holds Try again for the wait it names', async ({ page, context }) => {

@@ -14,6 +14,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { panelInView } from './support/panel-in-view';
 import { edgeContrast } from './support/edge';
 import { exploreApi, PAGES } from './support/explore-api';
 import { FORUM_POST, forumPost } from './support/forum-post';
@@ -113,6 +114,7 @@ function dialogEdges(dialog: Locator) {
 for (const [name, path] of [
   ['the decks list', '/deck'],
   ['a deck page', '/deck/d0000000-0000-4000-8000-000000000001'],
+  ['a binder', '/collection/c0000000-0000-4000-8000-000000000001'],
 ]) {
   test(name + ' says to sign in, not to check the connection', async ({ page, context }, info) => {
     await page.route('**/api/auth/refresh', (r) =>
@@ -121,11 +123,14 @@ for (const [name, path] of [
     await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
     await page.route('**/api/collections/owned-oracle-ids', (r) => r.fulfill({ json: [] }));
     await page.route(/\/api\/decks(\/d[0-9a-f-]+)?$/, (r) => r.fulfill({ status: 401 }));
+    await page.route(/\/api\/collections\/c[0-9a-f-]+(\/[^?]*)?(\?.*)?$/, (r) =>
+      r.fulfill({ status: 401 }),
+    );
     await openRoute(page, context, { id: name, path, ready: 'app-load-error', signedIn: true });
     const panel = page.locator('app-load-error:visible');
     await expect(panel.locator('.empty-title')).toHaveText('Sign in to see this');
     await expect(panel.locator('button')).toHaveText(['Sign in']);
-    await capture(page, (path === '/deck' ? 'decks' : 'deck') + '-' + info.project.name);
+    await panelInView(page, info, name, 'Sign in');
   });
 }
 
