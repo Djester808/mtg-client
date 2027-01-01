@@ -43,6 +43,33 @@
   min-width: 0;
   margin-inline: auto;
 }
+// Two rings for two amounts of the same things. The host draws the key beside them.
+:host(.rings) {
+  flex: none;
+  .pc-wrap {
+    width: 116px;
+  }
+  [role='tooltip'] {
+    inset: auto auto 100% 0;
+    width: max-content;
+    max-width: 18ch;
+  }
+  @media (forced-colors: active) {
+    circle {
+      stroke: CanvasText;
+    }
+    circle.chart-selected {
+      stroke: Highlight;
+    }
+  }
+}
+// The inner ring is no choice, so a choice does not dim it. The outer one grows into its gap only.
+:host(.rings):has(.chart-selected) circle.inner {
+  opacity: 1;
+}
+:host(.rings):has(.chart-selected) circle.chart-selected {
+  stroke-width: 27;
+}
 :host([unit]) .pc-legend-row,
 :host([breakdown]) .pc-legend-row {
   min-height: 28px;
