@@ -3,7 +3,7 @@
  *
  * Tests four candidates:
  *   A) Rules status button    (.deck-status-btn → the Rules drawer)
- *   B) Search-panel set-filter dropdown  (.set-trigger → .set-dropdown)
+ *   B) Search-panel set-filter dropdown  (app-set-picker → .asm-menu)
  *   C) Card-art preview modal  (.result-art-clickable → app-card-modal)
  *   D) Add-error badge stays visible  (.add-result-btn → .result-set-error)
  *
@@ -35,7 +35,6 @@ async function getSearchPanelState(driver) {
       return {
         present:     true,
         isOpen:      comp._isOpen,
-        setDropOpen: comp.setDropOpen,
         addErrors:   comp.addErrors ? [...comp.addErrors] : [],
         previewCard: comp.previewCard ? comp.previewCard.name : null,
         resultCount: comp.results   ? comp.results.length   : 0,
@@ -155,14 +154,7 @@ describe('Search-bar error popup — diagnostic', () => {
       await driver.sleep(400);
     }
 
-    // Reset dropdown state
-    await driver.executeScript(`
-      const comp = ng.getComponent(document.querySelector('app-card-search-panel'));
-      if (comp && comp.setDropOpen) { comp.setDropOpen = false; ng.applyChanges(comp); }
-    `);
-    await driver.sleep(100);
-
-    const setTrigger = await driver.findElement(By.css('.set-trigger'));
+    const setTrigger = await driver.findElement(By.css('.filter-group-set .asm-btn'));
     const before = await getSearchPanelState(driver);
     console.log('[B] state BEFORE click:', JSON.stringify(before));
 
@@ -171,18 +163,19 @@ describe('Search-bar error popup — diagnostic', () => {
 
     await driver.sleep(50);
     const s50 = await getSearchPanelState(driver);
-    const drop50 = (await driver.findElements(By.css('.set-dropdown'))).length;
+    const drop50 = (await driver.findElements(By.css('.asm-menu'))).length;
     console.log('[B]  50ms — state:', JSON.stringify(s50));
-    console.log('[B]  50ms — .set-dropdown in DOM:', drop50);
+    console.log('[B]  50ms — .asm-menu in DOM:', drop50);
 
     await driver.sleep(550);
     const s600 = await getSearchPanelState(driver);
-    const drop600 = (await driver.findElements(By.css('.set-dropdown'))).length;
+    const drop600 = (await driver.findElements(By.css('.asm-menu'))).length;
     console.log('[B] 600ms — state:', JSON.stringify(s600));
-    console.log('[B] 600ms — .set-dropdown in DOM:', drop600);
+    console.log('[B] 600ms — .asm-menu in DOM:', drop600);
 
-    expect(s600?.setDropOpen).toBe(true);
     expect(drop600).toBeGreaterThan(0);
+    // Close the list again, so the cases below start from the panel.
+    await driver.actions().sendKeys(Key.ESCAPE).perform();
   });
 
   // ── C: Card-art preview modal ────────────────────────────────────────────
@@ -198,7 +191,7 @@ describe('Search-bar error popup — diagnostic', () => {
     }
     await driver.executeScript(`
       const comp = ng.getComponent(document.querySelector('app-card-search-panel'));
-      if (comp) { comp.setDropOpen = false; comp.previewCard = null; ng.applyChanges(comp); }
+      if (comp) { comp.previewCard = null; ng.applyChanges(comp); }
     `);
 
     // Search for something with results
@@ -255,7 +248,7 @@ describe('Search-bar error popup — diagnostic', () => {
     }
     await driver.executeScript(`
       const comp = ng.getComponent(document.querySelector('app-card-search-panel'));
-      if (comp) { comp.setDropOpen = false; comp.previewCard = null; ng.applyChanges(comp); }
+      if (comp) { comp.previewCard = null; ng.applyChanges(comp); }
     `);
 
     // Search and wait for results + printings

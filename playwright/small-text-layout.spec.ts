@@ -583,7 +583,7 @@ for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
         const labels =
           !home && !add
             ? ':is(.text-chip,.rarity-badge,.chip-row-label)'
-            : ':is(.text-chip,.rarity-badge,.chip-row-label,.filter-label,.sort-btn,.sort-dir-btn,.clear-btn,.search-hint,.set-trigger-placeholder)';
+            : ':is(.text-chip,.rarity-badge,.chip-row-label,.filter-label,.sort-btn,.sort-dir-btn,.clear-btn,.search-hint,app-set-picker .asm-label)';
         await test.step('Check type and row budgets', async () => {
           const stats = await root.evaluate((el, sel) => {
             const visible = (s: string) =>
@@ -602,12 +602,12 @@ for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
               min: Math.min(...nodes.map((e) => parseFloat(getComputedStyle(e).fontSize))),
               types: rows('.fx-types button'),
               typeCount: visible('.fx-types button').length,
-              line: rows('.rarity-badge,.fx-cmc button,.set-trigger'),
+              line: rows('.rarity-badge,.fx-cmc button,app-set-picker .asm-btn'),
               overflow: visible('.filter-row,.panel-filters,.binder-panel')
                 .filter((e) => e.scrollWidth > e.clientWidth + 1)
                 .map((e) => e.className),
               rows: rows(
-                '.fx-toggle,app-color-mode button:first-of-type,.color-chip,.rarity-badge,.text-chip,.sort-btn,.set-trigger',
+                '.fx-toggle,app-color-mode button:first-of-type,.color-chip,.rarity-badge,.text-chip,.sort-btn,app-set-picker .asm-btn',
               ),
             };
           }, labels);
@@ -709,7 +709,7 @@ for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
             }
             if (add && desktop) {
               await expect(bar.locator('.rarity-badge:visible')).toHaveCount(4);
-              await expect(bar.locator('.set-trigger')).toBeVisible();
+              await expect(bar.locator('app-set-picker .asm-btn')).toBeVisible();
               expect.soft(stats.line).toBe(1);
               expect.soft(stats.rows).toBe(width === 1280 ? 6 : 5);
               expect.soft(h).toBeLessThanOrEqual(width === 1280 ? 278.8 : 230.8);

@@ -409,7 +409,12 @@ test.describe('panel movement', () => {
     // No Rules in a binder. Its desktop filters are always expanded.
     if (info.project.use.hasTouch)
       await step(page, 'filters', { press: '.fx-toggle', visible: '.fx-color-group' });
-    await pair(page, '.set-trigger', '.set-dropdown', '.set-trigger');
+    await pair(
+      page,
+      'app-set-picker .asm-btn',
+      '.asm-menu',
+      info.project.use.hasTouch ? '.asm-menu header button' : 'app-set-picker .asm-btn',
+    );
     if (info.project.use.hasTouch)
       await step(page, 'close filters', { press: '.fx-toggle', gone: '.fx-color-group' });
   });

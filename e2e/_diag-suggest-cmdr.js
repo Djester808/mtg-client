@@ -47,7 +47,9 @@ const deviceId = process.env.DEVICE || 'desktop';
     `);
     console.log('EMPTY-STATE BUTTON:', JSON.stringify(before));
 
-    await d.executeScript(`document.querySelector('app-deck-suggestions-panel .sugg-empty-btn').click();`);
+    await d.executeScript(
+      `document.querySelector('app-deck-suggestions-panel .sugg-empty-btn').click();`,
+    );
     await sleep(1800);
     const after = await d.executeScript(`
       const p = document.querySelector('app-card-search-panel');
@@ -65,7 +67,7 @@ const deviceId = process.env.DEVICE || 'desktop';
 
     // Set menu on this device, inside whatever the panel is here.
     await d.executeScript(`
-      const t = document.querySelector('app-card-search-panel .set-trigger');
+      const t = document.querySelector('app-card-search-panel .filter-group-set .asm-btn');
       if (t) t.click();
     `);
     await sleep(800);
@@ -73,7 +75,7 @@ const deviceId = process.env.DEVICE || 'desktop';
       const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect();
         return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom) }; };
       const panel = document.querySelector('app-card-search-panel');
-      const drop = document.querySelector('app-card-search-panel .set-dropdown');
+      const drop = document.querySelector('.asm-menu section');
       return { vw: innerWidth, vh: innerHeight, panel: r(panel), drop: r(drop),
                isUp: drop ? drop.classList.contains('is-up') : null,
                docOverflow: document.documentElement.scrollWidth - innerWidth };

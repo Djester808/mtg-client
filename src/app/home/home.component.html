@@ -71,6 +71,19 @@
         (cmcToggled)="toggleCmc($any($event))"
       ></app-filter-facets>
 
+      <!-- Set, then Sort: the order Add cards draws them in -->
+      <app-set-picker
+        [sets]="allSets"
+        [value]="activeSet"
+        [loading]="setsLoading"
+        [failed]="setsFailed"
+        [clearable]="true"
+        (valueChange)="chooseSet($event)"
+        (retry)="retrySets$.next()"
+      />
+
+      <span class="filter-divider"></span>
+
       <!-- Sort -->
       <div class="filter-group">
         <span class="filter-label">Sort</span>
@@ -110,83 +123,6 @@
             aria-hidden="true"
           ></i>
         </button>
-      </div>
-
-      <span class="filter-divider"></span>
-
-      <!-- Set dropdown -->
-      <div class="set-dropdown-wrap">
-        <button
-          type="button"
-          class="set-trigger"
-          [class.is-active]="activeSet"
-          [attr.aria-current]="activeSet ? 'true' : null"
-          [attr.aria-expanded]="setDropOpen"
-          [attr.aria-controls]="setDropOpen ? setDropId : null"
-          (click)="toggleSetDrop()"
-        >
-          <span class="set-trigger-text">
-            <ng-container *ngIf="activeSet">
-              <span class="set-trigger-code">{{ activeSet.toUpperCase() }}</span>
-              <span class="set-trigger-name">{{ activeSetName }}</span>
-            </ng-container>
-            <span class="set-trigger-placeholder" *ngIf="!activeSet">All Sets</span>
-          </span>
-          <span class="set-trigger-arrow"><i class="bi bi-chevron-down"></i></span>
-        </button>
-        <button
-          class="set-clear-btn"
-          *ngIf="activeSet"
-          (click)="clearSet()"
-          title="Clear set filter"
-        >
-          <i class="bi bi-x"></i>
-        </button>
-
-        <div class="set-dropdown" [id]="setDropId" *ngIf="setDropOpen">
-          <div class="set-search-wrap">
-            <input
-              class="set-search-input"
-              type="text"
-              [(ngModel)]="setQuery"
-              placeholder="Search sets…"
-              autocomplete="off"
-              (click)="$event.stopPropagation()"
-            />
-          </div>
-          <div #setList class="set-list">
-            <div
-              class="set-option"
-              *ngFor="let s of filteredSets"
-              [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-              (click)="selectSetFromDrop(s.code)"
-            >
-              <i
-                class="bi"
-                [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-                aria-hidden="true"
-              ></i>
-              <span class="set-opt-code">{{ s.code }}</span>
-              <span class="set-opt-name">{{ s.name }}</span>
-              <span class="set-opt-count">{{ s.cardCount | number }}</span>
-            </div>
-            <app-load-error
-              inline
-              *ngIf="setsFailed as failure"
-              [message]="failure.message"
-              heading="Sets didn't load"
-              [busy]="setsLoading"
-              [focusTarget]="setList"
-              (action)="retrySets$.next()"
-            />
-            <div
-              class="set-no-results"
-              *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
-            >
-              {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
-            </div>
-          </div>
-        </div>
       </div>
 
       <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">&#10005; Clear</button>

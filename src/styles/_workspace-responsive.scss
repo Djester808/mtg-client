@@ -214,24 +214,8 @@
   [facetTrail] {
     flex: none;
     width: 100%;
-  }
-
-  .set-dropdown-wrap,
-  .set-trigger {
-    max-width: 100%;
-  }
-
-  .set-trigger-text {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-
-  .set-trigger-name {
-    text-align: left;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    overflow: visible;
-    text-overflow: clip;
+    // Under centred rows the set stands centred too.
+    justify-content: center;
   }
 }
 
@@ -853,6 +837,14 @@ $board-full-names: 1100px;
         }
         app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
           @include deck-toolbar-line;
+          // Room for one chip or Clear all beside View, also in a wide face (MtgEngine#1202).
+          // Only where search keeps 240 px beside it: Filters and View take up to 46ch (View
+          // stops at 20em), the gaps 16 px and the room itself 20ch.
+          @container cgf (min-width: calc(256px + 66ch)) {
+            .cgf-row {
+              --deck-chip-room: 20ch;
+            }
+          }
         }
       }
       // With enlarged text keep the search modes and the short View label on one line.
@@ -1481,7 +1473,7 @@ $board-full-names: 1100px;
       width: 80px;
       min-width: 0;
     }
-    app-filter-facets [facetTrail] :is(.set-filter-menu, .set-dropdown-wrap, .set-trigger) {
+    app-filter-facets [facetTrail] .set-filter-menu {
       width: 100%;
       min-width: 0;
       max-width: 80px;
@@ -1497,9 +1489,11 @@ $board-full-names: 1100px;
 
   @include from($bp-phone + 1px) {
     @container (max-width: #{$bp-phone}) {
-      app-card-search-panel app-filter-facets .fx-last:has(.set-trigger.is-active),
+      app-card-search-panel app-filter-facets .fx-last:has(.set-clear),
       :root[data-large-text] app-card-search-panel app-filter-facets .fx-last {
         @include stack-add-cards-set;
+        // A line of its own: stacked beside the rarities it left them out in a column.
+        flex-basis: 100%;
       }
     }
   }

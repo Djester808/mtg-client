@@ -1,5 +1,7 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
+@use '../../../styles/form-controls' as *;
 
 // The page's dialog frame (styles/_dialog.scss), the one the Move picker wears beside it.
 :host {
@@ -36,10 +38,24 @@
   // The tabs' font, so the tab rows below switch on label widths at every text size.
   container: bulk-body / inline-size;
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  // Two rows of touch height: a field and its label's end.
-  min-height: 88px;
+  // A label and its field, whole: both grow with the text. Where that and the actions do not
+  // fit, the form scrolls under the title bar.
+  min-height: calc(128px * var(--text-scale, 1));
   overflow-y: auto;
   padding: 16px 16px 8px;
+
+  // A short, wide window has no height for that at 200% text: 88 px at 100% and the text's
+  // share, which still holds the field whole and leaves the actions and a refusal in view.
+  @media (max-height: 599px) and (min-width: $bp-phone) {
+    min-height: calc(48px + 40px * var(--text-scale, 1));
+  }
+
+  // A short, narrow window stacks the three actions, 240 px at 200% text, and 320x568 leaves
+  // the form 360: a taller body pushed Remove and half of the action under the dialog's foot
+  // until the form was scrolled.
+  @media (max-height: 599px) and (max-width: #{$bp-phone - 1px}) {
+    min-height: calc(40px + 36px * var(--text-scale, 1));
+  }
 }
 
 .bulk-actions {
@@ -56,6 +72,17 @@
   // label's own size, so 200% text stacks them as well.
   button {
     flex: 1 1 clamp(0px, (36em - 100%) * 999, 100%);
+  }
+
+  // A short, wide window (667x375) has width for one row and no height for three: stacked
+  // at 200% text, the actions and a whole field did not both fit.
+  @media (max-height: 599px) and (min-width: $bp-phone) {
+    flex-wrap: nowrap;
+    padding-block: 8px;
+
+    button {
+      flex: 1 1 auto;
+    }
   }
 }
 
@@ -108,14 +135,25 @@
   }
 }
 
-label {
+label,
+.bulk-field {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+// The shared dropdown is as wide as what it says, up to the row: at 200% text "Near mint" is
+// wider than the menu's usual 240 px.
+app-select-menu {
+  --asm-button-max: 100%;
+  @include form-select;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
 p,
-label {
+label,
+.bulk-field {
   font-size: calc(14px * var(--text-scale, 1));
   line-height: 1.45;
 }
@@ -124,20 +162,6 @@ p {
   margin: 0 0 8px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
-}
-
-input {
-  @include ctl-field;
-}
-
-select {
-  @include ctl-select;
-}
-
-input,
-select {
-  width: 100%;
-  min-width: 0;
 }
 
 .choices {

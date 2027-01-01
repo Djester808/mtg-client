@@ -124,9 +124,9 @@ for (const host of ['binder', 'deck']) {
       await advance();
       const toggle = panel.locator('.fx-toggle[aria-expanded=false]');
       if (await toggle.isVisible()) await toggle.click();
-      await panel.locator('.set-trigger').click();
+      await panel.locator('app-set-picker .asm-btn').click();
       const request = page.waitForRequest('**/api/cards/search*');
-      await panel.locator('.set-option').filter({ hasText: shown.setName }).click();
+      await page.locator('.asm-menu [role=option]').filter({ hasText: shown.setName }).click();
       await advance();
       expect(Object.fromEntries(new URL((await request).url()).searchParams)).toEqual({
         q: 's:slc',

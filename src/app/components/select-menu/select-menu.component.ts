@@ -50,6 +50,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private leave?: () => void;
   /** Reserve the largest plain choice so changing a filter never reflows its neighbors. */
   @Input() fitOptions = false;
+  /** Rows with a long name: large text on a phone puts the detail under it, not beside it. */
+  @Input() stackDetail = false;
   @Input() options: SelectMenuOption[] = [];
   @Input() value: string | null = null;
   @Input() placeholder = 'Select';
@@ -82,6 +84,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   @Output() action = new EventEmitter<void>();
   readonly phone = inject(BreakpointsService).isPhone;
   readonly touch = inject(BreakpointsService).isTouch;
+  private readonly short = inject(BreakpointsService).isShortViewport;
   private readonly zone = inject(NgZone);
   keyboardInset = 0;
   // mutation-gate equivalent `true`: openMenu sets sheet before anything reads it
@@ -197,7 +200,12 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     if (!btn) return;
     this.openingWidth = window.innerWidth;
     this.openedAt = btn.getBoundingClientRect();
-    this.sheet = this.phone();
+    // Large text leaves a short window no room for long rows under or over the button.
+    this.sheet =
+      this.phone() ||
+      (this.stackDetail &&
+        this.short() &&
+        document.documentElement.hasAttribute('data-large-text'));
     this.keys = false;
     this.query = '';
     this.activeIdx = this.customFind ? -1 : this.rows.findIndex((o) => o.value === this.value);
@@ -621,7 +629,10 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     if (e.key === 'Tab') {
       this.keys = false;
       if (!this.sheet && !this.customFind) {
-        const action = this.movedMenu?.querySelector<HTMLButtonElement>('.app-menu-empty button');
+        // A host's own failure panel (app-load-error) holds its Try again.
+        const action = this.movedMenu?.querySelector<HTMLButtonElement>(
+          ':is(.app-menu-empty, app-load-error) button',
+        );
         if (action && !e.shiftKey && e.target !== action) {
           e.preventDefault();
           action.focus({ preventScroll: true });

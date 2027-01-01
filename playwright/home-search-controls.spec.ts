@@ -5,6 +5,8 @@ import {
   fonts,
   noHorizontalScroll,
   openRoute,
+  settle,
+  settleLayout,
   sweep,
   test,
   tokenDump,
@@ -200,85 +202,74 @@ test('forced colours draw a flag that is on differently from one that is off', a
   expect(await draw(), 'on looks like off in forced colours').not.toBe(off);
 });
 
-test('All Sets stays inside the phone and its search shell', async ({ page }) => {
+test('All sets opens a sheet inside the phone, and the chosen set stays readable', async ({
+  page,
+}) => {
   await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
   await sweep(page, {
     height: 667,
     widths: [320, 375],
     scales: [1, 2],
     each: async ({ where, scale }) => {
-      const trigger = page.locator('.set-trigger');
+      const trigger = page.locator('app-home app-set-picker .asm-btn');
       await trigger.click();
-      const menu = page.locator('.set-dropdown');
-      await expect(menu.locator('.set-option')).toHaveCount(12);
+      const menu = page.locator('.asm-menu section');
+      const rows = menu.locator('[role=option]');
+      // "All sets" and the twelve.
+      await expect(rows).toHaveCount(13);
+      await settleLayout(page);
       await capture(page, 'all-sets-' + where);
-      if (scale === 2) {
-        const first = menu.locator('.set-option').first();
-        const name = (await first.locator('.set-opt-name').boundingBox())!;
-        const code = (await first.locator('.set-opt-code').boundingBox())!;
-        expect.soft(name.y + name.height, where).toBeLessThanOrEqual(code.y);
-      }
-      const bounds = await menu.evaluate((el) => {
-        const box = el.getBoundingClientRect();
-        const shell = el.closest('.search-shell')!.getBoundingClientRect();
-        return [
-          box.left - Math.max(0, shell.left),
-          Math.min(innerWidth, shell.right) - box.right,
-          box.top - Math.max(0, shell.top),
-          Math.min(innerHeight, shell.bottom) - box.bottom,
-          el.clientWidth - el.scrollWidth,
-          ...Array.from(
-            el.querySelectorAll('.set-list, .set-opt-name'),
-            (item) => item.clientWidth - item.scrollWidth,
-          ),
-        ];
-      });
-      expect.soft(Math.min(...bounds), where).toBeGreaterThanOrEqual(0);
 
       for (const selected of [false, true]) {
         if (selected) {
-          await menu.locator('.set-option').first().click();
+          await rows.nth(1).click();
           await trigger.click();
-          await expect(menu.locator('.set-option')).toHaveCount(12);
+          await expect(rows).toHaveCount(13);
+          await settleLayout(page);
           await capture(page, 'selected-' + where);
         }
+        await settle(menu);
         const rect = (await menu.boundingBox())!;
-        const button = (await trigger.boundingBox())!;
-        expect.soft(rect.y - button.y - button.height, where).toBeCloseTo(6, 0);
-        const shell = (await page.locator('.search-shell').boundingBox())!;
-        expect
-          .soft(rect.y + rect.height, where)
-          .toBeLessThanOrEqual(Math.min(shell.y + shell.height, 667));
-        expect.soft(rect.x, where).toBeGreaterThanOrEqual(shell.x);
-        expect.soft(rect.x + rect.width, where).toBeLessThanOrEqual(shell.x + shell.width);
+        expect.soft(rect.x, where).toBeGreaterThanOrEqual(0);
+        expect.soft(rect.x + rect.width, where).toBeLessThanOrEqual(page.viewportSize()!.width);
+        expect.soft(rect.y, where).toBeGreaterThanOrEqual(0);
+        expect.soft(rect.y + rect.height, where).toBeLessThanOrEqual(667);
         expect
           .soft(
-            await menu.locator('.set-list').evaluate((el) => el.scrollWidth - el.clientWidth),
-            where,
-          )
-          .toBe(0);
-        const visible = await menu.locator('.set-list').evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          return Array.from(el.querySelectorAll('.set-option')).filter((item) => {
-            const b = item.getBoundingClientRect();
-            return b.top >= r.top && b.bottom <= r.bottom;
-          }).length;
-        });
-        expect.soft(visible, where).toBeGreaterThanOrEqual(3);
-
-        // Codes of 3 to 5 letters share one column: every name starts at the same x.
-        const names = await menu
-          .locator('.set-opt-name')
-          .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().x)));
-        expect.soft(new Set(names).size, where + ' name starts ' + names.join()).toBe(1);
-        expect
-          .soft(
-            await menu
-              .locator('.set-opt-code')
-              .evaluateAll((els) => Math.max(...els.map((el) => el.scrollWidth - el.clientWidth))),
+            await menu.evaluate((el) =>
+              Math.max(
+                ...Array.from(
+                  el.querySelectorAll('.choices, .name, .asm-detail'),
+                  (item) => item.scrollWidth - item.clientWidth,
+                ),
+              ),
+            ),
             where,
           )
           .toBeLessThanOrEqual(0);
+        const visible = await menu.locator('.choices').evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return Array.from(el.querySelectorAll('[role=option]')).filter((item) => {
+            const b = item.getBoundingClientRect();
+            return b.top >= r.top - 1 && b.bottom <= r.bottom + 1;
+          }).length;
+        });
+        // At 200% the sheet stands at its full 90% (600 of 667 px), 488 px of it the list.
+        // A 40-letter set is a 300 px row at 320 and 220 px at 375, with its count under the
+        // name, so the list holds "All sets" and one set whole (4 px short of two at 375).
+        expect.soft(visible, where).toBeGreaterThanOrEqual(scale === 2 ? 2 : 3);
+        // Every row keeps the symbol's column: every name starts at the same x.
+        const names = await rows.locator('.name').evaluateAll((els) =>
+          els.map((el) => {
+            const text = Array.from(el.childNodes).find(
+              (node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim(),
+            )!;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            return Math.round(range.getBoundingClientRect().x);
+          }),
+        );
+        expect.soft(new Set(names).size, where + ' name starts ' + names.join()).toBe(1);
 
         if (selected && scale === 2) {
           const lines = await trigger.evaluate((el) => {
@@ -305,8 +296,9 @@ test('All Sets stays inside the phone and its search shell', async ({ page }) =>
             .toHaveAccessibleName(/The Lost Caverns of Ixalan Commander 0/);
         }
       }
-      await trigger.click();
-      await page.locator('.set-clear-btn').click();
+      // The sheet closes, then the field's own clear button empties the choice.
+      await page.keyboard.press('Escape');
+      await page.locator('app-home .set-clear').click();
     },
   });
 });

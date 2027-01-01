@@ -12,11 +12,7 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { tap } from 'rxjs/operators';
-import {
-  CardSearchPanelComponent,
-  searchFailure,
-  setMenuPlacement,
-} from './card-search-panel.component';
+import { CardSearchPanelComponent, searchFailure } from './card-search-panel.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { CardModalComponent } from '../card-modal/card-modal.component';
@@ -145,7 +141,7 @@ describe('Add Cards color mode', () => {
         const list = http.expectOne((r) => r.url.endsWith('/sets'));
         const page = () => http.expectOne((r) => r.url.endsWith('/search'));
         page().flush(sets ? [] : makeCards(panel.PAGE_SIZE));
-        if (sets) host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+        if (sets) host.querySelector<HTMLButtonElement>('app-set-picker .asm-btn')!.click();
         else {
           list.flush([]);
           panel.loadMore();
@@ -153,14 +149,16 @@ describe('Add Cards color mode', () => {
         const failed = sets ? list : page();
         failed.flush('', { status: 503, statusText: 'Unavailable' });
         fixture.detectChanges();
-        expect(host.textContent).toContain(sets ? "Sets didn't load" : "More cards didn't load");
-        expect(host.textContent).not.toContain('No sets to show');
-        host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+        // The set list is lifted out of the panel while it is open.
+        const shown = () => (sets ? document.querySelector<HTMLElement>('.asm-menu')! : host);
+        expect(shown().textContent).toContain(sets ? "Sets didn't load" : "More cards didn't load");
+        expect(shown().textContent).not.toContain('No sets to show');
+        shown().querySelector<HTMLButtonElement>('app-load-error button')!.click();
         tick(400);
         http.expectOne(failed.request.urlWithParams).flush([]);
         fixture.detectChanges();
-        expect(host.querySelector('app-load-error')).toBeNull();
-        if (sets) expect(host.textContent).toContain('No sets to show');
+        expect(shown().querySelector('app-load-error')).toBeNull();
+        if (sets) expect(shown().textContent).toContain('No sets to show');
         else {
           expect(panel.results.length).toBe(panel.PAGE_SIZE);
           expect(panel.hasMore).toBeFalse();
@@ -408,23 +406,26 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
       of([beta]),
     );
     initComponent(fixture);
-    component.openSetDrop();
+    const menu = () => document.querySelector<HTMLElement>('.asm-menu')!;
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('app-set-picker .asm-btn')!
+      .click();
     const options = () => {
       fixture.detectChanges();
-      const root: HTMLElement = fixture.nativeElement;
-      return Array.from(root.querySelectorAll('.set-opt-name'), (el) => el.textContent);
+      return Array.from(menu().querySelectorAll('[role=option] .name'), (el) =>
+        el.textContent!.trim(),
+      );
     };
-    expect(options()).toEqual(['Alpha']);
+    expect(options()).toEqual(['All sets', 'LEA · Alpha']);
     component.searchText.setValue('rat');
     tick(400);
     expect(options()).toEqual([]);
-    expect(fixture.nativeElement.querySelector('.set-no-results')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.set-list').textContent).toContain(
-      "Sets didn't load",
-    );
+    expect(menu().querySelector('.app-menu-empty')).toBeNull();
+    expect(menu().textContent).toContain("Sets didn't load");
     component.searchText.setValue('elf');
     tick(400);
-    expect(options()).toEqual(['Beta']);
+    expect(options()).toEqual(['All sets', 'LEB · Beta']);
+    tick(1000);
   }));
 
   it('passes matchCase=true to searchCards when flag is active', fakeAsync(() => {
@@ -1688,148 +1689,6 @@ describe('CardSearchPanelComponent — printing options & history suggestions', 
     expect(component.searchText.value).toBe('goblin king');
     expect(component.histOpen).toBeFalse();
   });
-});
-
-// ── Set menu placement ────────────────────────────────────────────────────────
-//
-// The panel clips its overflow, so the set menu only has the room the panel leaves it.
-// Left-anchored and unbounded, it ran past the panel's right edge (losing the count
-// column) and past its bottom (slicing the last row).
-
-describe('CardSearchPanelComponent — set menu placement', () => {
-  const panel = { top: 200, bottom: 750 };
-
-  it('drops downward, capped at the room between the trigger and the panel floor', () => {
-    expect(setMenuPlacement(panel, { top: 400, bottom: 424 })).toEqual({ up: false, max: 318 });
-  });
-
-  it('flips up when the room below is too small to hold a menu', () => {
-    // A short window: 90px below the trigger, 192px above it.
-    expect(setMenuPlacement({ top: 200, bottom: 550 }, { top: 400, bottom: 452 })).toEqual({
-      up: true,
-      max: 192,
-    });
-  });
-
-  it('stays down when there is little room either way but more of it below', () => {
-    const placement = setMenuPlacement({ top: 200, bottom: 400 }, { top: 250, bottom: 274 });
-    expect(placement.up).toBeFalse();
-    expect(placement.max).toBe(118);
-  });
-
-  it('never reports a negative height when the panel is collapsed around the trigger', () => {
-    expect(setMenuPlacement({ top: 200, bottom: 300 }, { top: 205, bottom: 320 }).max).toBe(0);
-  });
-});
-
-describe('CardSearchPanelComponent — set menu open', () => {
-  let fixture: ComponentFixture<CardSearchPanelComponent>;
-  let component: CardSearchPanelComponent;
-
-  beforeEach(async () => {
-    const { gameApi, printings } = makeSpies();
-    await buildModule(gameApi, printings);
-    fixture = TestBed.createComponent(CardSearchPanelComponent);
-    component = fixture.componentInstance;
-  });
-
-  afterEach(() => TestBed.resetTestingModule());
-
-  it('links each All Sets button to a distinct list in its own panel', fakeAsync(() => {
-    const other = TestBed.createComponent(CardSearchPanelComponent);
-    // TestBed removes earlier root elements when it creates another fixture.
-    document.body.appendChild(fixture.nativeElement);
-    initComponent(fixture);
-    initComponent(other);
-
-    const [first, second] = [fixture, other].map((panel) => {
-      const host: HTMLElement = panel.nativeElement;
-      const button = host.querySelector<HTMLButtonElement>('.set-trigger')!;
-      button.click();
-      panel.detectChanges();
-      const id = button.getAttribute('aria-controls');
-      expect(id).toMatch(/^set-dropdown--?\d+$/);
-      expect(id).toBe(host.querySelector('.set-dropdown')!.id);
-      return id;
-    });
-    expect(first).not.toBe(second);
-  }));
-
-  it('says the set button is current only while a set is chosen', fakeAsync(() => {
-    initComponent(fixture);
-    const button = (fixture.nativeElement as HTMLElement).querySelector('.set-trigger')!;
-    expect(button.getAttribute('aria-current')).toBeNull();
-
-    component.activeSet = 'blb';
-    fixture.changeDetectorRef.markForCheck();
-    fixture.detectChanges();
-
-    expect(button.getAttribute('aria-current')).toBe('true');
-    tick(1000);
-  }));
-
-  it('distinguishes no sets from no matches', fakeAsync(() => {
-    initComponent(fixture);
-    const host: HTMLElement = fixture.nativeElement;
-    host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
-    fixture.detectChanges();
-    const message = () => host.querySelector('.set-no-results')!.textContent!.trim();
-    expect(message()).toBe('No sets to show');
-    tick();
-    const input = host.querySelector<HTMLInputElement>('.set-search-input')!;
-    input.value = 'Ixalan';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(message()).toBe('No sets match "Ixalan"');
-    tick(1000);
-  }));
-
-  it('All Sets toggles its list on a second click and closes outside', fakeAsync(() => {
-    initComponent(fixture);
-    const host: HTMLElement = fixture.nativeElement;
-    const button = host.querySelector<HTMLButtonElement>('.set-trigger')!;
-    const check = (open: boolean) => {
-      fixture.detectChanges();
-      const list = host.querySelector('.set-dropdown');
-      expect(button.getAttribute('aria-expanded')).toBe(String(open));
-      expect(!!list).toBe(open);
-      expect(button.getAttribute('aria-controls')).toBe(open ? list!.id : null);
-      if (open) expect(list!.id).toBeTruthy();
-    };
-    check(false);
-    button.focus();
-    button.click();
-    check(true);
-    expect(component.setDropMax).not.toBeNull();
-    button.click();
-    check(false);
-    button.click();
-    check(true);
-    document.body.click();
-    check(false);
-  }));
-
-  it('opening the menu records a height cap instead of leaving it unbounded', fakeAsync(() => {
-    initComponent(fixture);
-
-    component.openSetDrop();
-
-    expect(component.setDropOpen).toBeTrue();
-    expect(component.setDropMax).not.toBeNull();
-  }));
-
-  it('the open menu is bound to that cap and to its up/down side', fakeAsync(() => {
-    initComponent(fixture);
-
-    component.openSetDrop();
-    component.setDropMax = 140;
-    component.setDropUp = true;
-    fixture.detectChanges();
-
-    const menu = fixture.nativeElement.querySelector('.set-dropdown') as HTMLElement;
-    expect(menu.style.maxHeight).toBe('140px');
-    expect(menu.classList).toContain('is-up');
-  }));
 });
 
 describe('Add Cards drawer results', () => {

@@ -64,7 +64,15 @@ describe('Collection View controls', () => {
     const direction = el<HTMLButtonElement>('.direction');
     click('.view-trigger');
     click('.sort-line .asm-btn');
-    expect(options()).toEqual(['Name', 'CMC', 'Set', 'Rarity', 'Price', 'Quantity', 'Added']);
+    expect(options()).toEqual([
+      'Name',
+      'Mana value',
+      'Set',
+      'Rarity',
+      'Price',
+      'Quantity',
+      'Added',
+    ]);
     (fixture.nativeElement.querySelectorAll('[role=option]')[6] as HTMLElement).click();
     expect(emitted.sort).toEqual(['added']);
     click('.view-trigger');
@@ -81,7 +89,7 @@ describe('Collection View controls', () => {
     expect(sort.value).toBe('Added');
     expect(el('.direction i').classList.contains('down')).toBeTrue();
     const labels = [
-      'CMC',
+      'Mana value',
       'Type',
       'Creature / Non-Creature',
       'Name',

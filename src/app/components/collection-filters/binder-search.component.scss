@@ -1,6 +1,7 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/form-controls' as *;
 
 :host {
   grid-area: center;
@@ -62,28 +63,7 @@
   }
 }
 .suggestions {
-  @include ctl-list;
-  position: fixed;
-  inset: var(--anchor) auto auto var(--left);
-  margin: 0;
-  width: var(--width);
-  max-width: var(--available);
-  @include from($bp-phone) {
-    width: max-content;
-    // The limits are for 100% text and grow with it, as every width that holds text does.
-    min-width: min(280px * var(--text-scale, 1), var(--available));
-    max-width: min(420px * var(--text-scale, 1), var(--available));
-  }
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block: 4px;
-  // Eight single-line rows plus the list's padding and border. The dvh cap keeps it
-  // clear of a soft keyboard that leaves innerHeight as it was.
-  max-height: min(calc(8 * var(--ctl-h) + 10px), 42dvh, var(--space));
-  &.above {
-    top: auto;
-    bottom: var(--anchor);
-  }
+  @include suggestion-list;
 }
 .suggestions button {
   @include ctl-option;

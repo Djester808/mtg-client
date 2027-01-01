@@ -176,6 +176,14 @@ app-search-clear {
   flex-shrink: 0;
 }
 
+// With a set chosen, the set and Sort can take a line each here, and the rule between them
+// would stand alone.
+@include upto($bp-nav) {
+  .filter-divider {
+    display: none;
+  }
+}
+
 // Color pips
 .color-pip {
   width: 26px;
@@ -359,238 +367,15 @@ app-search-clear {
   letter-spacing: 0.1em;
 }
 
-// ---- Recent sets -----------------------------------------
-
-// ---- Set dropdown ----------------------------------------
-
-.set-dropdown-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.set-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-dim);
-  border-radius: 8px;
-  cursor: pointer;
-  min-width: 180px;
-  max-width: 320px;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-
-  &:hover {
-    border-color: var(--border-subtle);
-    background: var(--bg-raised);
-  }
-
-  &.is-active {
-    border-color: rgba(184, 0, 224, 0.6);
-    background: rgba(184, 0, 224, 0.08);
-  }
-}
-
-.set-trigger-text {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.set-trigger-placeholder {
-  font-family: var(--font-body);
-  font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-dim);
-}
-
-.set-trigger-code {
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--accent-text);
-  flex-shrink: 0;
-}
-
-.set-trigger-name {
-  font-family: var(--font-body);
-  font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.set-trigger-arrow {
-  font-size: calc(10px * var(--text-scale, 1));
-  color: var(--text-dim);
-  flex-shrink: 0;
-}
-
-.set-clear-btn {
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(11px * var(--text-scale, 1));
-  padding: 3px 5px;
-  border-radius: 4px;
-  flex-shrink: 0;
-  transition: color 0.15s;
-  &:hover {
-    color: var(--text-primary);
-  }
-}
-
-.set-dropdown {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: layers.$z-popover;
-  width: 360px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.set-search-wrap {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border-dim);
-}
-
-.set-search-input {
-  width: 100%;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-dim);
-  border-radius: 6px;
-  padding: 6px 10px;
-  font-family: var(--font-body);
-  font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-primary);
-  outline: none;
-  box-sizing: border-box;
-
-  &::placeholder {
-    color: var(--text-dim);
-  }
-  &:focus {
-    border-color: var(--border-subtle);
-  }
-}
-
-.set-list {
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 4px 0;
-
-  &::-webkit-scrollbar {
-    width: 4px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-subtle);
-    border-radius: 2px;
-  }
-}
-
-.set-option {
-  @include ctl-option-check;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  cursor: pointer;
-  transition: background 0.1s;
-
-  &:hover {
-    background: var(--bg-surface);
-  }
-
-  &.is-active {
-    background: rgba(184, 0, 224, 0.1);
-    .set-opt-code {
-      color: var(--accent-text);
-    }
-  }
-}
-
-// At large text the name takes a line of its own, at every width, so no name is cut.
-html[data-large-text] :host .set-option {
-  display: grid;
-  line-height: 1.2;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-
-  > i {
-    grid-area: 1 / 1;
-    // The name's size, so the mark is no taller than the line it stands on.
-    font-size: calc(12px * var(--text-scale, 1));
-  }
-  .set-opt-name {
-    grid-area: 1 / 2 / auto / -1;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .set-opt-code {
-    grid-column: 2;
-    width: auto;
-  }
-}
-
-.set-opt-code {
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-  width: 36px;
-}
-
-.set-opt-name {
-  font-family: var(--font-body);
-  font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-secondary);
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.set-opt-count {
-  font-family: var(--font-body);
-  font-size: calc(11px * var(--text-scale, 1));
-  color: var(--text-dim);
-  flex-shrink: 0;
-}
-
-.set-no-results {
-  padding: 12px;
-  font-family: var(--font-body);
-  font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-dim);
-  text-align: center;
-  font-style: italic;
-}
-
 @include upto($bp-phone) {
   .sort-btn,
   .filter-label {
     text-transform: none;
   }
 
-  // Make room for both the failed page message and its action in the results scroller.
-  html[data-large-text] :host .search-shell:has(.results-scroll app-load-error) .search-hint {
+  // With results on screen the hint has said its piece, and they need the room. Hiding it
+  // only for a failed page brought it back after Try again and moved the reader.
+  html[data-large-text] :host .search-shell:has(.results-scroll) .search-hint {
     display: none;
   }
 
@@ -604,89 +389,6 @@ html[data-large-text] :host .set-option {
     .results-scroll {
       min-height: calc(3 * var(--ctl-h));
     }
-  }
-
-  // Clear can wrap onto another line. Keep the list relative to the trigger.
-  .set-dropdown-wrap {
-    width: 100%;
-    justify-content: center;
-  }
-
-  .set-trigger {
-    min-width: min(180px, 100%);
-  }
-
-  .set-trigger-name {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: start;
-  }
-
-  .set-dropdown {
-    right: 0;
-    margin-inline: auto;
-    width: min(100%, 360px);
-  }
-
-  // At large text even three wrapped rows need most of the shell. Keep the
-  // trigger above the list and let the list scroll in the remaining space.
-  .search-shell {
-    position: relative;
-  }
-
-  html[data-large-text] :host .set-dropdown-wrap:has(.set-dropdown) {
-    position: absolute;
-    inset: 0;
-    padding: 8px;
-    width: auto;
-    z-index: layers.$z-popover;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto minmax(0, 1fr);
-    row-gap: 6px;
-    background: var(--bg-void);
-
-    .set-trigger {
-      justify-self: center;
-      max-width: 100%;
-    }
-
-    .set-dropdown {
-      position: static;
-      grid-column: 1 / -1;
-      align-self: start;
-      max-height: 100%;
-    }
-
-    .set-list {
-      max-height: none;
-    }
-  }
-
-  .set-opt-code,
-  .set-opt-count {
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-  }
-
-  // One column for the longest code (5 letters), so every name starts at the same place.
-  .set-opt-code {
-    width: 7ch;
-  }
-
-  // At large text a chosen set shows its code alone, so the trigger stays one line. The name is
-  // only hidden from view: it stays in the button's accessible name, and the list shows it.
-  html[data-large-text] :host .set-trigger-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .set-opt-name {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }
 

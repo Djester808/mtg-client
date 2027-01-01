@@ -29,10 +29,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       i.value = 'bolt';
       i.dispatchEvent(new Event('input', { bubbles: true }));`);
     await sleep(3000);
-    await d.executeScript(`document.querySelector('app-card-search-panel .set-trigger').click();`);
+    await d.executeScript(
+      `document.querySelector('app-card-search-panel .filter-group-set .asm-btn').click();`,
+    );
     await sleep(800);
     const r = await d.executeScript(`
-      const drop = document.querySelector('app-card-search-panel .set-dropdown');
+      const drop = document.querySelector('.asm-menu section');
       const b = drop.getBoundingClientRect();
       const probes = [];
       for (const [x, y] of [[b.left + 6, b.top + 60], [b.left + 30, b.top + 90], [b.right - 10, b.bottom - 10]]) {
@@ -48,8 +50,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       return { drop: { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom) }, probes,
                results: document.querySelectorAll('app-card-search-panel .result-row, app-card-search-panel .result-tile').length };
     `);
-    require('fs').writeFileSync(require('path').join(__dirname, 'screenshots', 'diag', 'zorder-shot.png'), await d.takeScreenshot(), 'base64');
-    require('fs').writeFileSync(require('path').join(__dirname, 'screenshots', 'diag', 'zorder.json'), JSON.stringify(r, null, 1));
+    require('fs').writeFileSync(
+      require('path').join(__dirname, 'screenshots', 'diag', 'zorder-shot.png'),
+      await d.takeScreenshot(),
+      'base64',
+    );
+    require('fs').writeFileSync(
+      require('path').join(__dirname, 'screenshots', 'diag', 'zorder.json'),
+      JSON.stringify(r, null, 1),
+    );
   } finally {
     await d.quit();
   }

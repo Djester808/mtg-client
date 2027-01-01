@@ -1,0 +1,29 @@
+<app-select-menu
+  #menu
+  ariaLabel="Set"
+  listName="Sets"
+  [stackDetail]="true"
+  [options]="options"
+  [value]="listValue"
+  [chosen]="chosen"
+  [loading]="loading && !sets.length && !failed"
+  [emptyLabel]="failed ? '' : 'No sets to show'"
+  (valueChange)="choose($event)"
+>
+  @if (failed && menu.open) {
+    <app-load-error
+      inline
+      [message]="failed.message"
+      heading="Sets didn't load"
+      [busy]="loading"
+      [focusTarget]="listOf(menu)"
+      (action)="retry.emit()"
+    />
+  }
+</app-select-menu>
+@if (clearable && value) {
+  <button type="button" class="set-clear" title="Clear set filter" (click)="clear()">
+    <i class="bi bi-x-lg" aria-hidden="true"></i>
+    <span class="sr-only">Clear set filter</span>
+  </button>
+}

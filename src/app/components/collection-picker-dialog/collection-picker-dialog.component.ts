@@ -20,6 +20,9 @@ import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { FinishPipe } from '../../pipes/finish.pipe';
+import { SearchInputComponent } from '../search-input/search-input.component';
+
+type CountKey = 'normal' | 'foil' | 'etched';
 
 /**
  * Picks a destination collection and confirms. Both transfers ask the same question —
@@ -39,6 +42,7 @@ import { FinishPipe } from '../../pipes/finish.pipe';
     DialogFocusDirective,
     FinishPipe,
     TabKeysDirective,
+    SearchInputComponent,
   ],
   templateUrl: './collection-picker-dialog.component.html',
   styleUrls: ['./collection-picker-dialog.component.scss'],
@@ -97,10 +101,14 @@ export class CollectionPickerDialogComponent implements OnChanges {
   /** Below this the list fits on screen and a search box is just another thing to read. */
   private static readonly SEARCH_THRESHOLD = 6;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(
+    private cdr: ChangeDetectorRef,
+    private host: ElementRef<HTMLElement>,
+  ) {}
   ngOnChanges(changes: SimpleChanges): void {
     if (this.bulk && changes['targets']) this.onSearch(this.showSearch ? this.search : '');
     if (changes['quantities'] && this.quantities) {
+      this.countErrors = {};
       this.normal = this.quantities.quantity;
       this.foil = this.quantities.quantityFoil;
       this.etched = this.quantities.quantityEtched ?? 0;
@@ -172,22 +180,43 @@ export class CollectionPickerDialogComponent implements OnChanges {
     return !this.allowCreate || !name || name.length > this.limits.name;
   }
 
+  /** What each refused count needs; empty until Move is pressed and after a count changes. */
+  countErrors: Partial<Record<CountKey, string>> = {};
+
+  /** One sentence for each count that cannot be sent. With none to move, the first finish asks. */
+  private refusedCounts(
+    held: NonNullable<CollectionPickerDialogComponent['quantities']>,
+  ): Partial<Record<CountKey, string>> {
+    const counts: { key: CountKey; value: number; most: number }[] = [
+      { key: 'normal', value: this.normal, most: held.quantity },
+      { key: 'foil', value: this.foil, most: held.quantityFoil },
+      { key: 'etched', value: this.etched, most: held.quantityEtched ?? 0 },
+    ];
+    const shown = counts.filter((c) => c.most > 0);
+    const ask = (least: number, most: number) =>
+      least === most ? `Enter ${most}.` : `Enter ${least} to ${most}.`;
+    const errors: Partial<Record<CountKey, string>> = {};
+    for (const c of shown)
+      if (!Number.isInteger(c.value) || c.value < 0 || c.value > c.most)
+        errors[c.key] = ask(shown.length > 1 ? 0 : 1, c.most);
+    const none = shown.every((c) => c.value === 0);
+    if (none && shown[0]) errors[shown[0].key] = ask(1, shown[0].most);
+    return errors;
+  }
+
   confirm(): void {
     if (!this.selectedId || this.busy || this.invalidNewName) return;
-    if (
-      this.quantities &&
-      (!Number.isInteger(this.normal) ||
-        !Number.isInteger(this.foil) ||
-        !Number.isInteger(this.etched) ||
-        this.etched < 0 ||
-        this.etched > (this.quantities.quantityEtched ?? 0) ||
-        this.normal < 0 ||
-        this.foil < 0 ||
-        this.normal > this.quantities.quantity ||
-        this.foil > this.quantities.quantityFoil ||
-        this.normal + this.foil + this.etched === 0)
-    )
-      return;
+    if (this.quantities) {
+      this.countErrors = this.refusedCounts(this.quantities);
+      const first = (['normal', 'foil', 'etched'] as const).find((k) => this.countErrors[k]);
+      if (first) {
+        this.cdr.markForCheck();
+        this.host.nativeElement.querySelector<HTMLElement>(`[data-count=${first}]`)?.focus();
+        return;
+      }
+    }
+    // A card with no copy in any finish has no field to mark, and nothing to move.
+    if (this.quantities && !this.normal && !this.foil && !this.etched) return;
     this.confirmed.emit({
       targetId: this.selectedId,
       checked: this.checked,

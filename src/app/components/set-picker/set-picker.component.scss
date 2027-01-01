@@ -1,0 +1,41 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
+
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+// The dropdowns' 240 px, growing with the text. The limit is on the host too, or a wrapped
+// name leaves the clear button standing away from the field.
+app-select-menu {
+  --asm-button-max: calc(240px * var(--text-scale, 1));
+  min-width: 0;
+  max-width: var(--asm-button-max);
+}
+.set-clear {
+  @include ctl-in-field;
+  flex: none;
+}
+// On a phone the field takes the row's free width up to the same limit, so a name wraps
+// as little as it can, and the pair stands in the middle of the row.
+@include upto($bp-phone) {
+  :host(:not(.code-only)) {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  :host(:not(.code-only)) app-select-menu {
+    --asm-pad-x: 8px;
+    flex: 1 1 0;
+  }
+  :host(:not(.code-only)) app-select-menu ::ng-deep button.asm-btn[aria-expanded] {
+    width: 100%;
+  }
+  :host(:not(.code-only)) app-select-menu ::ng-deep .asm-label {
+    flex: 1 1 0;
+    // Room for the font's descenders at every text size: 1.25 was a pixel short at 160%.
+    line-height: 1.3;
+  }
+}

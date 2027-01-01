@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const cs2 = sg ? getComputedStyle(sg) : null;
       const before = sg ? getComputedStyle(sg, '::before') : null;
       const after = sg ? getComputedStyle(sg, '::after') : null;
-      const wrap = sg && sg.querySelector('.set-dropdown-wrap');
+      const wrap = sg && sg.querySelector('app-set-picker');
       const wcs = wrap ? getComputedStyle(wrap) : null;
       return { panelW: Math.round(pf.getBoundingClientRect().width), items, setKids,
         setStyle: cs2 && { h: cs2.height, minH: cs2.minHeight, pad: cs2.padding, alignSelf: cs2.alignSelf,
@@ -67,13 +67,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     `);
     console.log('panel width', r.panelW);
     console.log('\nflex items (order | y | w x h | sel | data-chips):');
-    for (const i of r.items) console.log(`  ${String(i.order).padStart(2)} | y${String(i.t).padStart(4)} | ${i.w}x${i.h} | ${i.sel} | ${i.data}`);
+    for (const i of r.items)
+      console.log(
+        `  ${String(i.order).padStart(2)} | y${String(i.t).padStart(4)} | ${i.w}x${i.h} | ${i.sel} | ${i.data}`,
+      );
     console.log('\nset group computed:', JSON.stringify(r.setStyle));
     console.log('set group pseudos :', JSON.stringify(r.pseudos));
     console.log('wrap computed     :', JSON.stringify(r.wrapStyle));
     console.log('\nset group interior:');
-    for (const k of r.setKids) console.log(`  ${k.sel.padEnd(30)} y${k.t} h${k.h} ${k.disp} ${k.pos}`);
+    for (const k of r.setKids)
+      console.log(`  ${k.sel.padEnd(30)} y${k.t} h${k.h} ${k.disp} ${k.pos}`);
   } finally {
     await d.quit();
   }
-})().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+})().catch((e) => {
+  console.error('FAILED:', e.message);
+  process.exit(1);
+});

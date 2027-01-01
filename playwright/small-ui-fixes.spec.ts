@@ -56,9 +56,10 @@ for (const host of ['binder', 'deck'] as const)
     await settleLayout(page);
     await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
 
-    await panel.locator('.set-trigger').click();
-    await panel.locator('.set-option').first().click();
-    const name = panel.locator('.set-trigger-name');
+    const set = panel.locator('app-set-picker .asm-btn');
+    await set.click();
+    await page.locator('.asm-menu [role=option]').nth(1).click();
+    const name = set.locator('.asm-label');
     await expect(name).toHaveText(setName);
     for (const [width, scale] of [
       [375, 1],
@@ -69,15 +70,10 @@ for (const host of ['binder', 'deck'] as const)
       await resize(page, { width, height: 667 });
       await textScale(page, scale);
       await settleLayout(page);
-      await panel.locator('.set-trigger').scrollIntoViewIfNeeded();
-      if (scale > 1) {
-        const lines = await name.evaluate((el) => {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
-        });
-        expect(lines).toBeGreaterThan(1);
-      }
+      await set.scrollIntoViewIfNeeded();
+      // Large text on a phone shows the code, on one line; the accessible name keeps both.
+      await expect(name).toHaveText(scale > 1 ? 'PAFR' : setName);
+      await expect(set).toHaveAccessibleName('Set: PAFR · ' + setName);
       await capture(page, host + '-chosen-' + width + (scale === 1.6 ? '-160' : ''));
       if (width === 375 && scale === 1) {
         const chips = panel.locator('.fx-cmc button');
@@ -96,14 +92,20 @@ for (const host of ['binder', 'deck'] as const)
       await expect(name).toHaveCSS('white-space', 'normal');
       expect(
         await name.evaluate((n) =>
-          [n, n.parentElement!, n.closest('button')!].every(
-            (e) =>
-              e.clientWidth > 0 &&
-              e.scrollWidth <= e.clientWidth &&
-              e.scrollHeight <= e.clientHeight,
-          ),
+          [n, n.parentElement!, n.closest('button')!]
+            .filter(
+              (e) =>
+                e.clientWidth === 0 ||
+                e.scrollWidth > e.clientWidth ||
+                e.scrollHeight > e.clientHeight,
+            )
+            .map(
+              (e) =>
+                `${e.className}: ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`,
+            ),
         ),
-      ).toBe(true);
+        `${width} at ${scale}`,
+      ).toEqual([]);
       await noHorizontalScroll(page, host);
     }
   });
@@ -115,10 +117,10 @@ for (const scheme of ['light', 'dark'] as const)
     const panel = page.locator('app-card-search-panel.is-open');
     await expect(panel).toBeVisible();
     await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-    await panel.locator('.set-trigger').click();
-    await panel.locator('.set-option').first().click();
-    await panel.locator('.set-trigger').click();
-    const icon = panel.locator('.set-option.is-active app-set-icon img');
+    await panel.locator('app-set-picker .asm-btn').click();
+    await page.locator('.asm-menu [role=option]').nth(1).click();
+    await panel.locator('app-set-picker .asm-btn').click();
+    const icon = page.locator('.asm-menu [role=option].is-active app-set-icon img');
     await expect(icon).toHaveCSS('filter', 'invert(0.88)');
     await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
     await expect(icon).toHaveCSS('filter', scheme === 'light' ? 'none' : 'invert(1)');

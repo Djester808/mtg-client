@@ -264,13 +264,11 @@
       }
     }
 
-    > :is(.format-caret, .cp-check-caret, .set-trigger-arrow) {
+    > :is(.format-caret, .cp-check-caret) {
       transform: rotate(180deg);
     }
 
     // Dim secondary ink is too faint on the stronger hover tint.
-    > .set-trigger-arrow,
-    > .set-trigger-text > :is(.set-trigger-code, .set-trigger-name, .set-trigger-placeholder),
     > .asm-label,
     > .col-text-qty,
     > .account-caret {
@@ -659,16 +657,6 @@
     line-height: 1;
     color: var(--accent-text);
   }
-}
-
-/// Native select styling for collection bulk tools. app-select-menu uses ctl-field.
-@mixin ctl-select {
-  @include ctl-frame;
-  @include ctl-press;
-  padding: 0 10px 0 12px;
-  cursor: pointer;
-  // Leave room for descenders inside the frame.
-  line-height: 1.25;
 }
 
 /// A segmented control. Markup: a `role='radiogroup'` (or tablist) host holding the option
