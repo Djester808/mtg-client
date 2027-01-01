@@ -148,7 +148,7 @@ test('every row of few cards is filled, with no holes', async ({ page, context }
   const short = await page.locator('app-deck-insights .cards').evaluate((cards) => {
     const across = cards.clientWidth - 2 * parseFloat(getComputedStyle(cards).paddingLeft);
     const rows = new Map<number, DOMRect[]>();
-    for (const card of cards.querySelectorAll('app-insight-cards article')) {
+    for (const card of Array.from(cards.querySelectorAll('app-insight-cards article'))) {
       const box = card.getBoundingClientRect();
       rows.set(Math.round(box.top), [...(rows.get(Math.round(box.top)) ?? []), box]);
     }

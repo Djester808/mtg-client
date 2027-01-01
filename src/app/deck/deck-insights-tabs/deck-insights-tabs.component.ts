@@ -1,5 +1,12 @@
 import { NgFor } from '@angular/common';
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  HostBinding,
+  Input,
+  Output,
+} from '@angular/core';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { PanelWidthButtonComponent } from './panel-width-button.component';
 
@@ -35,12 +42,14 @@ export type InsightsTab = 'stats' | 'mana';
     }
   `,
   styleUrls: ['./deck-insights-tabs.component.scss'],
-  host: { '[class.wide]': 'wide', '[class.with-width]': 'widthButton !== null' },
 })
 export class DeckInsightsTabsComponent {
+  @HostBinding('class.with-width') get withWidth() {
+    return this.widthButton !== null;
+  }
   @Input({ required: true }) active!: InsightsTab;
   /** The drawer is drawn wide. */
-  @Input() wide = false;
+  @Input() @HostBinding('class.wide') wide = false;
   /** What the Wide button says, or null where the head has none. */
   @Input() widthButton: boolean | null = null;
   @Output() readonly pick = new EventEmitter<InsightsTab>();

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  HostBinding,
   inject,
   input,
   output,
@@ -55,9 +56,11 @@ import { PanelWidthButtonComponent } from '../deck-insights-tabs/panel-width-but
   ],
   templateUrl: './deck-insights.component.html',
   styleUrls: ['./deck-insights.component.scss'],
-  host: { '[class.wide]': 'wide()' },
 })
 export class DeckInsightsComponent {
+  @HostBinding('class.wide') get isWide() {
+    return this.wide();
+  }
   /** The drawer is drawn wide; `expanded` is what its button says. */
   readonly wide = input(false);
   readonly expanded = input(false);
