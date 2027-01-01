@@ -7,13 +7,20 @@ import {
 } from '@angular/platform-browser-dynamic/testing';
 import { forgetWaits } from './app/utils/http-error.utils';
 import { endPress } from './app/utils/held-while-pressed';
+import { keepPage } from './testing/page-left-clean';
 
 getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
 
 // TestBed can destroy a fixture after the spec's own afterEach. Its exit copy
 // then loses its scoped positioning and pushes the next fixture down the page.
 // Finish the real exit so its timer, pending entry and any wrapper go too.
+// A reporter hears of the end after every afterEach and TestBed's teardown, so the page is
+// put back last.
+let restorePage: () => Element[];
 jasmine.getEnv().addReporter({
+  specStarted() {
+    restorePage = keepPage(document);
+  },
   specDone() {
     forgetWaits();
     // A spec that presses and never releases would hold the next one's sentences back.
@@ -28,6 +35,8 @@ jasmine.getEnv().addReporter({
       const animationName = getComputedStyle(panel).animationName;
       panel.dispatchEvent(new AnimationEvent('animationend', { animationName }));
     }
-    if (document.querySelector('[data-leaving]')) throw new Error('Exit copy leaked after spec');
+    const leaked = document.querySelector('[data-leaving]');
+    restorePage();
+    if (leaked) throw new Error('Exit copy leaked after spec');
   },
 });
