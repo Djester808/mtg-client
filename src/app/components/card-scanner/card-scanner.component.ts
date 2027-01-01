@@ -37,6 +37,7 @@ import { CardRegion, drawScanFrame, readAccent, watchAccent } from './scan-overl
 import { PrintingCodePipe, PrintingLabelPipe } from './printing-label.pipe';
 import { SearchInputComponent } from '../search-input/search-input.component';
 import { ScanSearch } from './scan-search';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type ScanState = 'idle' | 'previewing' | 'guess' | 'result' | 'error';
@@ -77,6 +78,7 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     PrintingLabelPipe,
     PrintingCodePipe,
     TabKeysDirective,
+    ScrollEdgesDirective,
     SearchInputComponent,
   ],
   providers: [ScannerSession, ScanSearch],
@@ -148,7 +150,7 @@ export class CardScannerComponent implements OnDestroy {
     private printingsApi: PrintingsService,
     private frames: ScanFrameService,
     private cdr: ChangeDetectorRef,
-    private host: ElementRef<HTMLElement>,
+    host: ElementRef<HTMLElement>,
   ) {
     // Capture phase, over the backdrop and every control of the dialog.
     host.nativeElement.addEventListener('click', this.pressGuard.swallow, true);
@@ -404,7 +406,9 @@ export class CardScannerComponent implements OnDestroy {
           // Drawn first, to see whether the control with focus went with the camera step. A
           // control that stays ("Filing into", perhaps open) keeps it.
           this.cdr.detectChanges();
-          if (this.holdFocus()) this.modalEl.nativeElement.scrollTop = 0;
+          this.holdFocus();
+          // Like a certain result, the guess opens at its top, not where the camera step was.
+          this.modalEl.nativeElement.scrollTop = 0;
           return;
         }
         // The API resolves the name against Scryfall and returns the oracleId, so the
@@ -456,21 +460,21 @@ export class CardScannerComponent implements OnDestroy {
     this.pressGuard.arm('choose', press);
     this.review(card);
     const modal = this.modalEl.nativeElement;
-    modal.scrollTop = 0;
     modal.focus({ preventScroll: true });
   }
 
   /** Keep focus in the dialog, where Escape and Tab work, when its control went away. */
-  private holdFocus(): boolean {
+  private holdFocus(): void {
     const modal = this.modalEl.nativeElement;
-    if (modal.contains(document.activeElement)) return false;
+    if (modal.contains(document.activeElement)) return;
     // mutation-gate equivalent `{}`: the dialog is on screen whenever it is focused, so nothing scrolls
     // mutation-gate equivalent `false`: the dialog is on screen whenever it is focused, so nothing scrolls
     modal.focus({ preventScroll: true });
-    return true;
   }
 
   private review(card: CardDto): void {
+    // Leave the camera or search position behind before drawing the review.
+    this.modalEl.nativeElement.scrollTop = 0;
     this.detectedName = card.name;
     this.matchedCard = card;
     this.state = 'result';
@@ -497,36 +501,17 @@ export class CardScannerComponent implements OnDestroy {
         setName: this.detectedSetName,
         collectorNumber: this.detectedCollectorNumber,
       });
-      this.revealPrinting();
     }
   }
 
   selectPrinting(p: PrintingDto): void {
     this.selectedPrinting = p;
     this.cdr.markForCheck();
-    this.revealPrinting();
-  }
-
-  // Let Angular render the strip, then scroll the selected thumb into view.
-  private revealPrinting(): void {
-    const scan = this.generation;
-    setTimeout(() => {
-      if (scan !== this.generation) return;
-      this.cdr.detectChanges();
-      this.scrollSelectedIntoView();
-    }, 50);
   }
 
   selectFinish(finish: CardFinish): void {
     this.finish = finish;
     this.cdr.markForCheck();
-  }
-
-  private scrollSelectedIntoView(): void {
-    const el = this.host.nativeElement.querySelector(
-      '.printing-thumb.selected',
-    ) as HTMLElement | null;
-    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }
 
   // ---- confirm / retry / close -------------------------

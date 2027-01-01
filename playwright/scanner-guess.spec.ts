@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { BrowserContext, Page } from '@playwright/test';
 import { repaintPage } from './support/repaint-page';
 import { fakeCamera } from './support/fake-camera';
 import {
@@ -179,14 +180,13 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
         // keyboard brings the button into view.
         if (state === 'guess' && width === 667) {
           const use = button('Use this card');
-          await dialog.focus();
           for (let i = 0; i < 6 && !(await use.evaluate((el) => el.matches(':focus'))); i++)
             await page.keyboard.press('Tab');
           await expect(use).toBeFocused();
           await expect(use).toBeInViewport({ ratio: 1 });
           await capture(page, `${where}-focused`);
-          await dialog.evaluate((el) => (el.scrollTop = 0));
-          await dialog.focus();
+          // Leave the button so the next text size gets a real Tab into it too.
+          if (scale === 1) await page.keyboard.press('Shift+Tab');
         }
       }
     }
@@ -199,6 +199,7 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
   await use.press('Enter');
   await expect(button('Add to Collection')).toBeVisible();
   await expect(dialog).toBeFocused();
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
   await expect(dialog).not.toContainText('Identified');
   await button('Scan again').click();
   await check(
@@ -328,6 +329,7 @@ for (const failed of [false, true]) {
       else await modal.locator('.result-img img').evaluate((img: HTMLImageElement) => img.decode());
       await settle(page);
       expect.soft(await barBox()).toEqual(box);
+      expect.soft(await modal.evaluate((el) => el.scrollTop)).toBe(0);
       const cdp = await context.newCDPSession(page);
       const swipe = async () => {
         const { height } = page.viewportSize()!;
@@ -401,23 +403,16 @@ for (const failed of [false, true]) {
         await settleLayout(page);
         expect.soft(await barBox()).toEqual(box);
         // 125% is where the app starts to call text large, and 160% is as far as its setting goes.
-        for (const percent of [125, 160]) {
-          await page.evaluate((scale) => {
-            const root = document.documentElement;
-            root.style.setProperty('--text-scale', String(scale));
-            root.setAttribute('data-large-text', '');
-          }, percent / 100);
-          await modal.evaluate((el) => (el.scrollTop = 0));
-          await check(state + '-' + percent, false, true);
+        for (const scale of [1.25, 1.6] as const) {
+          await textScale(page, scale);
+          await check(state + '-' + scale * 100, false, true);
         }
         await textScale(page, 1);
-        await modal.evaluate((el) => (el.scrollTop = 0));
         await settleLayout(page);
       }
       const large = async (label: string) => {
         await resize(page, { width: 320, height: 568 });
         await textScale(page, 2);
-        await modal.evaluate((el) => (el.scrollTop = 0));
         await check(label, true);
         await textScale(page, 1);
         await resize(page, size);
@@ -449,3 +444,148 @@ for (const failed of [false, true]) {
     },
   );
 }
+
+/** The binder, with a camera that reads Lightning Bolt as the last of twelve printings. */
+async function binderWithPrintings(page: Page, context: BrowserContext) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(fakeCamera);
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: [] }));
+  await openScreen(page, context, 'binder');
+  const list = Array.from({ length: 12 }, (_, i) => ({
+    ...bolt,
+    setName: 'Magic 2011',
+    collectorNumber: String(138 + i),
+    scryfallId: i === 11 ? printing : printing.slice(0, -2) + String(10 + i),
+  }));
+  await page.route('**/api/vision/identify-card', (r) => {
+    expect(r.request().method()).toBe('POST');
+    expect(r.request().postDataJSON()).toEqual({ imageBase64: expect.stringMatching(/^\/9j\//) });
+    return r.fulfill({
+      json: {
+        verified: true,
+        cardName: bolt.name,
+        collectorNumber: '149',
+        oracleId,
+        scryfallId: printing,
+        setCode: 'm11',
+        setName: 'Magic 2011',
+        error: null,
+      },
+    });
+  });
+  await page.route('**/api/cards/' + oracleId, (r) => r.fulfill({ json: bolt }));
+  await page.route('**/api/cards/' + oracleId + '/printings', (r) => r.fulfill({ json: list }));
+}
+
+test('a tap on a half-visible printing brings all of it into view, sideways only', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'phone-landscape', 'desktop-1280'].includes(info.project.name));
+  await binderWithPrintings(page, context);
+  const own = page.viewportSize()!;
+  const dialog = page.getByRole('dialog', { name: 'Scan Card' });
+  const prints = dialog.locator('.printing-thumb');
+  const strip = dialog.locator('.printing-strip');
+  const sizes = own.width === 375 ? [own, { width: 320, height: 568 }] : [own];
+  for (const size of sizes) {
+    if (size !== own) await resize(page, size);
+    await page.getByRole('button', { name: 'Scan', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Open Camera' }).click();
+    await expect(prints.last()).toBeChecked();
+    await settleLayout(page);
+    // Near enough the start that even the widest strip can pan it to the edge.
+    const thumb = prints.nth(1);
+    // The reader pans until only 22 px of this one show at the row's left edge, and on a
+    // sideways phone first scrolls the row up from under the actions.
+    await thumb.evaluate((el) => {
+      const row = el.parentElement!;
+      const modal = el.closest('.scanner-modal')!;
+      const actions = modal.querySelector('.result-actions')!.getBoundingClientRect();
+      modal.scrollTop += Math.max(0, el.getBoundingClientRect().bottom - actions.top);
+      row.scrollLeft += el.getBoundingClientRect().right - row.getBoundingClientRect().left - 22;
+    });
+    const row = (await strip.boundingBox())!;
+    const box = (await thumb.boundingBox())!;
+    expect(box.x + box.width - row.x).toBeCloseTo(22, 0);
+    const top = await dialog.evaluate((el) => el.scrollTop);
+    // A real finger or mouse: a locator's click would scroll the thumb into view by itself.
+    const at = [row.x + 11, box.y + 15] as const;
+    if (info.project.use.hasTouch) await page.touchscreen.tap(...at);
+    else await page.mouse.click(...at);
+    await expect(thumb).toBeChecked();
+    await expect
+      .poll(() =>
+        thumb.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          const r = el.parentElement!.getBoundingClientRect();
+          return b.left >= r.left - 0.5 && b.right <= r.right + 0.5;
+        }),
+      )
+      .toBe(true);
+    expect(await dialog.evaluate((el) => el.scrollTop)).toBe(top);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test('a scan opens at the top with the last printing in view and keyboard choices clear of the actions', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(
+    !['se-375', 'phone-landscape', 'desktop-1280', 'forced-colors'].includes(info.project.name),
+  );
+  await binderWithPrintings(page, context);
+  const dialog = page.getByRole('dialog', { name: 'Scan Card' });
+  const press = (key: string) => page.keyboard.press(key);
+  for (const scale of [1, 1.25, 1.6, 2] as const) {
+    await textScale(page, scale);
+    await page.getByRole('button', { name: 'Scan', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Open Camera' }).click();
+    const prints = dialog.locator('.printing-thumb');
+    await expect(prints).toHaveCount(12);
+    await expect(prints.last()).toBeChecked();
+    await settleLayout(page);
+    // A reduced-motion reveal is complete on layout, including the last thumb.
+    const strip = dialog.locator('.printing-strip');
+    expect
+      .soft(await strip.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
+      .toBeLessThanOrEqual(1);
+    expect.soft(await dialog.evaluate((el) => el.scrollTop), String(scale)).toBe(0);
+    for (const selector of ['.scanner-title', '.scanner-close', '.scanner-session'])
+      await expect.soft(dialog.locator(selector)).toBeInViewport({ ratio: 1, timeout: 500 });
+    // Each radio group has one Tab stop. Walk all its choices with the arrows.
+    for (let i = 0; i < 6 && !(await prints.last().evaluate((el) => el.matches(':focus'))); i++)
+      await press('Tab');
+    for (const group of [prints, dialog.locator('.finish-options button')]) {
+      const count = await group.count();
+      expect(count).toBe(group === prints ? 12 : 3);
+      for (let i = 0; i < count; i++) {
+        if (i) await press('ArrowRight');
+        const option = group.nth(group === prints ? (i + 11) % 12 : i);
+        await expect(option).toBeFocused();
+        await expect(option).toBeChecked();
+        const clear = await option.evaluate((el) => {
+          const modal = el.closest('.scanner-modal')!;
+          const actions = modal.querySelector('.result-actions')!.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          const bounds = modal.getBoundingClientRect();
+          const row = el.parentElement!.getBoundingClientRect();
+          return (
+            box.top >= bounds.top &&
+            box.bottom <= Math.min(actions.top, bounds.bottom) &&
+            box.left >= row.left - 1 &&
+            box.right <= row.right + 1
+          );
+        });
+        expect.soft(clear, `${scale} ${group === prints ? 'printing' : 'finish'} ${i}`).toBe(true);
+      }
+      await press('Tab');
+    }
+    await press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
