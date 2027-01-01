@@ -1,17 +1,19 @@
 <div class="bulk-overlay" *ngIf="open" (click)="cancel()">
   <section
+    #panel
     class="bulk-panel"
     appDialogFocus
     [returnFocusTo]="returnTo"
     role="dialog"
     aria-modal="true"
+    data-toast-room
     aria-labelledby="bulk-title"
     [attr.aria-busy]="busy()"
     (click)="$event.stopPropagation()"
   >
     <header class="bulk-header">
       <h2 id="bulk-title">
-        Edit {{ cardCount | number }} selected {{ cardCount === 1 ? 'card' : 'cards' }}
+        Edit {{ cardCount | number }} {{ cardCount === 1 ? 'card' : 'cards' }}
       </h2>
       <button
         type="button"
@@ -23,82 +25,100 @@
         <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </header>
-    <form class="bulk-form" (ngSubmit)="apply()">
-      <div class="bulk-body">
+    <form #form class="bulk-form" (ngSubmit)="apply()">
+      <div #body class="bulk-body">
         <!-- What a change reaches comes first: a short screen shows the top. -->
         <p *ngIf="editNote">{{ editNote }}</p>
-        <div role="tablist" aria-label="Edit action" class="actions">
-          <button
-            *ngFor="let choice of tabs; index as i"
-            type="button"
-            role="tab"
-            [id]="'bulk-' + choice.id"
-            aria-controls="bulk-panel"
-            [disabled]="busy()"
-            [attr.autofocus]="action === choice.id ? '' : null"
-            [attr.tabindex]="action === choice.id ? 0 : -1"
-            [attr.aria-selected]="action === choice.id"
-            (keydown)="tabKey($event, i)"
-            (click)="choice.id !== action && choose(choice.id)"
+        <!-- One choice in two forms: tabs, or one dropdown where the words need more than two
+             rows. Only one of them is ever displayed (MtgEngine#1207). -->
+        <div class="bulk-chooser">
+          <div
+            #tablist
+            role="tablist"
+            aria-label="Edit action"
+            class="actions"
+            [class.three]="tabs.length === 3"
+            appTabKeys
           >
-            {{ choice.label }}
-          </button>
-        </div>
-        <p role="alert" *ngIf="tooMany">{{ tooManyText }}</p>
-        <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
-        <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
-          <label *ngIf="action === 'tag'"
-            >Tag name
-            <input
-              name="tag"
-              list="bulk-tags"
-              autocomplete="off"
+            <button
+              *ngFor="let choice of tabs; trackBy: tabId"
+              type="button"
+              role="tab"
+              [id]="'bulk-' + choice.id"
+              aria-controls="bulk-panel"
               [disabled]="busy()"
-              [(ngModel)]="tag"
-              (ngModelChange)="choices.prefix($event)"
+              [attr.autofocus]="action === choice.id ? '' : null"
+              [attr.tabindex]="action === choice.id ? 0 : -1"
+              [attr.aria-selected]="action === choice.id"
+              (click)="choice.id !== action && choose(choice.id)"
+            >
+              {{ choice.label }}
+            </button>
+          </div>
+          <app-select-menu
+            class="bulk-act"
+            ariaLabel="Edit action"
+            [options]="tabOptions"
+            [value]="action"
+            [disabled]="busy()"
+            (valueChange)="chooseFrom($event)"
+          />
+        </div>
+        <div
+          id="bulk-panel"
+          [attr.role]="compact() ? 'group' : 'tabpanel'"
+          [attr.aria-labelledby]="compact() ? null : 'bulk-' + action"
+          [attr.aria-label]="compact() ? tabLabel : null"
+        >
+          <div class="bulk-field" *ngIf="action === 'tag'">
+            <label for="bulk-tag-name">Tag name</label>
+            <app-suggest-field
+              inputId="bulk-tag-name"
+              name="tag"
+              listName="Saved tags"
+              [fitField]="true"
               placeholder="e.g. Trade"
-              required
-              maxlength="64"
+              [maxLength]="64"
+              [readOnly]="busy()"
+              [value]="tag"
+              [options]="choices.tags()"
+              [loading]="choices.loading()"
+              [failed]="choices.unavailable() ? choices.tagStatus() : ''"
+              loadingText="Loading tags…"
+              emptyText="No saved tag. Add tag makes it."
+              (valueChange)="tag = $event; choices.prefix($event)"
             />
-            <datalist id="bulk-tags">
-              <option *ngFor="let item of choices.tags()" [value]="item"></option>
-            </datalist>
-          </label>
-          <ng-container *ngIf="action === 'untag'">
-            <p>
-              {{
-                selectedTags.length ? 'Choose a tag to remove' : 'The selected cards have no tags.'
-              }}
-            </p>
-            <!-- One tag to remove, so a radio group (MtgEngine#588). Until one is chosen the
-                 first tag is the group's Tab stop. -->
-            <div class="choices" role="radiogroup" aria-label="Tags on selected cards" appTabKeys>
-              <button
-                type="button"
-                role="radio"
-                *ngFor="let item of selectedTags; let first = first"
+          </div>
+          <div class="bulk-field" *ngIf="action === 'untag'">
+            <!-- The label stays with no tags too, so the window keeps its height. -->
+            <span aria-hidden="true">Tag</span>
+            <ng-container *ngIf="selectedTags.length; else noTags">
+              <app-select-menu
+                ariaLabel="Tag"
+                placeholder="Choose a tag"
+                listName="Tags on selected cards"
+                [options]="tagOptions"
+                [value]="tag || null"
                 [disabled]="busy()"
-                [attr.aria-checked]="item === tag"
-                [attr.tabindex]="item === tag || (first && !selectedTags.includes(tag)) ? 0 : -1"
-                (click)="tag = item"
-              >
-                {{ item }}
-              </button>
-            </div>
-          </ng-container>
-          <label *ngIf="action === 'condition'"
-            >Condition{{ condition ? ' · ' + condition : '' }}
-            <select name="condition" [disabled]="busy()" [(ngModel)]="condition">
-              <option value="NM">Near mint</option>
-              <option value="LP">Lightly played</option>
-              <option value="MP">Moderately played</option>
-              <option value="HP">Heavily played</option>
-              <option value="DMG">Damaged</option>
-              <option value="">Unspecified</option>
-            </select>
-          </label>
+                (valueChange)="tag = $event"
+              />
+            </ng-container>
+            <ng-template #noTags>
+              <p class="bulk-none">No tags to remove.</p>
+            </ng-template>
+          </div>
+          <div class="bulk-field" *ngIf="action === 'condition'">
+            <span aria-hidden="true">Condition</span>
+            <app-select-menu
+              ariaLabel="Condition"
+              [options]="conditions"
+              [value]="condition"
+              [disabled]="busy()"
+              (valueChange)="condition = $event"
+            />
+          </div>
           <!-- The page's one location picker: find, choose, create, or No location to clear. -->
-          <label *ngIf="action === 'location'"
+          <label class="bulk-field" *ngIf="action === 'location'"
             >Location
             <app-location-select
               [value]="locationId"
@@ -109,24 +129,42 @@
             />
           </label>
         </div>
+        <!-- A message stands under the field it is about; no room is held for one. -->
+        <div #messages class="bulk-messages">
+          <app-save-status [error]="error() || (tooMany ? tooManyText : '')" />
+        </div>
       </div>
-      <footer class="bulk-actions">
-        <button type="button" class="bulk-cancel" [disabled]="busy()" (click)="cancel()">
-          Cancel
-        </button>
-        <ng-container *ngIf="!stale(); else reloading">
-          <!-- Busy is aria-disabled, not disabled: a disabled button would drop focus to the page. -->
-          <button
-            type="submit"
-            class="bulk-apply"
-            [class.is-loading]="working() === action"
-            [attr.aria-label]="working() === action ? 'Saving…' : null"
-            [attr.aria-disabled]="busy() || null"
-            [disabled]="!busy() && !canApply"
-          >
-            <span>{{ actionLabel }}</span>
+      <!-- In a row from the phone width up, Remove stands at the left. On an upright phone, and
+           in a short window with large text, the wrapper goes away (display: contents) and
+           Remove follows the pair. Tab order is the same either way. -->
+      <div #actions class="bulk-actions">
+        <footer #pair class="bulk-pair">
+          <button type="button" class="bulk-cancel" [disabled]="busy()" (click)="cancel()">
+            Cancel
           </button>
-          <!-- Not a mode: removing has nothing to edit, so it is its own button and asks first. -->
+          <ng-container *ngIf="!stale(); else reloading">
+            <!-- Busy is aria-disabled, not disabled: a disabled button would drop focus to the page. -->
+            <button
+              type="submit"
+              class="bulk-apply"
+              [class.is-loading]="working() === action"
+              [attr.aria-label]="working() === action ? 'Saving…' : null"
+              [attr.aria-disabled]="busy() || null"
+              [disabled]="!busy() && !canApply"
+            >
+              <span>{{ actionLabel }}</span>
+            </button>
+          </ng-container>
+          <!-- The page is out of date: read it again, and act on what it then shows. -->
+          <ng-template #reloading>
+            <button #reloadButton type="button" class="bulk-apply" (click)="reloadPage()">
+              <span>Reload</span>
+            </button>
+          </ng-template>
+        </footer>
+        <!-- Not a mode: removing has nothing to edit, so it is its own button and asks first. -->
+        <!-- A toast never lies on the button that removes cards: it takes the fields first. -->
+        <div class="bulk-strip" data-toast-keep *ngIf="!stale()">
           <button
             type="button"
             class="bulk-remove"
@@ -136,16 +174,10 @@
             [disabled]="!busy() && !canRemove"
             (click)="askRemove()"
           >
-            <span>{{ removeButtonLabel }}</span>
+            <span><i class="bi bi-trash3" aria-hidden="true"></i>{{ removeButtonLabel }}</span>
           </button>
-        </ng-container>
-        <!-- The page is out of date: read it again, and act on what it then shows. -->
-        <ng-template #reloading>
-          <button #reloadButton type="button" class="bulk-apply" (click)="reloadPage()">
-            <span>Reload</span>
-          </button>
-        </ng-template>
-      </footer>
+        </div>
+      </div>
     </form>
   </section>
 </div>

@@ -661,16 +661,6 @@
   }
 }
 
-/// Native select styling for collection bulk tools. app-select-menu uses ctl-field.
-@mixin ctl-select {
-  @include ctl-frame;
-  @include ctl-press;
-  padding: 0 10px 0 12px;
-  cursor: pointer;
-  // Leave room for descenders inside the frame.
-  line-height: 1.25;
-}
-
 /// A segmented control. Markup: a `role='radiogroup'` (or tablist) host holding the option
 /// buttons and one `.ctl-seg-thumb` element; the host sets `--seg-count` and `--seg-index`.
 /// The accent thumb slides under the chosen option (translateX, 220 ms).

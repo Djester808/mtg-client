@@ -86,6 +86,10 @@
   flex-wrap: wrap;
   gap: 8px 18px;
 }
+// A card's figures keep one line in a list of two columns, signed out too.
+.entry-metrics {
+  column-gap: 12px;
+}
 .page-links {
   display: flex;
   flex-wrap: wrap;
@@ -211,6 +215,16 @@
   border-bottom: 1px solid var(--border-subtle);
   min-width: 0;
 }
+// A wide list stands in two columns, so a card's button is near its words. The measure is the
+// list's own width and follows the text size (MtgEngine#1199).
+.entries:not(.card-grid) {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, calc(480px * var(--text-scale, 1))), 1fr)
+  );
+  column-gap: 24px;
+}
 .entry-body {
   flex: 1;
   min-width: 0;
@@ -229,7 +243,57 @@
   a,
   strong {
     display: block;
-    margin-bottom: 8px;
+  }
+}
+// The name and, at the right, the price; a price with no room beside the name takes the next
+// line. The name keeps its longest word whole, as `.entry-info` does.
+.entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: 8px;
+  a,
+  strong {
+    // Beside a wide button the price leaves the line before the name gets narrow.
+    flex: 1 1 13ch;
+    max-width: 100%;
+  }
+}
+// The name grows, so the price stands at the right; alone on a line it starts under the name.
+.entry-price {
+  color: var(--text-secondary);
+}
+// In a wide list the button stands by the name and the price, and the figures have the whole
+// width under both, so they keep one line, signed in or out (MtgEngine#1199). A phone keeps
+// the flex row: there a long name sends the button under it.
+.explore-section {
+  container: list / inline-size;
+}
+@container list (width >= 40em) {
+  .entries:not(.card-grid) {
+    .entry-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 12px;
+    }
+    .entry-info {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-row: 1 / span 3;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+    }
+    .entry-metrics,
+    small {
+      grid-column: 1 / -1;
+    }
+    .add-card {
+      grid-column: 2;
+      grid-row: 1;
+      // The head has 8 px under it: the button stands in the middle of the name's line.
+      margin-bottom: 8px;
+    }
   }
 }
 .card-preview {
@@ -320,6 +384,22 @@
     button {
       @include ctl-button;
     }
+    button.main-action {
+      @include ctl-button-variant(primary);
+    }
+  }
+}
+// A card's button, signed in or out, and the signed-out link to copy the deck: one shared
+// control, as high as the fields (MtgEngine#1199).
+.explore-page {
+  button.add-card,
+  a.add-card,
+  a.copy-deck {
+    @include form-edge;
+    @include ctl-button;
+    @include ctl-wrap;
+    text-decoration: none;
+    color: var(--text-primary);
   }
 }
 @include upto($bp-phone) {
@@ -351,13 +431,6 @@
     align-items: center;
     gap: 8px;
   }
-  // "Commanders" at 200% text needs nearly the whole of a 320 px screen.
-  @include upto(360px) {
-    :host-context([data-large-text]) .explore-search .kind-field app-select-menu {
-      --asm-pad-x: 4px;
-      --asm-gap: 2px;
-    }
-  }
   .explore-search {
     margin: 8px 0;
     gap: 8px;
@@ -369,7 +442,7 @@
     gap: 12px;
     margin: 0 0 8px;
     > div {
-      flex: 1 1 10ch;
+      flex: 1 1 16ch;
       min-width: 0;
       overflow-wrap: anywhere;
     }
@@ -383,8 +456,14 @@
     .eyebrow {
       margin: 0;
     }
+    // The words stand close, so the copy button under them leaves the first card in sight.
+    h1 {
+      line-height: 1.25;
+    }
+    .metrics {
+      row-gap: 0;
+    }
     .source {
-      margin-top: 4px;
       font-size: calc(12px * var(--text-scale, 1));
     }
     app-tile-art {
@@ -419,6 +498,11 @@
   .entry-body {
     column-gap: 10px;
   }
+  // At large text the button goes under the name, so the figures have the width for two a line
+  // (MtgEngine#1199). In the card grid the column sets the width, not this.
+  .entries:not(.card-grid) .entry-info {
+    flex-basis: 16ch;
+  }
   .card-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(12ch + 18px), 46%)), 1fr));
     .explore-entry {
@@ -428,6 +512,13 @@
   .entry-metrics {
     font-size: calc(12px * var(--text-scale, 1));
     gap: 4px 10px;
+  }
+  .entry-price {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  // A block of its own width, so its margins meet its neighbours' as one 8 px step.
+  .explore-page a.copy-deck {
+    display: flex;
   }
 }
 

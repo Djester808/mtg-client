@@ -1,5 +1,8 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
+@use '../../../styles/form-controls' as *;
+@use '../../../styles/layers';
 
 // The page's dialog frame (styles/_dialog.scss), the one the Move picker wears beside it.
 :host {
@@ -12,147 +15,308 @@
   @include dialog-overlay;
 }
 
+// One spacing step: at the edges, between tabs, field and footer, and above and below the
+// footer's line. A short window takes the smaller one (MtgEngine#1207).
 .bulk-panel {
   @include dialog-panel;
-  width: min(580px, 92vw);
-}
+  --gap: 16px;
+  width: min(calc(480px * var(--text-scale, 1)), 100vw - 16px);
 
-.bulk-header {
-  @include dialog-header;
-}
+  @include short {
+    --gap: 12px;
+    max-height: calc(100% - 16px);
+  }
 
-// The panel never scrolls as a whole: the body does, so Cancel and the action stay on
-// screen however many tags the selection carries (mtg-client#125). Only where the actions leave
-// the body no room for a field (large text over the on-screen keyboard) does the form scroll
-// under its title bar (MtgEngine#709).
-.bulk-form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.bulk-body {
-  // The tabs' font, so the tab rows below switch on label widths at every text size.
-  container: bulk-body / inline-size;
-  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  // Two rows of touch height: a field and its label's end.
-  min-height: 88px;
-  overflow-y: auto;
-  padding: 16px 16px 8px;
-}
-
-.bulk-actions {
-  @include dialog-actions;
-  flex: none;
-  flex-wrap: wrap;
-  margin: 0;
-  padding: 8px 16px 16px;
-  border-top: 1px solid var(--border-dim);
-
-  // Three on one row when each gets 12em, else one per row: never two and one, which left
-  // Remove alone on a row at 375 px, the widest and loudest button in the dialog. The basis is
-  // 0 (an even share of the row) once the row holds 36em, else 100% (a row each). em is the
-  // label's own size, so 200% text stacks them as well.
-  button {
-    flex: 1 1 clamp(0px, (36em - 100%) * 999, 100%);
+  @include upto($bp-phone) {
+    max-height: calc(100% - 16px);
   }
 }
 
-.bulk-cancel {
-  @include ctl-button;
+// This window's title is in normal words; the shared header is left as it is (#1200).
+.bulk-header {
+  @include dialog-header;
+  padding-inline: var(--gap) 5px;
+
+  h2 {
+    font-size: min(calc(15px * var(--text-scale, 1)), 7.6cqi);
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--text-primary);
+  }
+
+  @include short {
+    &:has(> button) {
+      padding-block: 2px;
+    }
+  }
+
+  @include upto($bp-phone) {
+    &:has(> button) {
+      padding-block: 2px;
+    }
+  }
 }
 
-// ctl-wrap: a label that outgrows its box wraps balanced ("Set location for 2 / cards" left a
-// word alone at 200% text) and the box grows a line, instead of the text spilling out of it.
-.bulk-apply {
-  @include ctl-button(primary);
-  @include ctl-wrap;
+// The form scrolls under the title bar; the pair of buttons stays at its foot (MtgEngine#709).
+.bulk-form {
+  @include dialog-form;
+  // The body and the footer keep their own spacing.
+  gap: 0;
+  padding: 0;
 }
 
-// Not a mode of the tabs: the destructive action is its own button, last in the row.
-.bulk-remove {
-  @include ctl-button(danger);
-  @include ctl-wrap;
+.bulk-body {
+  // The tabs' font, so the rules below switch on label widths at every text size.
+  container: bulk-body / inline-size;
+  flex: none;
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  padding: var(--gap);
+  // OWNER 2027-01-01, this window only: a field or dropdown is as wide as the tabs above it.
+  @include owner-full-width;
+}
+
+p {
+  margin: 0 0 var(--gap);
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+// 8 px from the field to the message: this and the message's own 4 px. Padding, as a margin
+// here would collapse into the message's.
+.bulk-messages {
+  display: flow-root;
+
+  app-save-status {
+    padding-top: 4px;
+  }
+}
+
+.bulk-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  app-select-menu {
+    @include form-select;
+  }
+}
+
+.bulk-none {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctl-h);
+  margin: 0;
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  font-weight: 400;
+  color: var(--text-primary);
 }
 
 .actions {
   @include ctl-segmented;
   display: grid;
-  margin-bottom: 16px;
+  // The shared control flows into columns; this one wraps to rows.
   grid-auto-flow: row;
-  // Four tabs in one row when each gets 8em, else two by two, else one per row: never three
-  // and one, which left Remove alone on a row at 200% text. Each clamp picks its narrow value
-  // once the row is too tight, as (limit - 100%) turns positive.
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(clamp(25% - 3px, (32em - 100%) * 999, clamp(50% - 2px, (16em - 100%) * 999, 100%)), 1fr)
-  );
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  margin-bottom: var(--gap);
+
+  &.three {
+    grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  }
 
   > button {
-    padding: 4px 8px;
+    padding: 4px 6px;
     line-height: 1.2;
+    white-space: nowrap;
   }
 
   > button[aria-selected='true'] {
     @include ctl-on;
   }
+}
 
-  // Three tabs on a wishlist (no Set location, #119): three across when each gets 8em, else
-  // one per row. Three never splits two by two; it left a tab alone on the last row.
-  &:has(> :nth-child(3):last-child) {
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(clamp(33.333% - 3px, (24em - 100%) * 999, 100%), 1fr)
-    );
+.bulk-act {
+  @include form-select;
+  display: none;
+  margin-bottom: var(--gap);
+}
+
+// Four tabs, two by two where four do not fit, and one dropdown where two rows do not either.
+@container bulk-body (width < 32em) {
+  .actions:not(.three) {
+    grid-template-columns: 1fr 1fr;
   }
 }
 
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+@container bulk-body (width < 18em) {
+  .actions:not(.three) {
+    display: none;
+
+    + .bulk-act {
+      display: flex;
+    }
+  }
 }
 
-p,
-label {
-  font-size: calc(14px * var(--text-scale, 1));
-  line-height: 1.45;
+@container bulk-body (width < 20em) {
+  .actions.three {
+    display: none;
+
+    + .bulk-act {
+      display: flex;
+    }
+  }
 }
 
-p {
-  margin: 0 0 8px;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
+// A phone on its side has no height for two rows of tabs.
+@include short-landscape {
+  @container bulk-body (width < 32em) {
+    .actions.actions {
+      display: none;
+
+      + .bulk-act {
+        display: flex;
+      }
+    }
+  }
 }
 
-input {
-  @include ctl-field;
-}
-
-select {
-  @include ctl-select;
-}
-
-input,
-select {
-  width: 100%;
-  min-width: 0;
-}
-
-.choices {
+// One footer with one line above it.
+.bulk-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: layers.local(1);
+  flex: none;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  padding: var(--gap);
+  background: var(--bg-deep);
+  border-top: 1px solid var(--border-dim);
+}
 
-  // A one-letter tag still gets a square target: 36 px with a mouse, 44 px by touch.
-  button {
-    @include ctl-button;
-    min-width: var(--ctl-h);
-    padding-block: 4px;
-    line-height: 1.3;
-    white-space: normal;
-    max-width: 100%;
-    overflow-wrap: anywhere;
+.bulk-pair {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  // Each keeps its own height: a wrapping label must not stretch Cancel past `--ctl-h`.
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+// Drawn first, reached last: Tab goes Cancel, the main button, then Remove.
+.bulk-strip {
+  // Flex, so the button sits in no text line, which made the foot taller than its buttons.
+  display: flex;
+  order: -1;
+  max-width: 100%;
+  // The quiet button's words, not its box, line up with the fields.
+  margin-inline-start: -12px;
+}
+
+.bulk-cancel {
+  @include ctl-button;
+  padding-inline: 16px;
+}
+
+// ctl-wrap: a label that outgrows its box wraps balanced, leaving no word alone at 200% text,
+// and the box grows a line instead of the text spilling out of it.
+.bulk-apply {
+  @include ctl-button(primary);
+  @include ctl-wrap;
+  padding-inline: 16px;
+}
+
+// Not a mode of the tabs: removing is quiet red words with a bin, and asks before it acts.
+.bulk-remove {
+  @include ctl-button;
+  @include ctl-wrap;
+  padding-inline: 11px;
+  background: none;
+  border-color: transparent;
+  color: var(--danger-text);
+
+  i {
+    margin-inline-end: 8px;
+  }
+
+  @include can-hover {
+    &:hover:not(:disabled) {
+      background: var(--danger-10);
+      border-color: transparent;
+    }
+  }
+}
+
+// An upright phone, and a short window with large text: Cancel and the main button share the
+// row in halves at the foot, and Remove stands centred below them and scrolls away first.
+@mixin stacked-foot {
+  display: contents;
+}
+
+@mixin stacked-pair {
+  position: sticky;
+  bottom: 0;
+  z-index: layers.local(1);
+  flex: none;
+  margin: 0;
+  padding: var(--gap);
+  background: var(--bg-deep);
+  border-top: 1px solid var(--border-dim);
+
+  > button {
+    // Halves; a button whose words need more takes them, and then the two go under each other.
+    flex: 1 1 0;
+    min-width: fit-content;
+  }
+}
+
+@mixin stacked-strip {
+  display: flex;
+  justify-content: center;
+  flex: none;
+  order: 0;
+  // 8 px under the pair, whatever the step of its padding.
+  margin: calc(8px - var(--gap)) 0 0;
+  padding: 0 var(--gap) 8px;
+}
+
+@include upto($bp-phone) {
+  .bulk-actions {
+    @include stacked-foot;
+  }
+
+  .bulk-pair {
+    @include stacked-pair;
+  }
+
+  .bulk-strip {
+    @include stacked-strip;
+  }
+}
+
+@include short {
+  :host-context([data-large-text]) .bulk-actions {
+    @include stacked-foot;
+  }
+
+  :host-context([data-large-text]) .bulk-pair {
+    @include stacked-pair;
+  }
+
+  :host-context([data-large-text]) .bulk-strip {
+    @include stacked-strip;
   }
 }

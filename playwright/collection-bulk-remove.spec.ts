@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import {
   capture,
   expect,
@@ -48,12 +48,12 @@ async function openEdit(page: Page, context: BrowserContext, kind?: 'wishlist') 
   for (const tile of await checks.all()) await tile.press('Space');
   await expect(page.locator('.select-count')).toHaveText(`${CARDS} selected`);
   await page.locator('.select-edit-btn').press('Enter');
-  const dialog = page.getByRole('dialog', { name: `Edit ${CARDS} selected cards` });
+  const dialog = page.getByRole('dialog', { name: `Edit ${CARDS} cards` });
   await expect(dialog).toBeVisible();
   return dialog;
 }
 
-test('Remove is a danger button after Cancel and Apply, not a tab', async ({ page, context }) => {
+test('Remove is quiet red words after Cancel and Apply, not a tab', async ({ page, context }) => {
   const dialog = await openEdit(page, context);
   const tabs = dialog.getByRole('tablist', { name: 'Edit action' }).getByRole('tab');
   await expect(tabs).toHaveText(['Add tag', 'Remove tag', 'Set condition', 'Set location']);
@@ -61,19 +61,22 @@ test('Remove is a danger button after Cancel and Apply, not a tab', async ({ pag
 
   const actions = dialog.locator('.bulk-actions').getByRole('button');
   await expect(actions).toHaveText(['Cancel', 'Add tag', REMOVE]);
-  // The destructive button is drawn in the danger fill, the same red as the confirm's.
-  const [remove, confirmFill] = await Promise.all([
-    actions.last().evaluate((el) => getComputedStyle(el).backgroundColor),
+  // MtgEngine#1207: no fill, the danger text colour, so the purple action is the one that leads.
+  const [remove, danger] = await Promise.all([
+    actions.last().evaluate((el) => {
+      const s = getComputedStyle(el);
+      return [s.backgroundColor, s.color];
+    }),
     page.evaluate(() => {
       const probe = document.createElement('i');
-      probe.style.background = 'var(--red-accent)';
+      probe.style.color = 'var(--danger-text)';
       document.body.append(probe);
-      const colour = getComputedStyle(probe).backgroundColor;
+      const colour = getComputedStyle(probe).color;
       probe.remove();
       return colour;
     }),
   ]);
-  expect(remove).toBe(confirmFill);
+  expect(remove).toEqual(['rgba(0, 0, 0, 0)', danger]);
 });
 
 test('Tab walks the tabs, then Cancel, Apply, Remove', async ({ page, context }) => {
@@ -184,7 +187,27 @@ test('confirming Remove sends one remove and the undo banner offers it back', as
   await expect(page.locator('.collection-undo-banner.is-notice')).toHaveText('Bulk edit undone.');
 });
 
-test('on a wishlist the three tabs sit three across or one per row, never two and one', async ({
+/** The tabs' rows; none where they are one dropdown (MtgEngine#1207). */
+async function tabRows(dialog: Locator, where: string) {
+  const rows = await dialog.getByRole('tab').evaluateAll((all) => {
+    const tops = all.map((n) => Math.round(n.getBoundingClientRect().top));
+    return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
+  });
+  if (!rows.length)
+    await expect(dialog.getByRole('combobox', { name: /^Edit action/ }), where).toBeVisible();
+  return rows;
+}
+
+/** Picks an edit from the tabs, or from the one dropdown where the tabs would not fit. */
+async function chooseAction(page: Page, dialog: Locator, name: string) {
+  const act = dialog.getByRole('combobox', { name: /^Edit action/ });
+  if (await act.isVisible()) {
+    await act.click();
+    await page.getByRole('option', { name }).click();
+  } else await dialog.getByRole('tab', { name }).click();
+}
+
+test('on a wishlist the three tabs sit on one row or are one dropdown, never two and one', async ({
   page,
   context,
 }) => {
@@ -203,11 +226,8 @@ test('on a wishlist the three tabs sit three across or one per row, never two an
     scales: [1, 2],
     each: async ({ width, where, scale }) => {
       await noClippedControls(page, '.bulk-panel', { where });
-      const rows = await tabs.evaluateAll((all) => {
-        const tops = all.map((n) => Math.round(n.getBoundingClientRect().top));
-        return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
-      });
-      expect([[3], [1, 1, 1]], `${where}: tab rows ${rows}`).toContainEqual(rows);
+      const rows = await tabRows(dialog, where);
+      expect([[3], []], `${where}: tab rows ${rows}`).toContainEqual(rows);
       if (scale === 1) await capture(page, `wishlist-${width}`);
     },
   });
@@ -250,13 +270,34 @@ test('Cancel, Apply and Remove fit and are whole targets at 320, 375 and 1280, a
           panel.x + panel.width + 0.5,
         );
       }
+      // The main button is on screen; in a short window at large text Remove scrolls.
+      await expect(buttons.nth(1), where).toBeInViewport({ ratio: 1 });
+      await buttons.last().scrollIntoViewIfNeeded();
       await expect(buttons.last(), where).toBeInViewport({ ratio: 1 });
-      // One row of three or one button per row: Remove is never left alone under the pair.
-      const actionRows = await buttons.evaluateAll((all) => {
-        const tops = all.map((n) => Math.round(n.getBoundingClientRect().top));
-        return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
-      });
-      expect([[3], [1, 1, 1]], `${where}: action rows ${actionRows}`).toContainEqual(actionRows);
+      // One row of three; on an upright phone, and in a short window at large text, Remove under
+      // the pair (MtgEngine#1207). Read with Set location too, the other action's words.
+      const stacked = width < 640 || (page.viewportSize()!.height <= 540 && scale === 2);
+      for (const name of ['Add tag', 'Set location']) {
+        await chooseAction(page, dialog, name);
+        await buttons.last().scrollIntoViewIfNeeded();
+        const [cancel, apply, remove] = await Promise.all(
+          ['.bulk-cancel', '.bulk-apply', '.bulk-remove'].map(
+            async (s) => (await dialog.locator(s).boundingBox())!,
+          ),
+        );
+        const at = `${where} ${name}`;
+        if (stacked) {
+          expect(remove.y, `${at}: Remove below the pair`).toBeGreaterThanOrEqual(
+            Math.max(cancel.y + cancel.height, apply.y + apply.height),
+          );
+        } else {
+          // Centred in the row, so a button a pixel taller starts higher: compare the middles.
+          const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+          expect(Math.abs(middle(remove) - middle(cancel)), `${at}: one row`).toBeLessThan(1);
+          expect(Math.abs(middle(apply) - middle(cancel)), `${at}: one row`).toBeLessThan(1);
+          expect(remove.x + remove.width, `${at}: Remove at the left`).toBeLessThan(cancel.x);
+        }
+      }
       // Every button's label sits inside its own box.
       expect(
         await buttons.evaluateAll((all) =>
@@ -269,13 +310,9 @@ test('Cancel, Apply and Remove fit and are whole targets at 320, 375 and 1280, a
         ),
         `${where}: a label spills out of its button`,
       ).toEqual([]);
-      // The four tabs hold their rows: four across, two by two or one per row, never 3 + 1.
-      const tabs = dialog.getByRole('tablist', { name: 'Edit action' }).getByRole('tab');
-      const rows = await tabs.evaluateAll((all) => {
-        const tops = all.map((n) => Math.round(n.getBoundingClientRect().top));
-        return [...new Set(tops)].map((t) => tops.filter((x) => x === t).length);
-      });
-      expect([[4], [2, 2], [1, 1, 1, 1]], `${where}: tab rows ${rows}`).toContainEqual(rows);
+      // The four tabs: four across, two by two, or one dropdown; never 3 + 1.
+      const rows = await tabRows(dialog, where);
+      expect([[4], [2, 2], []], `${where}: tab rows ${rows}`).toContainEqual(rows);
       if (scale === 2 && width === 320) await capture(page, `edit-320-x2`);
       else if (scale === 1) await capture(page, `edit-${width}`);
     },

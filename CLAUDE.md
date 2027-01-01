@@ -117,9 +117,18 @@ drag interactions, empty and error states. A feature that works at 1440px is not
   the…" on every row is not a list. Give the text the width first (move the badge, drop
   the caption), then a smaller size, then a horizontal pan.
 - **A caption whose control already says the word goes** (Format, Tags).
+- **A side panel lies over the board and reserves scroll room; nothing moves** when it opens or
+  closes. `playwright/holds-still.spec.ts` proves it.
 - **Side panels are full-screen sheets below `$bp-phone`**, inset under the navbar so nav
   stays reachable, and raised over the page header — a sheet's own `z-index` is spent
-  inside its parent's stacking context, so raise the parent (`.detail-body:has(> .is-open)`).
+  inside its parent's stacking context, so raise the parent.
+- **Limits per page** (`playwright/page-limits.spec.ts`, one row per main page):
+  - One purple main button.
+  - Header buttons: at most 6 on a desktop and 3 on a phone. No two open the same panel and tab.
+  - No gap over 40% of a row between two controls, unless they are its left and right groups.
+  - No panel over half empty while its content scrolls, is cut or wraps.
+  - A heading is at least 14 px, and larger or bolder than the text under it.
+  - A higher limit in the spec has its reason beside it; a known fault has its issue.
 - **Tap targets ≥ `$tap-min`** for anything primary. Density exceptions are deliberate and
   counted by the audit, never accidental.
 - **Touch, not hover.** Anything reachable only through `:hover` does not exist in the
@@ -474,6 +483,9 @@ on any warning past the 14 already on master. The `visual` job runs `npm run tes
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
 | No new native `<select>`, `<datalist>` or text input without `ctl-field`; the old ones in `tools/baselines/fields.json` only go down (a moved or renamed one is declared in its `moved`, a newly covered screen in its `screens`) | `tools/check-fields.js` |
 | Fields, dropdowns and lists on the main screens keep their height, edge, width and row height, and no list opens on a click (375 and 1280; textareas and screens it does not open are yours) | `playwright/field-rules.spec.ts` (in the `visual` job) |
+| No new raw width or height `@media` outside `_breakpoints.scss`, `::ng-deep`, `page.setViewportSize` outside the capture kit, hand-written `44 : 36`, `*ngFor` without `trackBy`, or template-called getter or method that filters, sorts, maps, finds or reduces with no memo; the old ones in `tools/baselines/rules.json` only go down (work done in a service, a called function or a `for` loop is yours) | `tools/check-rules.js` |
+| The dropdowns the spec opens (375 and 1280; its `NOT_OPENED` ones are yours) are at most 240 px at 100% and 200% text, scroll after 8.5 rows and say loading, empty and failed in one line (not Tag in Filters or Location in the card window, which find through their host: those three lines are skipped). Suggestion lists break these rules today: the spec only holds their rows and missing lines as they are. Nothing stops a pull request adding to the spec's lists of breaks: that is yours | `playwright/written-rules.spec.ts` (in the `visual` job) |
+| A pull request body for product code has a line `Mutation: NN%` and no mutation line that says N/A ("pending" only on a draft), and one for a template or style change has a `Skills:` line and a plan link. It reads the words, not whether they are true | `.github/scripts/pr-quality.sh` (the `quality-bar` check) |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
 | The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`, advisory until required) |

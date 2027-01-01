@@ -109,7 +109,8 @@ describe('CollectionBulkToolsComponent Set location', () => {
     await chooseTab('location');
     await pick('Trade box');
     expect(trigger().getAttribute('aria-label')).toBe('Location: Trade box');
-    expect(submit().textContent!.trim()).toBe('Set location for 2 cards');
+    // The count is in the title; on the button it wrapped the foot in a wide font.
+    expect(submit().textContent!.trim()).toBe('Set location');
     submit().click();
     expect(answer(2)).toEqual({
       cardIds: ['r1', 'r2'],
@@ -132,7 +133,7 @@ describe('CollectionBulkToolsComponent Set location', () => {
     await open(['r1', 'r2']);
     await chooseTab('location');
     expect(trigger().getAttribute('aria-label')).toBe('Location: Choose one');
-    expect(submit().textContent!.trim()).toBe('Set location for 2 cards');
+    expect(submit().textContent!.trim()).toBe('Set location');
     expect(submit().disabled).toBeTrue();
     // Enter in the form submits it; the guard in apply() must hold as well as the button.
     fixture.componentInstance.apply();
@@ -167,7 +168,7 @@ describe('CollectionBulkToolsComponent Set location', () => {
     await pick('No location');
     expect(trigger().getAttribute('aria-label')).toBe('Location: No location');
     expect(submit().disabled).toBeFalse();
-    expect(submit().textContent!.trim()).toBe('Clear location for 1 card');
+    expect(submit().textContent!.trim()).toBe('Clear location');
     submit().click();
     expect(answer(1)).toEqual(jasmine.objectContaining({ action: 'location', locationId: null }));
     expect(TestBed.inject(CollectionUndoService).offer()!.label).toBe(
@@ -233,7 +234,11 @@ describe('CollectionBulkToolsComponent Set location', () => {
     await open(['r1']);
     expect(tabNames()).toEqual(['Add tag', 'Remove tag', 'Set condition', 'Set location']);
     const first = document.querySelector('#bulk-tag') as HTMLButtonElement;
-    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true }));
+    // A real key: on the focused tab, and bubbling to the tab list (appTabKeys).
+    first.focus();
+    first.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true, bubbles: true }),
+    );
     await settle();
     expect(document.activeElement?.id).toBe('bulk-location');
   });

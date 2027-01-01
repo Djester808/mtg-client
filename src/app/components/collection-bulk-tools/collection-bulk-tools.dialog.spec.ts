@@ -6,7 +6,6 @@ import { CollectionPickerDialogComponent } from '../collection-picker-dialog/col
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { CollectionCardDto } from '../../models/collection.models';
-import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
 
 // mtg-client#125 review: the Edit dialog is one of the page's dialogs (the Move picker's
 // frame), its Undo is the page's one undo banner, and it says when it is working.
@@ -161,7 +160,7 @@ describe('CollectionBulkToolsComponent dialog', () => {
   it('has no Remove tab: a danger button after Cancel and Apply names the count', async () => {
     await open(['r1', 'r2', 'r3']);
     expect(document.querySelector('#bulk-remove')).toBeNull();
-    const row = Array.from(el().querySelectorAll<HTMLElement>('.bulk-actions > button'));
+    const row = Array.from(el().querySelectorAll<HTMLElement>('.bulk-actions button'));
     expect(row.map((b) => b.className.split(' ')[0])).toEqual([
       'bulk-cancel',
       'bulk-apply',
@@ -171,7 +170,7 @@ describe('CollectionBulkToolsComponent dialog', () => {
     expect(removeButton().textContent?.trim()).toBe('Remove 3 cards');
     // Tab order is document order: the tabs, the mode's fields, then the three buttons.
     const order = Array.from(
-      el().querySelectorAll<HTMLElement>('[role=tab], input, .bulk-actions > button'),
+      el().querySelectorAll<HTMLElement>('[role=tab], input, .bulk-actions button'),
     );
     expect(order.indexOf(el().querySelector('.bulk-cancel')!)).toBeGreaterThan(
       order.indexOf(el().querySelector('input')!),
@@ -397,62 +396,54 @@ describe('CollectionBulkToolsComponent dialog', () => {
     const tags = Array.from({ length: 12 }, (_, i) => 'tag ' + i);
     await open(['r1'], [row('r1', tags)]);
     await choose('untag');
-    const body = el().querySelector('.bulk-body') as HTMLElement;
+    const form = el().querySelector('.bulk-form') as HTMLElement;
     const footer = el().querySelector('.bulk-actions') as HTMLElement;
-    expect(getComputedStyle(body).overflowY).toBe('auto');
-    expect(body.contains(footer)).toBeFalse();
-    expect(body.contains(el().querySelector('.choices'))).toBeTrue();
-    // A short window: the panel shrinks to fit and only the body scrolls.
-    el().style.maxHeight = '260px';
+    expect(getComputedStyle(form).overflowY).toBe('auto');
+    expect(el().querySelector('.bulk-body')!.contains(footer)).toBeFalse();
+    // A short window: the panel shrinks to fit, the form scrolls and the pair stays.
+    el().style.maxHeight = '200px';
     await settle();
     const panel = el().getBoundingClientRect();
     const cancel = footer.querySelector('.bulk-cancel')!.getBoundingClientRect();
     expect(cancel.bottom).toBeLessThanOrEqual(panel.bottom);
     expect(cancel.top).toBeGreaterThanOrEqual(panel.top);
-    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(form.scrollHeight).toBeGreaterThan(form.clientHeight);
   });
 
-  // MtgEngine#588: the tag to remove is one of N, so the tags are a radio group.
-  it('offers the tags to remove as a radio group, one Tab stop, arrows choosing', async () => {
+  const dropdown = () => el().querySelector('.bulk-field .asm-btn') as HTMLButtonElement;
+  const openTags = async () => {
+    await choose('untag');
+    dropdown().click();
+    await settle();
+    return Array.from(document.querySelectorAll<HTMLElement>('.asm-menu [role=option]'));
+  };
+
+  // MtgEngine#1207: one dropdown in place of a button per tag.
+  it('offers the tags to remove in one dropdown that starts at "Choose a tag"', async () => {
     await open(['r1'], [row('r1', ['alpha', 'beta', 'gamma'])]);
     await choose('untag');
-    const group = radioGroup(el(), 'Tags on selected cards');
-    const options = () => radios(group);
-    // Nothing chosen yet: the first tag is the way in.
-    expect(radioStates(group)).toEqual([
-      { checked: 'false', tabStop: true },
-      { checked: 'false', tabStop: false },
-      { checked: 'false', tabStop: false },
-    ]);
-    options()[1].click();
+    expect(dropdown().textContent!.trim()).toBe('Choose a tag');
+    expect(submit().disabled).toBeTrue();
+    const options = await openTags();
+    expect(options.map((o) => o.textContent!.trim())).toEqual(['alpha', 'beta', 'gamma']);
+    options[1].click();
     await settle();
-    expect(radioStates(group)).toEqual(checkedAt(1, 3));
+    expect(dropdown().textContent!.trim()).toBe('beta');
+    expect(dropdown().getAttribute('aria-label')).toBe('Tag: beta');
     expect(submit().disabled).toBeFalse();
-    // The checked tag wears the control's on state, the others do not.
-    const fill = (k: number) => getComputedStyle(options()[k]).backgroundColor;
-    expect(fill(1)).not.toBe(fill(0));
-    expect(fill(0)).toBe(fill(2));
-    options()[1].focus();
-    pressKey('ArrowDown');
-    await settle();
-    pressKey('ArrowRight');
-    await settle();
-    expect(document.activeElement).toBe(options()[0]);
-    expect(radioStates(group)).toEqual(checkedAt(0, 3));
   });
 
-  it('gives a one-letter tag chip a square target at least the control height', async () => {
-    await open(['r1'], [row('r1', ['x', '12'])]);
-    await choose('untag');
-    const chips = Array.from(el().querySelectorAll<HTMLElement>('.choices button'));
-    const ctl = parseFloat(getComputedStyle(chips[0]).minHeight);
-    expect(ctl).toBeGreaterThanOrEqual(36);
-    // Layout size, not the rect: the panel's entrance scale may still be running.
-    for (const chip of chips) {
-      expect(chip.offsetWidth).toBeGreaterThanOrEqual(ctl);
-      expect(chip.offsetHeight).toBeGreaterThanOrEqual(ctl);
-    }
-  });
+  for (const [count, find] of [
+    [10, false],
+    [11, true],
+  ] as const) {
+    it(`${find ? 'gives' : 'does not give'} ${count} tags a find field`, async () => {
+      const tags = Array.from({ length: count }, (_, i) => 'tag ' + i);
+      await open(['r1'], [row('r1', tags)]);
+      await openTags();
+      expect(!!document.querySelector('.asm-menu .find input')).toBe(find);
+    });
+  }
 
   it('wears the same overlay and panel as the Move dialog', async () => {
     const panel = [
@@ -462,7 +453,8 @@ describe('CollectionBulkToolsComponent dialog', () => {
       'boxShadow',
     ] as const;
     const overlay = ['backgroundColor', 'backdropFilter'] as const;
-    const title = ['fontSize', 'fontWeight', 'textTransform'] as const;
+    // Not the title's words: this window writes them in normal words (MtgEngine#1207).
+    const title = ['fontWeight'] as const;
     const read = (frame: string, back: string) => {
       const box = getComputedStyle(document.querySelector(frame)!);
       const shade = getComputedStyle(document.querySelector(back)!);
@@ -481,5 +473,53 @@ describe('CollectionBulkToolsComponent dialog', () => {
     expect(edit).toEqual(read('.picker-modal', '.picker-overlay'));
     expect(edit[0]).toBe('14px');
     picker.destroy();
+  });
+
+  it('writes its title in normal words, naming the count', async () => {
+    await open(['r1', 'r2']);
+    const title = document.querySelector('#bulk-title')!;
+    expect(title.textContent!.trim()).toBe('Edit 2 cards');
+    expect(getComputedStyle(title).textTransform).toBe('none');
+  });
+
+  // The window grows downward: the message's height is pushed back as a top margin.
+  it('holds its top still when a message comes, and gives the margin back', async () => {
+    await open();
+    const panel = el();
+    const nextFrames = () => new Promise((done) => setTimeout(done, 100));
+    await nextFrames();
+    expect(panel.style.marginTop).toBe('');
+    fixture.componentInstance.error.set('Not saved. Try again in a moment.');
+    await settle();
+    await nextFrames();
+    const height = (el().querySelector('.bulk-messages') as HTMLElement).offsetHeight;
+    expect(height).toBeGreaterThan(0);
+    expect(panel.style.marginTop).toBe(height + 'px');
+    fixture.componentInstance.error.set('');
+    await settle();
+    await nextFrames();
+    expect(panel.style.marginTop).toBe('');
+  });
+
+  it('moves the focus to the dropdown when it takes the place of the focused tab', async () => {
+    await open();
+    const tablist = el().querySelector('[role=tablist]') as HTMLElement;
+    const tab = el().querySelector('#bulk-tag') as HTMLButtonElement;
+    tab.focus();
+    const page = fixture.componentInstance;
+    const act = el().querySelector('.bulk-act') as HTMLElement;
+    tablist.style.display = 'none';
+    act.style.display = 'flex';
+    page.fit();
+    await settle();
+    expect(document.activeElement).toBe(act.querySelector('button'));
+    expect(el().querySelector('#bulk-panel')!.getAttribute('role')).toBe('group');
+    expect(el().querySelector('#bulk-panel')!.getAttribute('aria-label')).toBe('Add tag');
+    tablist.style.display = '';
+    act.style.display = '';
+    page.fit();
+    await settle();
+    expect(document.activeElement).toBe(tab);
+    expect(el().querySelector('#bulk-panel')!.getAttribute('role')).toBe('tabpanel');
   });
 });

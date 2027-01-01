@@ -33,19 +33,17 @@
       <p class="picker-lead" *ngIf="lead"><ng-content></ng-content>{{ lead }}</p>
 
       <!-- Search appears only once the list is long enough to need it. -->
-      <div class="picker-search" *ngIf="showSearch">
-        <i class="bi bi-search"></i>
-        <input
-          type="text"
-          [value]="search"
-          (input)="onSearch($any($event.target).value)"
-          placeholder="Search collections…"
-          aria-label="Search collections"
-          autofocus
-          [disabled]="bulk && busy"
-          autocomplete="off"
-        />
-      </div>
+      <app-search-input
+        class="picker-search is-field"
+        *ngIf="showSearch"
+        ariaLabel="Search collections"
+        placeholder="e.g. Trade"
+        [autofocus]="true"
+        [disabled]="bulk && busy"
+        [value]="search"
+        [debounceMs]="0"
+        (valueChange)="onSearch($event)"
+      />
 
       <div
         class="picker-targets"
@@ -117,37 +115,44 @@
       <label class="picker-field" *ngIf="allowCreate"
         ><span>New collection</span
         ><input
+          class="picker-name"
           [maxlength]="limits.name"
-          placeholder="Collection name"
+          placeholder="e.g. Trade"
           [(ngModel)]="newName"
           (ngModelChange)="select('__new__')"
       /></label>
-      <div class="picker-quantities" *ngIf="quantities as counts">
-        <label class="picker-field"
-          >{{ ('nonfoil' | finish).label }} ({{ counts.quantity | number }} available)<input
-            type="number"
-            min="0"
-            [max]="counts.quantity"
-            step="1"
-            [(ngModel)]="normal"
-        /></label>
-        <label class="picker-field"
-          >{{ ('foil' | finish).label }} ({{ counts.quantityFoil | number }} available)<input
-            type="number"
-            min="0"
-            [max]="counts.quantityFoil"
-            step="1"
-            [(ngModel)]="foil"
-        /></label>
+      <!-- A finish with no copy to move has no field. -->
+      <div class="picker-quantities" *ngIf="quantities">
+        <label class="picker-field picker-count" *ngFor="let c of countRows; trackBy: trackByKey">
+          <span class="picker-count-name">{{ (c.finish | finish).label }}</span>
+          <span class="picker-count-line"
+            ><input
+              type="number"
+              min="0"
+              [max]="c.most"
+              step="1"
+              [attr.aria-label]="
+                (c.finish | finish).label + ', ' + (c.most | number) + ' available'
+              "
+              [attr.data-count]="c.key"
+              [attr.aria-invalid]="countErrors[c.key] ? true : null"
+              [attr.aria-describedby]="countErrors[c.key] ? titleId + '-' + c.key : null"
+              [ngModel]="amount(c.key)"
+              (ngModelChange)="setAmount(c.key, $event)"
+            /><span class="picker-count-total" aria-hidden="true"
+              >of {{ c.most | number }}</span
+            ></span
+          >
+          <span
+            class="picker-count-error"
+            role="alert"
+            [id]="titleId + '-' + c.key"
+            *ngIf="countErrors[c.key]"
+            ><i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+            {{ countErrors[c.key] }}</span
+          >
+        </label>
       </div>
-      <label class="picker-field" *ngIf="quantities && (quantities.quantityEtched ?? 0) > 0"
-        >{{ ('etched' | finish).label }} ({{ quantities.quantityEtched | number }} available)<input
-          type="number"
-          min="0"
-          [max]="quantities.quantityEtched ?? 0"
-          step="1"
-          [(ngModel)]="etched"
-      /></label>
       <p class="picker-error" role="alert" *ngIf="error">{{ error }}</p>
       <div class="picker-actions">
         <button

@@ -13,7 +13,14 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { navBarBottom } from '../../shared/shell-metrics';
-import { covered, isField, toastObstacles, underHead, undoBanner } from './toast-placement';
+import {
+  asksRoom,
+  covered,
+  isField,
+  toastObstacles,
+  underHead,
+  undoBanner,
+} from './toast-placement';
 import { raiseLayer, raiseLine, sheetOpen, watchLayers } from './toast-layer';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { motionReduced } from '../../shared/reorder-motion.directive';
@@ -333,6 +340,8 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     const drawn = Array.from(layer.querySelectorAll('.toast:not(.is-queued)'));
     if (!drawn.length) return;
     layer.style.top = layer.style.bottom = '';
+    // Before anything is measured: it changes the toasts' height.
+    layer.classList.toggle('gives-room', asksRoom(this.document));
     const obstacles = toastObstacles(this.document, this.lastField);
     const coveredAt = (flipped: boolean) => {
       layer.classList.toggle('is-flipped', flipped);

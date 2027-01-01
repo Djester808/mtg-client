@@ -59,9 +59,7 @@ describe('CollectionBulkToolsComponent', () => {
     fixture.componentInstance.open = true;
     fixture.componentInstance.selectedIds = new Set(Array.from({ length: 1234 }, (_, i) => `${i}`));
     fixture.detectChanges();
-    expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe(
-      'Edit 1,234 selected cards',
-    );
+    expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe('Edit 1,234 cards');
     fixture.destroy();
   });
 
@@ -237,6 +235,91 @@ describe('CollectionBulkToolsComponent', () => {
     sent.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
     http.match('/api/collections/owned').forEach((r) => r.flush([]));
     expect(TestBed.inject(CollectionUndoService).offer()?.owner).toBe('Owner');
+  });
+
+  it('says to try again when a bulk edit fails with no reason', () => {
+    const tools = open('tag');
+    tools.apply();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    expect(tools.error()).toBe('Not saved. Try again in a moment.');
+  });
+
+  for (const [what, body, options, said] of [
+    [
+      'no answer at all',
+      null,
+      { status: 0, statusText: '' },
+      'Not saved. Check your connection and try again.',
+    ],
+    [
+      'a gateway page',
+      '<html>',
+      { status: 502, statusText: 'Bad Gateway', headers: { 'content-type': 'text/html' } },
+      'Not saved. Check your connection and try again.',
+    ],
+    [
+      'a reason from the server',
+      { detail: 'That tag is full.' },
+      { status: 400, statusText: 'Bad Request' },
+      'That tag is full.',
+    ],
+    [
+      'a timeout',
+      '<html>',
+      { status: 504, statusText: 'Gateway Timeout', headers: { 'content-type': 'text/html' } },
+      'The server took too long. Try again in a moment.',
+    ],
+  ] as const) {
+    it(`says what happened after ${what}`, () => {
+      const tools = open('tag');
+      tools.apply();
+      const request = http.expectOne('/api/collections/col/cards/bulk');
+      request.flush(body, options);
+      expect(tools.error()).toBe(said);
+    });
+  }
+
+  it('names the condition dropdown once, whatever it says', () => {
+    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    fixture.componentInstance.open = true;
+    fixture.componentInstance.action = 'condition';
+    fixture.componentInstance.condition = 'NM';
+    fixture.detectChanges();
+    const words = fixture.nativeElement.querySelector('.bulk-field span[aria-hidden]');
+    expect(words.textContent.trim()).toBe('Condition');
+  });
+
+  it('offers each condition by name, and "Unspecified" to clear it', () => {
+    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    fixture.componentInstance.open = true;
+    fixture.componentInstance.action = 'condition';
+    fixture.componentInstance.condition = 'NM';
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    // The field's dropdown: the hidden "Edit action" one stands before it.
+    el.querySelector<HTMLButtonElement>('.bulk-field app-select-menu button')!.click();
+    fixture.detectChanges();
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[role=option]'));
+    expect(options.map((o) => o.textContent!.trim())).toEqual([
+      'Near mint',
+      'Lightly played',
+      'Moderately played',
+      'Heavily played',
+      'Damaged',
+      'Unspecified',
+    ]);
+    const chosen: string[] = [];
+    for (const index of [1, 2, 3, 4, 5]) {
+      document.querySelectorAll<HTMLElement>('[role=option]')[index].click();
+      fixture.detectChanges();
+      chosen.push(fixture.componentInstance.condition);
+      el.querySelector<HTMLButtonElement>('.bulk-field app-select-menu button')!.click();
+      fixture.detectChanges();
+    }
+    expect(chosen).toEqual(['LP', 'MP', 'HP', 'DMG', '']);
+    fixture.destroy();
   });
 
   it('asks for everything again when an older API sends no changes', () => {

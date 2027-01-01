@@ -357,6 +357,14 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
           expect
             .soft((await badge.boundingBox())!.y, where + ' badge')
             .toBeGreaterThanOrEqual(add.y + add.height);
+          // Wide too, the name, the button and the printing share one centre line.
+          if (width >= 1280 && scale === 1) {
+            const name = (await row.locator('.result-info').boundingBox())!;
+            const pick = (await row.locator('.asm-btn').boundingBox())!;
+            const centre = add.y + add.height / 2;
+            expect.soft(name.y + name.height / 2, where + ' name centre').toBeCloseTo(centre, 0);
+            expect.soft(pick.y + pick.height / 2, where + ' pick centre').toBeCloseTo(centre, 0);
+          }
           if (width === 375 && scale === 1) {
             if (host === 'rows') await expect(row.locator('.result-fit')).toHaveCount(0);
             else {

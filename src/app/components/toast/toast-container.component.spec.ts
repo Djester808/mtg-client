@@ -46,6 +46,25 @@ describe('ToastContainerComponent', () => {
     fixture.destroy();
   });
 
+  for (const room of [true, false])
+    it(`${room ? 'takes' : 'keeps its'} small padding over a window ${room ? 'that asks for room' : 'that does not ask'}`, () => {
+      const window = document.body.appendChild(document.createElement('div'));
+      window.setAttribute('aria-modal', 'true');
+      window.style.height = '10px';
+      if (room) window.setAttribute('data-toast-room', '');
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+
+      TestBed.inject(ToastService).show('Could not save', 'error', 0);
+      fixture.detectChanges();
+
+      const toast: HTMLElement = fixture.nativeElement.querySelector('.toast');
+      expect(getComputedStyle(toast).paddingTop).toBe(room ? '4px' : '8px');
+      fixture.destroy();
+      window.remove();
+    });
+
   it('keeps the decorative glyph out of what is read', () => {
     const fixture = TestBed.createComponent(ToastContainerComponent);
     TestBed.inject(ToastService).show('You are offline', 'warn', 0);

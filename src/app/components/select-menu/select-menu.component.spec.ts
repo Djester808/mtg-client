@@ -40,6 +40,22 @@ describe('SelectMenuComponent', () => {
     expect(component.open).toBeFalse();
   });
 
+  it('gives 8 px above and below only once its words wrap', async () => {
+    const label: HTMLElement = fixture.nativeElement.querySelector('.asm-label');
+    // The observer reports after layout, and the class follows it.
+    const drawn = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    document.body.append(fixture.nativeElement);
+    label.style.lineHeight = '20px';
+    await drawn();
+    expect(button().classList).not.toContain('is-wrapped');
+    expect(getComputedStyle(button()).paddingTop).toBe('1px');
+    label.style.height = '40px';
+    await drawn();
+    expect(getComputedStyle(button()).paddingTop).toBe('8px');
+    fixture.nativeElement.remove();
+  });
+
   it('can be destroyed without opening', () => {
     expect(() => fixture.destroy()).not.toThrow();
   });
@@ -171,6 +187,17 @@ describe('SelectMenuComponent', () => {
       r = menu.getBoundingClientRect();
     expect(r.right).toBeLessThanOrEqual(window.innerWidth - 8 + 0.5);
     expect(r.left).toBeGreaterThanOrEqual(8 - 0.5);
+    button().click();
+  });
+
+  it('keeps a full-width button and its list one width, however long a label', () => {
+    fixture.componentRef.setInput('options', [{ value: 'x', label: 'W'.repeat(200) }]);
+    fixture.componentInstance.value = 'y';
+    fixture.nativeElement.style.cssText = '--owner-full-width: 100%; width: 300px';
+    fixture.detectChanges();
+    button().click();
+    const menu = document.querySelector('.asm-menu') as HTMLElement;
+    expect(menu.offsetWidth).toBe(button().offsetWidth);
     button().click();
   });
 

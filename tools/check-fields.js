@@ -11,16 +11,17 @@
 // template, not how it is drawn (playwright/field-rules.spec.ts measures that). A rule that needs
 // an ancestor from another template, or a state (:focus, ::placeholder), does not count.
 // Textareas are not judged.
-const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readBase } = require('./read-base');
 
 const NOT_TEXT = /^(checkbox|radio|file|range|color|hidden|button|submit|reset|image)$/i;
 const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
 const BASELINE = 'tools/baselines/fields.json';
 
 /** Block and line comments of a stylesheet; `url(//cdn)` and `http://` stay. */
-const stripScss = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(?<!\S)\/\/[^\n]*/g, '');
+const stripScss = (text) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(?<!\S)\/\/[^\n]*/g, '');
 /** Only HTML comments: `accept="image/*"` in a template opens no comment. */
 const stripHtml = (text) => text.replace(/<!--[\s\S]*?-->/g, ' ');
 
@@ -130,7 +131,10 @@ function fits(compound, node, host, scoped) {
 function matches(selector, node, host, scoped) {
   // Sibling combinators are not followed, so such a rule does not count.
   if (/[+~](?![^[]*\])/.test(selector)) return false;
-  const parts = selector.replace(/\s*>\s*/g, ' >').trim().split(/\s+/);
+  const parts = selector
+    .replace(/\s*>\s*/g, ' >')
+    .trim()
+    .split(/\s+/);
   const match = (i, at) => {
     const child = parts[i].startsWith('>');
     if (!fits(parts[i].replace(/^>/, ''), at, host, scoped)) return false;
@@ -163,7 +167,9 @@ function key(node) {
     '[ngmodel]',
     'type',
   ].find((attr) => node.attrs.get(attr));
-  return label ? node.tag + ' ' + label + '=' + node.attrs.get(label).replace(/\s+/g, ' ') : node.tag;
+  return label
+    ? node.tag + ' ' + label + '=' + node.attrs.get(label).replace(/\s+/g, ' ')
+    : node.tag;
 }
 
 /** Every place a template writes each tag: the classes there are on that component's host. */
@@ -313,6 +319,68 @@ function errors(found, baseline, base) {
   return base ? problems.concat(growth(baseline, base)) : problems;
 }
 
+/**
+ * OWNER 2027-01-01: one window, the bulk editor, may draw fields and dropdowns past the 260 and
+ * 240 px limits (MtgEngine#1207). `sheets` are { file, scss }; every other user of the opt-out
+ * is a problem, and so is the window no longer using it, so the name here cannot outlive it.
+ */
+const FULL_WIDTH_WINDOW =
+  'src/app/components/collection-bulk-tools/collection-bulk-tools.component.scss';
+const FULL_WIDTH_HOME = 'src/styles/_form-controls.scss';
+function fullWidthErrors(sheets) {
+  const uses = sheets
+    .filter(({ file }) => file !== FULL_WIDTH_HOME)
+    .filter(({ scss }) =>
+      /@include\s+(?:[\w-]+\.)?owner-full-width\b|--owner-full-width\s*:/.test(stripScss(scss)),
+    )
+    .map(({ file }) => file);
+  const others = uses
+    .filter((file) => file !== FULL_WIDTH_WINDOW)
+    .map((file) => file + ': owner-full-width is for the bulk edit window alone (MtgEngine#1207)');
+  const present = sheets.some(({ file }) => file === FULL_WIDTH_WINDOW);
+  if (present && !uses.includes(FULL_WIDTH_WINDOW))
+    others.push(FULL_WIDTH_WINDOW + ': no longer uses owner-full-width; remove the exception');
+  return others;
+}
+
+/**
+ * The same window's tag list is as wide as its field (`fitField`), past the list's own rule, so
+ * it is named here the same way. `templates` are { file, html }.
+ */
+const FIT_FIELD_WINDOW = FULL_WIDTH_WINDOW.replace(/scss$/, 'html');
+const SUGGEST_FIELD = /<app-suggest-field\b(?:"[^"]*"|'[^']*'|[^"'>])*>/g;
+function fitFieldErrors(templates) {
+  const uses = templates
+    .filter(({ html }) =>
+      (html.match(SUGGEST_FIELD) ?? []).some((tag) =>
+        /\s\[?fitField\b/.test(tag.replace(/="[^"]*"|='[^']*'/g, '')),
+      ),
+    )
+    .map(({ file }) => file);
+  const others = uses
+    .filter((file) => file !== FIT_FIELD_WINDOW)
+    .map((file) => file + ': fitField is for the bulk edit window alone (MtgEngine#1207)');
+  const present = templates.some(({ file }) => file === FIT_FIELD_WINDOW);
+  if (present && !uses.includes(FIT_FIELD_WINDOW))
+    others.push(FIT_FIELD_WINDOW + ': no longer uses fitField; remove the exception');
+  return others;
+}
+
+/** Every stylesheet under src, and each component file that writes its styles inline. */
+function styleSheets(root) {
+  const src = path.join(root, 'src');
+  return fs
+    .readdirSync(src, { recursive: true })
+    .filter((name) => /\.(scss|ts)$/.test(name) && !name.endsWith('.spec.ts'))
+    .map((name) => {
+      const file = path.join(src, name);
+      return {
+        file: path.relative(root, file).split(path.sep).join('/'),
+        scss: fs.readFileSync(file, 'utf8'),
+      };
+    });
+}
+
 function collect(root) {
   const read = (file) => fs.readFileSync(file, 'utf8');
   const app = path.join(root, 'src', 'app');
@@ -349,22 +417,6 @@ function collect(root) {
     });
 }
 
-/** The baseline at `ref` (or where this branch left it); undefined when there is none. */
-function readBase(root, ref, explicit) {
-  const git = (...args) =>
-    execFileSync('git', args, { encoding: 'utf8', cwd: root, stdio: 'pipe' }).trim();
-  try {
-    const from = explicit ? ref : git('merge-base', 'HEAD', ref);
-    if (!git('ls-tree', '--name-only', from, '--', BASELINE)) return;
-    return JSON.parse(git('show', from + ':' + BASELINE));
-  } catch (error) {
-    // Locally origin/master may not be there; CI names its base and must be able to read it.
-    if (!explicit) return;
-    console.error('Cannot read base ' + ref + ': ' + error.message);
-    process.exit(1);
-  }
-}
-
 if (require.main === module) {
   const option = (name) => {
     const index = process.argv.indexOf(name);
@@ -372,12 +424,16 @@ if (require.main === module) {
   };
   const root = path.resolve(option('--root') ?? path.join(__dirname, '..'));
   const global = fs.readFileSync(path.join(root, 'src/styles/global.scss'), 'utf8');
-  const found = scan(collect(root), global);
+  const templates = collect(root);
+  const found = scan(templates, global);
   const ref = option('--base');
-  const base = readBase(root, ref ?? 'origin/master', !!ref);
+  const base = readBase(root, BASELINE, ref ?? 'origin/master', !!ref);
   if (process.argv.includes('--list')) console.log(JSON.stringify(found, null, 2));
   const baseline = JSON.parse(fs.readFileSync(path.join(root, BASELINE), 'utf8'));
-  const problems = errors(found, baseline, base);
+  const problems = errors(found, baseline, base).concat(
+    fullWidthErrors(styleSheets(root)),
+    fitFieldErrors(templates),
+  );
   if (problems.length) {
     console.error('check-fields:\n' + problems.join('\n'));
     process.exitCode = 1;
@@ -388,4 +444,4 @@ if (require.main === module) {
     console.log('check-fields: ' + count + ' old controls left in the baseline');
   }
 }
-module.exports = { fieldSelectors, scan, errors, collect };
+module.exports = { fieldSelectors, scan, errors, collect, fullWidthErrors, fitFieldErrors };

@@ -134,15 +134,17 @@ function faults(page: Page) {
       if (!button) continue;
       const a = box(button);
       const b = box(info);
+      // The room beside the button is the name's line; the figures may run under the button.
+      const line = box(name.parentElement!).width;
       const probe = document.createElement('span');
       probe.style.cssText = 'display:block;width:9ch;height:0';
       name.append(probe);
       const nine = probe.getBoundingClientRect().width;
       probe.remove();
       const sameLine = a.top < b.bottom && a.bottom > b.top;
-      if (sameLine && b.width < Math.min(nine, room) - 0.5)
+      if (sameLine && line < Math.min(nine, room) - 0.5)
         found.push(
-          `"${name.textContent!.trim().slice(0, 20)}" has ${b.width.toFixed(0)} px beside ` +
+          `"${name.textContent!.trim().slice(0, 20)}" has ${line.toFixed(0)} px beside ` +
             `its button, under 9ch (${nine.toFixed(0)} px)`,
         );
       // Under the name, the button starts where the name does.
@@ -153,8 +155,8 @@ function faults(page: Page) {
     }
     for (const link of Array.from(document.querySelectorAll('.related a')))
       broken(link, document.querySelector('.related')!.clientWidth);
-    for (const term of Array.from(document.querySelectorAll('.scatter dt'))) {
-      broken(term, term.closest('dl')!.clientWidth);
+    for (const term of Array.from(document.querySelectorAll('.values td:first-child'))) {
+      broken(term, term.closest('table')!.clientWidth);
     }
     return found;
   });
@@ -189,7 +191,9 @@ for (const [kind, path] of Object.entries(PAGES)) {
       await expect(page.locator('.add-card')).toHaveCount(NAMES.length);
       if (await page.locator('.community-charts').count()) {
         await page.locator('.community-charts > summary').click();
-        await page.locator('.scatter summary').click();
+        await page.locator('.chart-values summary').click();
+        // The chart values are checked below, so there must be some to check.
+        await expect(page.locator('.values td:first-child')).toHaveCount(NAMES.length);
       }
       for (const view of ['rows', 'grid']) {
         if (view === 'grid') {
@@ -294,7 +298,8 @@ test('the Add dialog buttons are as tall as its fields, before and after a card 
   });
 });
 
-/** The weaker of the border's contrasts with the button's fill and with the dialog's. */
+/** The weaker of the border's contrasts with the button's fill and with the dialog's. A filled
+ * button, whose border is its fill, has its edge against the dialog only. */
 function edgeContrast(button: Locator) {
   return button.evaluate((el) => {
     const light = (color: string) => {
@@ -311,9 +316,12 @@ function edgeContrast(button: Locator) {
       return (high + 0.05) / (low + 0.05);
     };
     const style = getComputedStyle(el);
-    return Math.min(
-      ratio(style.borderTopColor, style.backgroundColor),
-      ratio(style.borderTopColor, getComputedStyle(el.closest('.explore-dialog')!).backgroundColor),
+    const outside = ratio(
+      style.borderTopColor,
+      getComputedStyle(el.closest('.explore-dialog')!).backgroundColor,
     );
+    return style.borderTopColor === style.backgroundColor
+      ? outside
+      : Math.min(ratio(style.borderTopColor, style.backgroundColor), outside);
   });
 }

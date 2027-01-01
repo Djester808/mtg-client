@@ -3,12 +3,14 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/layers';
+@use '../../../styles/form-controls' as *;
 
 :host {
-  --asm-button-max: 240px;
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
+  // `--owner-full-width` is set only by `owner-full-width` (the bulk edit window).
+  width: var(--owner-full-width, auto);
   min-width: 0;
   max-width: 100%;
 }
@@ -17,18 +19,22 @@
   display: flex;
   align-items: center;
   gap: var(--asm-gap, 8px);
-  width: fit-content;
-  max-width: min(var(--asm-button-max), 100%);
+  width: var(--owner-full-width, fit-content);
+  max-width: var(--owner-full-width, min($select-fit-max, 100%));
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
-  // Two 20px lines plus the border fit the 44px touch control alongside other actions.
   padding-block: 1px;
   padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
   text-transform: none;
   letter-spacing: normal;
   line-height: 1.25;
   cursor: pointer;
+  // Wrapped words keep 8 px above and below. One line keeps the control's height at any
+  // text size, so the room is added only when the words wrap.
+  &.is-wrapped {
+    padding-block: 8px;
+  }
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
@@ -68,15 +74,23 @@
     color: var(--text-dim);
   }
 }
-:host-context([data-large-text]) button.asm-btn[aria-expanded]:where(:not(.fit-options)) {
-  padding-block: 4px;
+// At large text the sides, the gap and the arrow give their room to the words, so that
+// "Moderately" and "Descending" stay whole inside the 240 px limit.
+:host-context([data-large-text]) button.asm-btn[aria-expanded] {
+  gap: min(var(--asm-gap, 2px), 2px);
+  padding-inline: min(var(--asm-pad-x, 4px), 4px);
 }
 .asm-chev {
   flex: none;
+  // A full-width button keeps its arrow at the right edge (`owner-full-width`).
+  margin-inline-start: var(--asm-chev-push, 0);
   font-size: 1em;
   &.is-open {
     transform: rotate(180deg);
   }
+}
+:host-context([data-large-text]) .asm-chev {
+  font-size: 16px;
 }
 small {
   font-size: calc(12px * var(--text-scale, 1));

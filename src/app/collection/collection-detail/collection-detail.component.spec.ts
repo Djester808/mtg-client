@@ -782,7 +782,7 @@ describe('Collection selection on the visible page', () => {
     click('.select-edit-btn');
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe('Edit 1 selected card');
+    expect(document.querySelector('#bulk-title')?.textContent?.trim()).toBe('Edit 1 card');
     const remove = document.querySelector('.bulk-panel .bulk-remove') as HTMLButtonElement;
     expect(remove.textContent?.trim()).toBe('Remove 1 card');
     const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
@@ -4239,7 +4239,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await open();
     click('.tile-select');
     await openEdit();
-    expect(text('#bulk-title')).toBe('Edit 1 selected card');
+    expect(text('#bulk-title')).toBe('Edit 1 card');
     expect(text('.bulk-remove')).toBe('Remove 3 copies');
     const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
     click('.bulk-remove');
