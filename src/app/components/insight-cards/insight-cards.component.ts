@@ -189,7 +189,9 @@ export class InsightCardsComponent implements DoCheck {
     const trigger = article.querySelector<HTMLElement>('app-view-menu button')!;
     const label = focus!.getAttribute('aria-label');
     this.holdPosition(trigger, trigger.getBoundingClientRect().top, focus!, () => {
-      const marks = article.querySelectorAll<HTMLElement>('[tabindex]:not([inert] *)');
+      const marks = article.querySelectorAll<HTMLElement>(
+        '[tabindex]:not([inert] *):not(.pc-wrap *)',
+      );
       return Array.from(marks).find((m) => label && m.ariaLabel === label) ?? trigger;
     });
   }
