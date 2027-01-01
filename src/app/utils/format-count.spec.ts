@@ -1,5 +1,9 @@
 import { CurrencyPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { CollectionSelectBarComponent } from '../collection/collection-detail/collection-select-bar.component';
+import { balanceCard, deckCards } from '../deck/deck-insights/deck-insights';
+import { DeckStats } from '../deck/deck-stats.service';
 import { CardHistoryPanelComponent } from '../components/card-history-panel/card-history-panel.component';
 import { describeDeletion } from '../components/confirm-dialog/describe-deletion';
 import { deckExportOptions } from '../deck/deck-export-options';
@@ -124,5 +128,36 @@ describe('thousands in display text', () => {
     retry.answered(rows, rows.slice(1));
     expect(retry.result()).toBe('1,234 cards loaded, 2,345 still missing');
     retry.reset();
+  });
+
+  it('groups the deck Insights note, subtype heading and ring names', () => {
+    const stats = {
+      total: 5000,
+      curve: [],
+      rarities: [],
+      mostValuable: [{ label: 'Sol Ring', value: 2 }],
+      unpriced: 1234,
+      creatureSubtypes: [{ name: 'Elf', count: 2 }],
+      creatureSubtypeCount: 1234,
+      landSubtypes: [],
+      manaPips: [{ color: 'G', count: 1234 }],
+      manaProduction: [],
+      tokensNeeded: [],
+      emblemSources: [],
+    } as unknown as DeckStats;
+    const cards = deckCards(stats, true, null!, null!);
+    const card = (key: string) => cards.find((c) => c.key === key)!;
+    expect(card('mostValuable').note).toBe('1,234 cards have no price.');
+    expect(card('subtypes').title).toBe('Subtypes · Creature · top 5 of 1,234');
+    expect(balanceCard(stats, new Set()).needed[0].name).toBe('Green, 1,234 needed, 100%');
+  });
+
+  it('groups the page size in Select all', () => {
+    const fixture = TestBed.createComponent(CollectionSelectBarComponent);
+    fixture.componentRef.setInput('count', 0);
+    fixture.componentRef.setInput('total', 1234);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Select all 1,234');
+    fixture.destroy();
   });
 });
