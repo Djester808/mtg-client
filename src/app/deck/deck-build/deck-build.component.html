@@ -92,6 +92,7 @@
           <app-load-error
             heading="Deck check didn't finish"
             [message]="state.deck().legalityError ?? ''"
+            [failure]="{ kind: state.deck().legalityKind }"
             [focusTarget]="sheetBox"
             (action)="state.recheck()"
           />
@@ -143,7 +144,7 @@
         <app-load-error
           [reasonOnly]="search.refused"
           [heading]="search.searchError.heading"
-          [message]="search.searchError.message"
+          [failure]="search.searchError"
           [busy]="search.loading"
           [focusTarget]="resultsPane"
           focusNew="app-deck-build-row"
@@ -170,9 +171,9 @@
         }
         @if (search.pageFailed; as failure) {
           <app-load-error
-            [reasonOnly]="!!failure.refused"
+            [reasonOnly]="failure.kind === 'refused'"
             inline
-            [message]="failure.message"
+            [failure]="failure"
             heading="More cards didn't load"
             [busy]="search.loadingMore"
             [focusTarget]="resultsPane"

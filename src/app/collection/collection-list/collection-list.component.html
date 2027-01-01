@@ -35,6 +35,7 @@
           (loadError$ | async)?.message ||
           'Check your connection and try again. Your cards are safe.'
         "
+        [failure]="loadError$ | async"
         [busy]="(loading$ | async) === true"
         (action)="retry()"
       />

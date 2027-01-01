@@ -11,7 +11,7 @@
     inline
     *ngIf="loadReason() !== null"
     heading="Hidden and blocked didn't load"
-    [message]="loadReason() ?? ''"
+    [failure]="loadReason()"
     [busy]="loading()"
     [focusTarget]="heading"
     (action)="load(true)"

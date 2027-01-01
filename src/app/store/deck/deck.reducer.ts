@@ -34,8 +34,10 @@ export interface DeckState {
   /** The list did not load and none is on screen: not the same as having no decks. */
   listLoadFailed?: boolean;
   listAdvice?: string;
+  /** Present when the list needs a session: its panel offers Sign in. */
+  listKind?: 'sign-in';
   /** The deck that did not load, so its page says so instead of "Loading…" for ever. */
-  failedDeck?: { id: string; status: number; message?: string } | null;
+  failedDeck?: { id: string; status: number; message?: string; kind?: 'sign-in' } | null;
 }
 
 /** The fields a patch actually sets: undefined means "not sent", never "clear". */
@@ -130,11 +132,21 @@ function awaitCheck(state: DeckState, deckId: string): DeckState {
   return deck.format ? { ...marked, activeDeck: { ...deck, ...unjudged(deck) } } : marked;
 }
 
-function failCheck(state: DeckState, deckId: string, error: string): DeckState {
+function failCheck(
+  state: DeckState,
+  deckId: string,
+  error: string,
+  legalityKind?: 'sign-in',
+): DeckState {
   const deck = state.activeDeck;
   if (deck?.id !== deckId || !deck.format) return state;
-  return { ...state, activeDeck: { ...deck, ...unjudged(deck, 'failed', error) } };
+  return {
+    ...state,
+    activeDeck: { ...deck, ...unjudged(deck, 'failed', error), legalityKind },
+  };
 }
+
+const signInKind = (status: number) => (status === 401 ? ('sign-in' as const) : undefined);
 
 /** An answer counts only for the deck as it is on screen, with nothing still being saved. */
 function answers(state: DeckState, deckId: string): boolean {
@@ -311,6 +323,7 @@ export const deckReducer = createReducer(
     error,
     listLoadFailed: !state.decks.length,
     listAdvice: saysMore(status) ? error : undefined,
+    listKind: signInKind(status ?? 0),
   })),
 
   // A retry of the deck that failed keeps its failure until it settles, so the error panel
@@ -343,12 +356,17 @@ export const deckReducer = createReducer(
       error,
       failedDeck: state.activeDeck
         ? state.failedDeck
-        : { id, status, ...(saysMore(status) && { message: error }) },
+        : {
+            id,
+            status,
+            ...(saysMore(status) && { message: error }),
+            ...(status === 401 && { kind: 'sign-in' as const }),
+          },
     };
     if (!next.activeDeck?.legalityCheck) return next;
     // A failed card write is counted as out until a read brings the deck back. This read failed,
     // so drop the count: kept, it would turn away the answer to every "Try again".
-    return failCheck({ ...next, pendingCardUpdates: {} }, id, error);
+    return failCheck({ ...next, pendingCardUpdates: {} }, id, error, signInKind(status));
   }),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({
@@ -393,8 +411,8 @@ export const deckReducer = createReducer(
         }
       : state,
   ),
-  on(DeckActions.refreshLegalityFailure, (state, { deckId, error }) =>
-    answers(state, deckId) ? failCheck(state, deckId, error) : state,
+  on(DeckActions.refreshLegalityFailure, (state, { deckId, error, kind }) =>
+    answers(state, deckId) ? failCheck(state, deckId, error, kind) : state,
   ),
   on(DeckActions.recheckLegality, (state, { deckId }) => awaitCheck(state, deckId)),
   // The cards are being read again, so the verdict on screen may be about other cards.

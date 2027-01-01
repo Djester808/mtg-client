@@ -116,7 +116,7 @@
     <app-load-error
       inline
       heading="The directory didn't load"
-      [message]="failed() ?? ''"
+      [failure]="failed()"
       (action)="retry()"
     />
   } @else {

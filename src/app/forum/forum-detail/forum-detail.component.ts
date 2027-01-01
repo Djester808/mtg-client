@@ -1,4 +1,5 @@
-import { SIGN_IN_LIST } from '../../utils/http-error.utils';
+import { needsSignIn, SIGN_IN_LIST } from '../../utils/http-error.utils';
+import { SignInOffer } from '../../services/sign-in-offer.service';
 import { SignInReturn } from '../../services/sign-in-return.service';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
@@ -9,6 +10,7 @@ import {
   ChangeDetectorRef,
   ElementRef,
   ViewChild,
+  inject,
 } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
@@ -27,6 +29,7 @@ import {
   selectForumError,
   selectPostFailure,
   selectForumCommentPagination,
+  selectCommentsSignIn,
 } from '../../store/forum/forum.selectors';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { ForumPostDetail, ForumComment, PublicDeckCard } from '../../models/forum.models';
@@ -107,7 +110,10 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     else this.store.dispatch(ForumActions.loadPost({ id: this.postId }));
   }
 
-  readonly signInList = SIGN_IN_LIST;
+  readonly signInComments = needsSignIn(SIGN_IN_LIST);
+  readonly commentsSignIn$ = this.store.select(selectCommentsSignIn);
+  /** A copy, report or hide that an ended session refused. */
+  readonly offer = inject(SignInOffer);
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
   @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
@@ -200,6 +206,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
       this.forgetTyped();
       this.closeCard();
       this.copyState = 'idle';
+      this.offer.clear();
       if (id) {
         this.postId = id;
         this.restoreTyped();
@@ -216,6 +223,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
   }
 
   ngOnDestroy(): void {
+    this.offer.clear();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -409,6 +417,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     if (this.copyState === 'copying') return;
     this.copyState = 'copying';
     this.copyError = null;
+    this.offer.clear();
     this.cdr.markForCheck();
 
     this.deckApi
@@ -447,8 +456,9 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
           void this.router.navigate(['/deck', deckId]);
         },
         error: (err) => {
-          this.copyState = 'error';
-          this.copyError = describeHttpError(err, 'Failed to copy deck.');
+          const ended = this.offer.take(err, 'Deck not copied', 'Sign in to copy this deck');
+          this.copyState = ended ? 'idle' : 'error';
+          this.copyError = ended ? null : describeHttpError(err, 'Failed to copy deck.');
           this.cdr.markForCheck();
         },
       });

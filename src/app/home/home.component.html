@@ -173,7 +173,7 @@
             <app-load-error
               inline
               *ngIf="setsFailed as failure"
-              [message]="failure.message"
+              [failure]="failure"
               heading="Sets didn't load"
               [busy]="setsLoading"
               [focusTarget]="setList"
@@ -192,7 +192,7 @@
       <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">&#10005; Clear</button>
     </div>
 
-    <p *ngIf="!refused && searchFailed?.message !== signInSearch" class="search-hint">
+    <p *ngIf="!refused && searchFailed?.kind !== 'sign-in'" class="search-hint">
       Type at least 2 characters · filters combine automatically
     </p>
   </div>
@@ -202,7 +202,7 @@
     inline
     *ngIf="searchFailed as failure"
     [reasonOnly]="refused"
-    [message]="failure.message"
+    [failure]="failure"
     heading="Search didn't work"
     [busy]="loading"
     [focusTarget]="searchBody"
@@ -267,8 +267,8 @@
     <app-load-error
       inline
       *ngIf="pageFailed as failure"
-      [reasonOnly]="!!failure.refused"
-      [message]="failure.message"
+      [reasonOnly]="failure.kind === 'refused'"
+      [failure]="failure"
       heading="More cards didn't load"
       [busy]="loadingMore"
       [focusTarget]="resultList"

@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/cor
 import { Store } from '@ngrx/store';
 import { AccountApiService } from '../../services/account-api.service';
 import { AuthActions } from '../../store/auth/auth.actions';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { FieldFaults } from '../../utils/field-faults';
 @Component({
@@ -23,7 +23,7 @@ export class AccountIdentityComponent implements OnInit {
   readonly privacy = signal<boolean | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly privacyReason = signal<string | null>(null);
+  readonly privacyReason = signal<LoadFailure | null>(null);
   readonly privacyLoading = signal(false);
   readonly notice = signal('');
   constructor(
@@ -44,7 +44,7 @@ export class AccountIdentityComponent implements OnInit {
         this.privacyLoading.set(false);
       },
       error: (e) => {
-        this.privacyReason.set(loadFailure(e).message);
+        this.privacyReason.set(loadFailure(e));
         this.privacyLoading.set(false);
       },
     });

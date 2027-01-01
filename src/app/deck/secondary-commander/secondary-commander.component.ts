@@ -5,7 +5,7 @@ import { SearchInputComponent } from '../../components/search-input/search-input
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import {
   afterNextRender,
   ElementRef,
@@ -119,7 +119,7 @@ import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.servic
           <app-load-error
             inline
             heading="Partners didn’t load"
-            [message]="failure.message"
+            [failure]="failure"
             [busy]="loading"
             [focusTarget]="panel.parentElement"
             focusNew="input, .partner-row, [role=status]"
@@ -178,7 +178,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   partners: CardDto[] = [];
   more = false;
   loading = false;
-  failure: { message: string } | null = null;
+  failure: LoadFailure | null = null;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);

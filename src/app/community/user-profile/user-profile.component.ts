@@ -13,7 +13,7 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { UserComment, UserProfile } from '../../models/profile.models';
 import { timeAgo as relativeTime } from '../../utils/time';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../../utils/http-error.utils';
 
 import {
   BehaviorSubject,
@@ -76,6 +76,8 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   profile: UserProfile | null = null;
   loading = true;
   error: string | null = null;
+  /** The kind of the failed read `error` words. */
+  failure: LoadFailure | null = null;
   /** Only a real 404 says the player does not exist; anything else can be tried again. */
   missing = false;
   private readonly again = new BehaviorSubject<void>(undefined);
@@ -87,7 +89,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   commentsTotal = 0;
   commentsLoading = false;
   /** Why "Load more" did not load, until a page arrives. */
-  commentsFailed: { message: string } | null = null;
+  commentsFailed: LoadFailure | null = null;
   private commentPage = 1;
 
   /** The signed-in member's username, or null when signed out. */
@@ -136,9 +138,10 @@ export class UserProfileComponent implements OnInit, OnDestroy {
             }),
             catchError((err) => {
               this.missing = err?.status === 404;
+              this.failure = loadFailure(err);
               this.error = this.missing
                 ? describeHttpError(err, 'That profile could not be loaded.')
-                : loadFailure(err).message;
+                : this.failure.message;
               return of(null);
             }),
           );

@@ -112,6 +112,9 @@ const directions = {
 export interface SearchFailure {
   heading: string;
   message: string;
+  /** Present when the search needs a session: the panel offers Sign in. */
+  kind?: 'sign-in';
+  search?: true;
 }
 
 /**
@@ -122,13 +125,14 @@ export interface SearchFailure {
  */
 export function searchFailure(err: unknown): SearchFailure {
   const response = err instanceof HttpErrorResponse ? err : null;
-  const advice = loadFailure(err, 'query').message;
+  const { kind, message: advice } = loadFailure(err, 'query');
   // A gateway's own 502 or 504 did reach a server, so it keeps the search heading.
   return response && neverReachedApi(response) && ![502, 504].includes(response.status)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
     : {
         heading: "Search didn't work",
         message: advice || response?.error?.detail || 'Try again in a moment.',
+        ...(kind === 'sign-in' && { kind, search: true as const }),
       };
 }
 

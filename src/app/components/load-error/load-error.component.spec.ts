@@ -57,8 +57,8 @@ describe('Read failures', () => {
           }),
           search ? 'search' : false,
         );
-        fixture.componentRef.setInput('message', failure.message);
-        fixture.componentRef.setInput('reasonOnly', !!failure.refused);
+        fixture.componentRef.setInput('failure', failure);
+        fixture.componentRef.setInput('reasonOnly', failure.kind === 'refused');
         fixture.detectChanges();
         expect(host.querySelector('.empty-title')?.textContent?.trim())
           .withContext(String(status))

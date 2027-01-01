@@ -39,7 +39,7 @@
   inline
   *ngIf="failed"
   heading="Value history didn't load"
-  [message]="failureReason"
+  [failure]="failure"
   [busy]="loading"
   [focusTarget]="rangeGroup.querySelector('[aria-checked=true]')"
   (action)="load(true)"

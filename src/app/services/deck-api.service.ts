@@ -116,6 +116,8 @@ export interface DeckDetailDto {
   legalityCheck?: 'pending' | 'failed';
   /** Why the check failed, in words. */
   legalityError?: string;
+  /** Present when the check needs a session: its panel offers Sign in. */
+  legalityKind?: 'sign-in';
 }
 
 export interface CreateDeckRequest {

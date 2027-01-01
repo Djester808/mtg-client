@@ -90,8 +90,11 @@
         <button class="copy-deck" (click)="copyAverage()" [disabled]="saving() || loading()">
           {{ saving() ? 'Copying…' : 'Copy to my decks' }}
         </button>
-      } @else {
+      } @else if (ended() !== 'copy') {
         <a appSignInLink class="copy-deck">Sign in to copy this deck</a>
+      }
+      @if (ended() === 'copy') {
+        <app-load-error inline takeFocus heading="Deck not copied" [failure]="copyOffer" />
       }
     }
     @if (p.commanders.length) {
@@ -157,12 +160,12 @@
         <button type="submit" [disabled]="loading()">Search</button>
       </div>
     </form>
-    @if (refusal()) {
+    @if (refusal(); as refused) {
       <app-load-error
         inline
         heading="Search didn't work"
-        [reasonOnly]="refusal() !== signInSearch"
-        [message]="refusal()"
+        [reasonOnly]="refused.kind === 'refused'"
+        [failure]="refused"
       />
     }
     @if (home.recents().length) {
@@ -206,11 +209,11 @@
     </details>
   }
   <!-- One Sign in button is enough; a fault keeps its own panel and retry. -->
-  @if (error() && !(refusal() === signInSearch && errorReason() === signInList)) {
+  @if (error() && !(refusal()?.kind === 'sign-in' && errorReason()?.kind === 'sign-in')) {
     <app-load-error
       inline
       [heading]="error()"
-      [message]="errorReason()"
+      [failure]="errorReason()"
       [busy]="loading()"
       (action)="retry()"
     />
@@ -520,8 +523,13 @@
     >
       <h2 id="add-title">Add to a deck</h2>
       <p>{{ entry.name }}</p>
-      @if (notice() === signInList) {
-        <app-load-error inline heading="Decks didn't load" [message]="signInList" />
+      @if (dialogOffer(); as offer) {
+        <app-load-error
+          inline
+          [heading]="ended() === 'add' ? 'Card not added' : 'Decks didn\'t load'"
+          [failure]="offer"
+          [takeFocus]="ended() === 'add'"
+        />
       } @else {
         <div class="field">
           Destination
@@ -544,11 +552,7 @@
       }
       <footer>
         <button (click)="pending.set(null)" [disabled]="saving()">Cancel</button
-        ><button
-          *ngIf="notice() !== signInList"
-          (click)="add()"
-          [disabled]="!destination || saving()"
-        >
+        ><button *ngIf="!dialogOffer()" (click)="add()" [disabled]="!destination || saving()">
           {{ saving() ? 'Adding…' : 'Add card' }}
         </button>
       </footer>

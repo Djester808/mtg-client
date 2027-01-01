@@ -9,6 +9,7 @@ import {
   OnDestroy,
   Output,
   ViewChild,
+  inject,
 } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -23,6 +24,7 @@ import {
   ReportReason,
 } from '../../models/safety.models';
 import { describeRefusal } from '../../utils/http-error.utils';
+import { SignInOffer } from '../../services/sign-in-offer.service';
 
 let nextId = 0;
 
@@ -107,6 +109,8 @@ export class ReportDialogComponent implements OnDestroy {
 
   private unwatch: () => void = () => undefined;
 
+  private readonly offer = inject(SignInOffer);
+
   constructor(
     private api: SafetyApiService,
     private cdr: ChangeDetectorRef,
@@ -148,8 +152,13 @@ export class ReportDialogComponent implements OnDestroy {
         },
         error: (err: HttpErrorResponse) => {
           this.sending = false;
-          this.error = describeRefusal(err, 'The report did not send.');
           this.cdr.markForCheck();
+          // A deck or comment is reported from the deck's page, which takes the Sign in button.
+          const refused =
+            this.kind !== 'Profile' &&
+            this.offer.take(err, 'The report did not send', `Sign in to report this ${this.noun}`);
+          if (refused) return this.cancelled.emit();
+          this.error = describeRefusal(err, 'The report did not send.');
         },
       });
   }

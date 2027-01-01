@@ -92,7 +92,7 @@
       inline
       *ngIf="privacy() === null && privacyReason() !== null"
       heading="Privacy settings didn't load"
-      [message]="privacyReason() ?? ''"
+      [failure]="privacyReason()"
       [busy]="privacyLoading()"
       [focusTarget]="privacySection"
       focusNew="#deck-privacy"

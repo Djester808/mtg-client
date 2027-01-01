@@ -2,19 +2,19 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map, shareReplay } from 'rxjs/operators';
 import { ExploreApiService, ExploreEntry, ExplorePage } from './explore-api.service';
-import { loadFailure } from '../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../utils/http-error.utils';
 export interface CardCommunity {
   global: ExplorePage | null;
   context: ExploreEntry | null;
   contextRequested: boolean;
   commanders: ExploreEntry[];
   failed: boolean;
-  /** Why the first page that failed did, for the message; '' when nothing failed. */
-  reason: string;
+  /** Why the first page that failed did, for the message; null when nothing failed. */
+  reason: LoadFailure | null;
 }
 /** A page that did not load, kept apart from a page that is simply not there. */
 interface PageFailure {
-  reason: string;
+  reason: LoadFailure;
 }
 type PageRead = ExplorePage | PageFailure;
 const isFailure = (page: PageRead | null): page is PageFailure => !!page && 'reason' in page;
@@ -29,7 +29,7 @@ export class CardCommunityService {
     const request: Observable<PageRead> = this.api.page(id, kind).pipe(
       catchError((err) => {
         if (this.cache.get(key)?.value === request) this.cache.delete(key);
-        return of({ reason: loadFailure(err).message });
+        return of({ reason: loadFailure(err) });
       }),
       shareReplay({ bufferSize: 1, refCount: true }),
     );
@@ -49,7 +49,7 @@ export class CardCommunityService {
       map((read) => {
         const global = isFailure(read.global) ? null : read.global;
         const leader = isFailure(read.leader) ? null : read.leader;
-        const reason = [read.global, read.leader].find(isFailure)?.reason ?? '';
+        const reason = [read.global, read.leader].find(isFailure)?.reason ?? null;
         const commanders = new Map<string, ExploreEntry>();
         for (const entry of [
           ...(global?.commanders ?? []),

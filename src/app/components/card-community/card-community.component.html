@@ -27,7 +27,7 @@
       inline
       *ngIf="usage.failed"
       heading="Community usage didn't load"
-      [message]="usage.reason"
+      [failure]="usage.reason"
       [busy]="loading()"
       (action)="retry()"
     />

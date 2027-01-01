@@ -60,7 +60,7 @@
       <app-load-error
         inline
         heading="Your email status didn't load"
-        [message]="verification.loadReason()"
+        [failure]="verification.loadReason()"
         [busy]="verification.loading()"
         [focusTarget]="verificationTitle"
         (action)="verification.refresh()"

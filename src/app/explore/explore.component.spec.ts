@@ -438,7 +438,7 @@ describe('Explore', () => {
       tick(100);
       leave(f.nativeElement.querySelector('.explore-search input'));
       tick(400);
-      expect(c.refusal()).toBe(detail);
+      expect(c.refusal()?.message).toBe(detail);
       f.destroy();
       discardPeriodicTasks();
       flush();

@@ -41,6 +41,7 @@
     *ngIf="error()"
     heading="Card details didn't load"
     [message]="error()"
+    [failure]="failure()"
     [busy]="busy()"
     (action)="load(true)"
   />

@@ -71,6 +71,13 @@ export const selectCollectionDetailLoad = (id: string) =>
     selectActiveCollectionError,
     (loading, error): CollectionDetailLoad => ({
       loading,
-      failure: error?.id === id ? { status: error.status, message: error.message } : null,
+      failure:
+        error?.id === id
+          ? {
+              status: error.status,
+              message: error.message,
+              ...(error.kind && { kind: error.kind }),
+            }
+          : null,
     }),
   );

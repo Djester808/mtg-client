@@ -24,7 +24,7 @@
         inline
         *ngIf="failed"
         heading="That keyword didn't load"
-        [message]="failureReason"
+        [failure]="failure"
         [busy]="!!loadingName"
         [focusTarget]="title"
         (action)="retry()"

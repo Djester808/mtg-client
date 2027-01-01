@@ -22,6 +22,8 @@ import {
 export interface LoadFailure {
   status: number;
   message?: string;
+  /** Present when the read needs a session: its panel offers Sign in. */
+  kind?: 'sign-in';
 }
 
 /** Deleting a storage location can change rows in any collection. */

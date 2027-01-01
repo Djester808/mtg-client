@@ -55,7 +55,13 @@ export class ExploreScrollDirective implements AfterViewInit, OnChanges, OnDestr
           (panel, index) => (panel.open = position.open.includes(index)),
         );
       this.frame = requestAnimationFrame(() => {
-        if (this.host) this.host.scrollTop = position?.top ?? 0;
+        // A reader who is already typing keeps the place, and the refusal brought into view.
+        const typing = document.activeElement;
+        if (
+          this.host &&
+          !(typing instanceof HTMLInputElement && this.element.nativeElement.contains(typing))
+        )
+          this.host.scrollTop = position?.top ?? 0;
         this.restoring = false;
       });
     });

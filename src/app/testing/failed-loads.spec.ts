@@ -230,7 +230,7 @@ describe('Failed loads (MtgEngine#1035)', () => {
     it('another profile drops the last one’s comment failure', () => {
       const f = mount(UserProfileComponent);
       request('/api/users/Nissa');
-      f.componentInstance.commentsFailed = { message: FAULT };
+      f.componentInstance.commentsFailed = { kind: 'server', message: FAULT };
       const route = TestBed.inject(ActivatedRoute).paramMap as BehaviorSubject<unknown>;
       route.next(convertToParamMap({ username: 'Chandra' }));
       expect(f.componentInstance.commentsFailed).toBeNull();
@@ -251,7 +251,7 @@ describe('Failed loads (MtgEngine#1035)', () => {
       const f = mount(BackgroundPickerComponent);
       const picker = f.componentInstance;
       picker.onQuery('forest');
-      picker.searchFailed = { message: FAULT };
+      picker.searchFailed = { kind: 'server', message: FAULT };
       picker.onQuery('forest');
       expect(picker.searchFailed).not.toBeNull();
       picker.onQuery('island');

@@ -8,8 +8,10 @@ export interface ForumState {
   activePost: ForumPostDetail | null;
   loading: boolean;
   postLoading: boolean;
-  postFailure?: { id?: string; missing: boolean; message: string };
-  postsFailure?: { message: string; offset: number };
+  postFailure?: { id?: string; missing: boolean; message: string; kind?: 'sign-in' };
+  postsFailure?: { message: string; offset: number; kind?: 'sign-in' };
+  /** The next comments need a session: their panel offers Sign in. */
+  commentsSignIn?: boolean;
   /** Decks being published, one entry per request, oldest first. */
   publishing: string[];
   error: string | null;
@@ -90,10 +92,10 @@ export const forumReducer = createReducer(
         ? posts
         : [...state.posts, ...posts.filter((p) => !state.posts.some((old) => old.id === p.id))],
   })),
-  on(ForumActions.loadPostsFailure, (state, { error, offset = 0 }) => ({
+  on(ForumActions.loadPostsFailure, (state, { error, offset = 0, kind }) => ({
     ...state,
     loading: false,
-    postsFailure: { offset, message: error },
+    postsFailure: { offset, message: error, ...(kind && { kind }) },
     error,
   })),
 
@@ -106,6 +108,7 @@ export const forumReducer = createReducer(
     commentsOffset: 0,
     moreComments: false,
     commentsLoading: false,
+    commentsSignIn: false,
   })),
   on(ForumActions.loadPostSuccess, (state, { post }) => ({
     ...state,
@@ -115,10 +118,10 @@ export const forumReducer = createReducer(
     commentsOffset: post.comments.length,
     moreComments: post.comments.length === 50,
   })),
-  on(ForumActions.loadPostFailure, (state, { error, id, status }) => ({
+  on(ForumActions.loadPostFailure, (state, { error, id, status, kind }) => ({
     ...state,
     postLoading: false,
-    postFailure: { id, message: error, missing: status === 404 },
+    postFailure: { id, message: error, missing: status === 404, ...(kind && { kind }) },
     error,
   })),
 
@@ -140,8 +143,10 @@ export const forumReducer = createReducer(
           },
         },
   ),
-  on(ForumActions.loadMoreCommentsFailure, (state, { id, error }) =>
-    state.activePost?.id !== id ? state : { ...state, commentsLoading: false, error },
+  on(ForumActions.loadMoreCommentsFailure, (state, { id, error, kind }) =>
+    state.activePost?.id !== id
+      ? state
+      : { ...state, commentsLoading: false, error, commentsSignIn: kind === 'sign-in' },
   ),
   on(ForumActions.publishDeck, (state, { deckId }) => ({
     ...state,
