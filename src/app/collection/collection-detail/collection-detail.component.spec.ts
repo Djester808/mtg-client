@@ -2864,6 +2864,27 @@ describe('CollectionDetailComponent — load failure', () => {
     expect(el.querySelector('.detail-header .back-btn')).not.toBeNull();
   });
 
+  it('draws the list row of a binder on its way in the header, its controls unseen', async () => {
+    const row = {
+      id: 'col-1',
+      name: 'Known Binder',
+      description: 'Ask first.',
+      coverUri: null,
+      cardCount: 12,
+      createdAt: '',
+      updatedAt: '',
+    };
+    const { el } = await failed({ detailLoading: true, collections: [row] });
+    const text = (selector: string) =>
+      el.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
+
+    expect(text('.detail-header .header-name')).toBe('Known Binder');
+    expect(text('.header-desc')).toBe('Ask first.');
+    expect(text('.tools-meta .meta-part')).toBe('12 cards');
+    expect(el.querySelector('.detail-header')!.classList).toContain('is-awaited');
+    expect(el.querySelector('.header-cover')!.hasAttribute('inert')).toBeTrue();
+  });
+
   it('says Loading in the header while the first load is in flight', async () => {
     const { el } = await failed({ detailLoading: true });
     expect(el.querySelector('.detail-header .header-name')!.textContent!.trim()).toBe('Loading…');
