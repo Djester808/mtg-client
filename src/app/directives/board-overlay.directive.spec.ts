@@ -8,6 +8,7 @@ import { BoardOverlayDirective } from './board-overlay.directive';
   imports: [BoardOverlayDirective],
   template: `<div
     [appBoardOverlay]="on"
+    (obscured)="obscured = obscured + 1"
     style="position:relative;width:800px;overflow:hidden"
     [style.height.px]="height"
   >
@@ -30,14 +31,24 @@ import { BoardOverlayDirective } from './board-overlay.directive';
           <div class="card-tile" tabindex="0" style="position:absolute;left:100px;width:50px">
             a
           </div>
-          <div class="card-tile" tabindex="0" style="position:absolute;left:700px;width:50px">
+          <div
+            class="card-tile"
+            tabindex="0"
+            style="position:absolute;width:50px"
+            [style.left.px]="far"
+          >
             b
           </div>
         </div>
       }
     </div>
     @if (panel) {
-      <aside class="is-open" style="position:absolute;right:0" [style.width.px]="panel"></aside>
+      <aside
+        class="is-open"
+        [class.is-wide]="wide"
+        style="position:absolute;right:0"
+        [style.width.px]="panel"
+      ></aside>
     }
   </div>`,
 })
@@ -49,6 +60,9 @@ class HostComponent {
   inert = false;
   free = false;
   beside = false;
+  wide = false;
+  far = 700;
+  obscured = 0;
 }
 
 describe('BoardOverlayDirective', () => {
@@ -93,6 +107,30 @@ describe('BoardOverlayDirective', () => {
     expect([style('--board-cover'), style('--board-reserve')]).toEqual(['', '']);
     await draw({ on: true, panel: 300 });
     expect(style('--board-reserve')).toBe('300px');
+  });
+
+  // MtgEngine#1159: the board keeps the narrow drawer's scroll room under the wide one.
+  it('reserves only the narrow width while the drawer is wide', async () => {
+    await draw({ panel: 360 });
+    await draw({ panel: 700, wide: true });
+    expect([style('--board-cover'), style('--board-reserve')]).toEqual(['700px', '360px']);
+    await draw({ panel: 360, wide: false });
+    expect([style('--board-cover'), style('--board-reserve')]).toEqual(['360px', '360px']);
+  });
+
+  it('says when a focused card cannot be panned out from under the wide drawer', async () => {
+    await draw({ panel: 600, wide: true, far: 1900 });
+    el('.card-tile:last-child').focus({ preventScroll: true });
+    expect(fixture.componentInstance.obscured).toBe(1);
+  });
+
+  it('says nothing for a card it can pan into view, or under a narrow drawer', async () => {
+    await draw({ panel: 600, wide: true });
+    el('.card-tile:last-child').focus({ preventScroll: true });
+    await draw({ wide: false, far: 1900 });
+    el('.card-tile').focus({ preventScroll: true });
+    el('.card-tile:last-child').focus({ preventScroll: true });
+    expect(fixture.componentInstance.obscured).toBe(0);
   });
 
   it('names the board while it is a tab stop, and only then', async () => {

@@ -16,7 +16,7 @@ export class PanelWidth {
   /** What the drawer is drawn at: still wide while it draws back. */
   wide = false;
   private rest = 0;
-  private leaving?: Animation;
+  private motion?: Animation;
 
   constructor(
     private readonly doc: Document,
@@ -25,7 +25,7 @@ export class PanelWidth {
 
   set(panel: HTMLElement, wide: boolean): void {
     if (wide === this.expanded) return;
-    this.leaving?.cancel();
+    this.motion?.cancel();
     const from = panel.offsetWidth;
     if (!this.wide) this.rest = from;
     this.expanded = wide;
@@ -33,13 +33,14 @@ export class PanelWidth {
     if (wide || reduced) {
       this.wide = wide;
       this.draw();
-      if (reduced) panel.animate([{ opacity: 0 }, { opacity: 1 }], FADE);
-      else this.slide(panel, panel.offsetWidth - from, 0);
+      this.motion = reduced
+        ? panel.animate([{ opacity: 0 }, { opacity: 1 }], FADE)
+        : this.slide(panel, panel.offsetWidth - from, 0);
       return;
     }
     this.draw();
     const leaving = this.slide(panel, 0, from - this.rest, 'forwards');
-    this.leaving = leaving;
+    this.motion = leaving;
     leaving.onfinish = () => {
       this.wide = false;
       this.draw();
@@ -49,7 +50,7 @@ export class PanelWidth {
 
   /** Narrow at once: another drawer, a new opening, or a window with no room. */
   reset(): void {
-    this.leaving?.cancel();
+    this.motion?.cancel();
     this.expanded = this.wide = false;
   }
 

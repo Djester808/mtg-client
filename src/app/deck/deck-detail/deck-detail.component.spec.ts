@@ -9044,3 +9044,111 @@ describe('DeckDetailComponent — column rename, tag removal and header menus', 
     el.remove();
   });
 });
+
+// MtgEngine#1159: the Insights drawer's Wide / Narrow.
+describe('DeckDetailComponent — wide drawer', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+    document.documentElement.classList.remove('reduce-motion');
+  });
+
+  const collapsed = signal(false);
+
+  async function open(cards: CollectionCardDto[] = [makeDeckCard()]) {
+    collapsed.set(false);
+    // Without motion the width changes at once; PanelWidth's own spec covers the slide.
+    document.documentElement.classList.add('reduce-motion');
+    const deck = makeDeck(cards);
+    const fixture = await configure([
+      provideMockStore({
+        initialState: { ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } },
+      }),
+      breakpoints(signal(false), signal(false), collapsed),
+    ]);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const draw = () => {
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+    };
+    component.openSidePanel('stats');
+    draw();
+    const q = (selector: string) =>
+      fixture.nativeElement.querySelector(selector) as HTMLElement | null;
+    const button = () => q('.side-panel app-panel-width-button button') as HTMLButtonElement | null;
+    const press = () => {
+      button()!.click();
+      draw();
+    };
+    const escape = () => {
+      button()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      draw();
+    };
+    const wide = () => q('.side-panel')!.classList.contains('is-wide');
+    return { component, fixture, draw, button, press, escape, wide };
+  }
+
+  it('widens and narrows, and the button says which it will do', async () => {
+    const { button, press, wide } = await open();
+    const state = () => [
+      button()!.textContent!.trim().replace(/\s+/g, ' '),
+      button()!.getAttribute('aria-expanded'),
+      wide(),
+    ];
+    expect(state()).toEqual(['Wide panel', 'false', false]);
+    press();
+    expect(state()).toEqual(['Narrow panel', 'true', true]);
+    press();
+    expect(state()).toEqual(['Wide panel', 'false', false]);
+  });
+
+  it('narrows on the first Escape, keeping focus on the button, and closes on the second', async () => {
+    const { component, button, press, escape, wide } = await open();
+    press();
+    escape();
+    expect([wide(), component.showSidePanel]).toEqual([false, true]);
+    expect(document.activeElement).toBe(button());
+    escape();
+    expect(component.showSidePanel).toBeFalse();
+  });
+
+  it('starts narrow on the next opening and on another tab', async () => {
+    const { component, press, draw, wide, button } = await open();
+    press();
+    component.closeDrawer('stats');
+    component.openSidePanel('stats');
+    draw();
+    expect(wide()).toBeFalse();
+    press();
+    component.openSidePanel('rules');
+    draw();
+    expect([wide(), button()]).toEqual([false, null]);
+  });
+
+  it('stays wide on the Mana tab', async () => {
+    const { component, press, draw, wide, button } = await open();
+    press();
+    component.showInsights('mana');
+    draw();
+    expect([wide(), button()!.getAttribute('aria-expanded')]).toEqual([true, 'true']);
+  });
+
+  it('goes narrow, without the button, when the window has no room, and stays so', async () => {
+    const { press, draw, wide, button } = await open();
+    press();
+    collapsed.set(true);
+    TestBed.flushEffects();
+    draw();
+    expect([wide(), button()]).toEqual([false, null]);
+    collapsed.set(false);
+    TestBed.flushEffects();
+    draw();
+    expect([wide(), button()!.getAttribute('aria-expanded')]).toEqual([false, 'false']);
+  });
+
+  it('offers no Wide for a deck with no cards', async () => {
+    const { button } = await open([]);
+    expect(button()).toBeNull();
+  });
+});
