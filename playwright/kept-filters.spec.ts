@@ -279,6 +279,9 @@ test('with no connection the saved copy is shown, and nothing can change it', as
   await captureFailure(page, 'saved-copy-offline');
   expect(server.writes, 'nothing is sent from the saved rows').toEqual([]);
 
+  // The app reads again by itself as soon as its reach probe is answered (MtgEngine#1110),
+  // and the button goes. Hold that answer back, so only the press can read (#1204).
+  await page.route('**/api/rules/meta', (r) => r.abort('internetdisconnected'));
   await connect();
   await line.getByRole('button', { name: 'Try again' }).click();
   await expect(line).toHaveCount(0);
