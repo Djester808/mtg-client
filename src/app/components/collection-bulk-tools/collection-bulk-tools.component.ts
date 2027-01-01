@@ -43,6 +43,9 @@ import { BinderLocations } from '../../services/binder-locations';
 import { StorageLocationsService } from '../../services/storage-locations.service';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
+import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
+import { SuggestFieldComponent } from '../suggest-field/suggest-field.component';
+import { SaveStatusComponent } from '../save-status/save-status.component';
 
 /**
  * Where focus goes when the dialog closes: back to Edit…, or to Done once an edit emptied the
@@ -87,6 +90,9 @@ function removedFinish(copies: number | undefined, finish: FinishInfo, what: str
     TabKeysDirective,
     LocationSelectComponent,
     ConfirmDialogComponent,
+    SelectMenuComponent,
+    SuggestFieldComponent,
+    SaveStatusComponent,
   ],
   providers: [BinderChoices],
   hostDirectives: [ToBodyDirective],
@@ -122,10 +128,6 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @ViewChild('reloadButton') set reloadButton(button: ElementRef<HTMLButtonElement> | undefined) {
     button?.nativeElement.focus();
   }
-  /** The refusal sits above the fields, which may be scrolled on a short screen. */
-  @ViewChild('alert') set alert(line: ElementRef<HTMLElement> | undefined) {
-    line?.nativeElement.scrollIntoView({ block: 'nearest' });
-  }
   /** What an edit changed, to apply in place; null when the page must be fetched again. */
   @Output() readonly changed = new EventEmitter<CollectionCardsChangedDto | null>();
   readonly busy = signal(false);
@@ -144,6 +146,14 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   get tabs(): readonly Tab[] {
     return this.binder?.enabled() ? TABS : UNFILED_TABS;
   }
+  readonly conditions: SelectMenuOption[] = [
+    { value: 'NM', label: 'Near mint' },
+    { value: 'LP', label: 'Lightly played' },
+    { value: 'MP', label: 'Moderately played' },
+    { value: 'HP', label: 'Heavily played' },
+    { value: 'DMG', label: 'Damaged' },
+    { value: '', label: 'Unspecified' },
+  ];
   selectedTags: string[] = [];
   tag = '';
   condition = 'NM';

@@ -1,0 +1,33 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/form-controls' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+input {
+  @include ctl-field;
+  @include field-size(260px);
+}
+
+.suggestions {
+  @include suggestion-list;
+}
+
+.suggestions button {
+  @include ctl-option;
+  width: 100%;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.failed {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--text-scale, 1));
+  overflow-wrap: anywhere;
+}

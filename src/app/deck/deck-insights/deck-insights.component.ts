@@ -29,7 +29,6 @@ import { finishTotal } from '../../models/card-finishes';
 import { collectionValuation } from '../../models/collection-valuation';
 import { CardGridFilterService, CardGroupMode } from '../../services/card-grid-filter.service';
 import { DeckCommanders } from '../deck-commanders';
-import { deckSections } from '../deck-detail/deck-layout';
 import { CollectionCardDto } from '../../models/card.models';
 import { View } from '../../services/chart-views';
 import { InsightChart, InsightPoint } from '../../services/collection-insights.service';
@@ -93,7 +92,7 @@ export class DeckInsightsComponent {
     const mode = group === 'none' || group === 'name' ? 'type' : group;
     return {
       mode,
-      sections: deckSections(this.gridFilter.cut(main, mode)),
+      sections: this.gridFilter.cut(main, mode),
       commander: main.some(
         (c) => DeckCommanders.isSelected(deck, c) && collectionValuation([c]).priced,
       ),

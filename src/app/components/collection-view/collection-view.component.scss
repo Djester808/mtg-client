@@ -199,6 +199,9 @@ app-select-menu.sort-select-menu {
   display: block;
   width: 100%;
   max-width: none;
+  // The dropdown's 240 px cap grows with the text, as in the Filters panel (MtgEngine#889): at
+  // 200% "Mana value" broke in two with room beside it.
+  --asm-button-max: max(240px, 18em);
 }
 .sort-line {
   justify-content: flex-start;
