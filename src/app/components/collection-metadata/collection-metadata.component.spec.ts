@@ -368,16 +368,24 @@ describe('Owned card details form', () => {
     expect(codes).toEqual([null, 'NM', 'LP', 'MP', 'HP', 'DMG']);
   });
 
-  it('clears a half-typed tag and its message when another finish loads', () => {
+  // Two tests since MtgEngine#889: typing on takes a refusal's reason, so one field never
+  // holds both a half-typed tag and a message.
+  it('clears a half-typed tag when another finish loads', () => {
     open({ tags: ['Trade'] });
-    type('trade');
     draft().value = 'half';
     draft().dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(message()).not.toBe('');
     fixture.componentInstance.selectFinish('foil');
     fixture.detectChanges();
     expect(draft().value).toBe('');
+  });
+
+  it("clears a refused tag's message when another finish loads", () => {
+    open({ tags: ['Trade'] });
+    type('trade');
+    expect(message()).not.toBe('');
+    fixture.componentInstance.selectFinish('foil');
+    fixture.detectChanges();
     expect(message()).toBe('');
   });
 
@@ -621,6 +629,60 @@ describe('Owned card details form', () => {
       expect(api.get).toHaveBeenCalledTimes(1);
       expect(saveError()).toBeNull();
       expect(el.querySelector('.cm-save-notice')?.textContent?.trim()).toBe('Card details saved.');
+    });
+
+    for (const [what, change] of [
+      [
+        'the price',
+        () => {
+          // As the browser sends it: the event bubbles to the form.
+          const price = el.querySelector<HTMLInputElement>('input[name=purchasePrice]')!;
+          price.value = '2';
+          price.dispatchEvent(new Event('input', { bubbles: true }));
+          fixture.detectChanges();
+        },
+      ],
+      [
+        'a dropdown',
+        () => {
+          el.querySelector<HTMLButtonElement>('.cm-condition .asm-btn')!.click();
+          fixture.detectChanges();
+          Array.from(document.querySelectorAll<HTMLElement>('[role=option]'))
+            .find((o) => o.textContent?.trim() === 'Damaged')!
+            .click();
+          fixture.detectChanges();
+        },
+      ],
+      [
+        'the tags',
+        () => {
+          type('ramp');
+        },
+      ],
+    ] as const)
+      it(`drops the save failure when ${what} changes`, async () => {
+        open();
+        await fixture.whenStable();
+        api.update.and.returnValue(unavailable());
+        submit();
+        expect(saveError()).not.toBeNull();
+        change();
+        expect(saveError()).toBeNull();
+      });
+
+    it('marks the tag field for a tag it refused, until the field changes', () => {
+      open({ tags: ['ramp'] });
+      type('ramp');
+      expect(draft().getAttribute('aria-invalid')).toBe('true');
+      const said = el.querySelector('.tag-message')!;
+      expect(draft().getAttribute('aria-describedby')).toContain(said.id);
+      expect(said.querySelector('i.bi-exclamation-circle')).not.toBeNull();
+
+      draft().value = 'r';
+      draft().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(message()).toBe('');
+      expect(draft().getAttribute('aria-invalid')).toBeNull();
     });
 
     it('announces a saved form under Save through a status that is always there', () => {

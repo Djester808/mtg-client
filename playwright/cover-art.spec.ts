@@ -183,7 +183,7 @@ test('cover search previews art for a result with only a scan', async ({ page, c
     return r.fulfill({ json: [{ ...card, imageUriNormal: scan, imageUriArtCrop: null }] });
   });
   await page.locator('.header-cover').click();
-  await page.locator('.cp-search-input').fill('Acorn');
+  await page.locator('.cp-search input').fill('Acorn');
   await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 5000));
   await checkCover(page.locator('.cp-thumb app-tile-art'), 'preview');
 });
@@ -213,7 +213,7 @@ test('each cover choice has the art shape and its whole name under it', async ({
     }),
   );
   await page.locator('.header-cover').click();
-  await page.locator('.cp-search-input').fill('Acorn');
+  await page.locator('.cp-search input').fill('Acorn');
   await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 5000));
   const dialog = page.getByRole('dialog', { name: 'Set Cover Image' });
   const choices = dialog.getByRole('radio');

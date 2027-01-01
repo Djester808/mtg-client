@@ -30,10 +30,6 @@
     "source|src/app/tools/life-counter/background-picker/background-picker.component.html|input app-search-input placeholder=Search cards for art…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel"
   },
   "source": {
-    "src/app/collection/collection-list/collection-list.component.html": {
-      "input aria-label=Collection name": 1,
-      "input id=create-collection-name": 1
-    },
     "src/app/commanders/commander-list/commander-list.component.html": {
       "input app-search-input placeholder=Search all commanders…": 1
     },
@@ -62,9 +58,6 @@
       "input [(ngmodel)]=normal": 1,
       "input [(ngmodel)]=foil": 1,
       "input [(ngmodel)]=etched": 1
-    },
-    "src/app/components/cover-picker-modal/cover-picker-modal.component.html": {
-      "input aria-label=Search any card by name": 1
     },
     "src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html": {
       "input app-search-input placeholder=Search by name, creature type or rules text…": 1
@@ -118,10 +111,6 @@
         "input + focus: opens-on-click",
         "input + focus: row-height in its list"
       ],
-      "binders": [
-        "New Collection / input create-collection-name: height",
-        "New Collection / input create-collection-name: one-border-in-use"
-      ],
       "decks": [
         "New Deck / input create-deck-name: border-contrast",
         "New Deck / input create-deck-name: height",
@@ -151,10 +140,6 @@
         "input + focus: list-width in its list",
         "input + focus: opens-on-click",
         "input + focus: row-height in its list"
-      ],
-      "binders": [
-        "New Collection / input create-collection-name: height",
-        "New Collection / input create-collection-name: one-border-in-use"
       ],
       "decks": [
         "New Deck / input create-deck-name: border-contrast",

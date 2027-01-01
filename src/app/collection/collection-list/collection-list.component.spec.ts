@@ -727,6 +727,52 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(el.querySelector('[role="dialog"]')).toBeNull();
     expect(store.dispatch).not.toHaveBeenCalled();
   });
+
+  /** What the server refused was the old text: its sentence goes when the text changes. */
+  function typeInto(input: HTMLInputElement | HTMLTextAreaElement, value: string): void {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  for (const field of ['name', 'description'] as const)
+    it(`drops the server's reason in New Collection when the ${field} changes`, async () => {
+      const { fixture, store } = await setup();
+      const el: HTMLElement = fixture.nativeElement;
+      el.querySelector<HTMLButtonElement>('.list-header .create-btn')!.click();
+      fixture.detectChanges();
+      typeInto(el.querySelector<HTMLInputElement>('#create-collection-name')!, 'Taken');
+      fixture.detectChanges();
+      el.querySelector<HTMLButtonElement>('.submit-btn')!.click();
+      answerSave(store.dispatch, 'That name is taken.');
+      fixture.detectChanges();
+      expect(el.querySelector('.save-error')?.textContent).toContain('That name is taken.');
+
+      const id = field === 'name' ? '#create-collection-name' : '#create-collection-desc';
+      typeInto(el.querySelector<HTMLInputElement>(id)!, 'Another');
+      fixture.detectChanges();
+      expect(el.querySelector('.save-error')).toBeNull();
+    });
+
+  it("drops the server's reason and the red edge when the refused new name changes", async () => {
+    const { fixture, store } = await setup();
+    const el: HTMLElement = fixture.nativeElement;
+    TestBed.inject(MockStore).setState({
+      collection: { ...INITIAL_STATE.collection, collections: [makeCol({ name: 'Binder A' })] },
+    });
+    fixture.detectChanges();
+    fixture.componentInstance.startRename(makeCol({ name: 'Binder A' }));
+    const input = () => el.querySelector<HTMLInputElement>('.rename-input')!;
+    typeInto(input(), 'Taken');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    answerSave(store.dispatch, 'That name is taken.');
+    fixture.detectChanges();
+    expect(input().getAttribute('aria-invalid')).toBe('true');
+
+    typeInto(input(), 'Free');
+    fixture.detectChanges();
+    expect(input().getAttribute('aria-invalid')).toBeNull();
+    expect(el.querySelector('.save-error')).toBeNull();
+  });
 });
 
 // ── A long name is whole (MtgEngine#1099, as on Decks) ───────────────────────

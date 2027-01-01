@@ -371,6 +371,112 @@ for (const [screen, names] of Object.entries(DIALOGS)) {
   });
 }
 
+// MtgEngine#889: the collection screens' fields, each as wide as what goes in it.
+const wide = async (control: Locator) => Math.round((await control.boundingBox())!.width);
+
+/** The width of the line a field stands in: its parent without the padding. */
+const line = (control: Locator) =>
+  control.evaluate((el) => {
+    const parent = el.parentElement!;
+    const style = getComputedStyle(parent);
+    return Math.round(
+      parent.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+    );
+  });
+
+/** A longer text field: labelled, in use as any field, 13 px type and 16 px on touch. */
+async function textRules(area: Locator, info: TestInfo) {
+  expect(await inUse(area)).toEqual([]);
+  const touch = !!info.project.use.hasTouch;
+  await expect(area).toHaveCSS('font-size', touch ? '16px' : '13px');
+  await expect(area).toHaveCSS('border-radius', '8px');
+  expect(await area.evaluate((el: HTMLTextAreaElement) => el.labels!.length)).toBe(1);
+  expect(await wide(area)).toBe(await line(area));
+}
+
+const LOCATIONS = [
+  { id: '1', name: 'Red binder' },
+  { id: '2', name: 'Long box under the desk, second row from the window' },
+];
+
+test('New Collection and rename follow the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binders');
+  const phone = page.viewportSize()!.width < 640;
+  const dialog = await openDialog(page, 'New Collection');
+  const name = dialog.locator('#create-collection-name');
+  expect(await wide(name)).toBe(phone ? await line(name) : 260);
+  await textRules(dialog.locator('textarea'), info);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await page.locator('.menu-btn').first().click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const rename = page.locator('.rename-input');
+  // A tile's line is narrower than 260 px at 1280: the field stops at it.
+  expect(await wide(rename)).toBe(phone ? await line(rename) : Math.min(260, await line(rename)));
+  const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  const { kind, rules } = await look(rename, height);
+  expect([kind, ...rules]).toEqual(['input']);
+});
+
+test('copy details and locations follow the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: LOCATIONS }));
+  await openScreen(page, context, 'binder');
+  const phone = page.viewportSize()!.width < 640;
+  const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  const card = await openDialog(page, 'Card modal');
+  await card.getByRole('tab', { name: 'Owned details' }).click();
+  const meta = card.locator('app-collection-metadata');
+  await textRules(card.locator('.modal-notes-input'), info);
+
+  expect(await wide(meta.locator('input[name=purchasePrice]'))).toBe(120);
+  expect(await wide(meta.locator('input[name=currency]'))).toBe(88);
+  const tag = meta.locator('input[name=tagDraft]');
+  const add = meta.getByRole('button', { name: 'Add', exact: true });
+  expect(await wide(tag)).toBe(phone ? (await line(tag)) - 8 - (await wide(add)) : 260);
+
+  // The picker's own search is the shared dropdown's.
+  await meta.getByRole('button', { name: /^Location/ }).click();
+  const search = page.locator('.asm-menu .find input');
+  expect((await search.boundingBox())!.height).toBe(height);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.asm-menu')).toHaveCount(0);
+
+  await meta.locator('.cm-manage').click();
+  const manager = page.locator('app-location-manager, .lm-overlay').last();
+  const find = manager.getByRole('textbox', { name: 'Find a location' });
+  const first = await measure(page, manager, info);
+  expect([first.seen, ...first.found]).toEqual([1]);
+  await find.fill('red');
+  await expect(manager.getByRole('button', { name: 'Clear search' })).toBeVisible();
+  await find.fill('');
+
+  await manager.getByRole('button', { name: 'Rename Red binder' }).click();
+  const renamed = manager.getByRole('textbox', { name: 'New name for Red binder' });
+  expect(await wide(renamed)).toBe(phone ? await line(renamed) : 260);
+  const second = await measure(page, manager.locator('.lm-rename'), info);
+  expect([second.seen, ...second.found]).toEqual([1]);
+});
+
+test('the cover search follows the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binders');
+  await page.locator('.menu-btn').first().click();
+  await page.getByRole('menuitem', { name: 'Set Cover Image' }).click();
+  const picker = page.locator('app-cover-picker-modal');
+  const search = picker.getByRole('textbox', { name: 'Search any card by name' });
+  await expect(search).toBeFocused();
+  await settle(page);
+  const first = await measure(page, picker, info);
+  expect([first.seen, ...first.found]).toEqual([1]);
+  const phone = page.viewportSize()!.width < 640;
+  expect(await wide(search)).toBe(phone ? await line(picker.locator('.cp-search')) : 480);
+  await search.fill('Acorn');
+  await expect(picker.getByRole('button', { name: 'Clear search' })).toBeVisible();
+});
+
 test('only the find field may hold a list wider than its button', async ({
   page,
   context,

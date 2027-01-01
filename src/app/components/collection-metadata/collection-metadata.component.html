@@ -22,14 +22,15 @@
     (action)="load(true)"
   />
   <!-- Keep the browser's cent-step check alongside Angular's range validators. -->
-  <form *ngIf="loaded()" #details="ngForm" (ngSubmit)="save()">
+  <!-- A failed save was about what was sent: its sentence goes when a field changes. -->
+  <form *ngIf="loaded()" #details="ngForm" (ngSubmit)="save()" (input)="saveError.set('')">
     <div class="cm-field cm-language">
       <span class="cm-label" aria-hidden="true">Language of these copies</span>
       <app-select-menu
         ariaLabel="Language of these copies"
         [options]="languages$ | async | languageOptions: language"
         [value]="language"
-        (valueChange)="language = $event"
+        (valueChange)="language = $event; saveError.set('')"
       />
     </div>
     <div class="cm-field cm-condition">
@@ -38,7 +39,7 @@
         ariaLabel="Condition"
         [options]="conditions"
         [value]="condition"
-        (valueChange)="condition = $event"
+        (valueChange)="condition = $event; saveError.set('')"
       />
     </div>
     <div class="cm-field" *ngIf="canFile">
@@ -47,7 +48,7 @@
         #place
         [value]="location"
         [disabled]="busy()"
-        (chosen)="locationDraft = $event"
+        (chosen)="locationDraft = $event; saveError.set('')"
         (locationRemoved)="removedLocation($event)"
       />
       <small *ngIf="language !== originalLanguage; else shared">
@@ -134,13 +135,18 @@
         <input
           name="tagDraft"
           aria-label="Add a tag"
-          placeholder="Add a tag"
+          placeholder="e.g. ramp"
           autocomplete="off"
           enterkeyhint="done"
           [value]="tagDraft"
-          [attr.aria-describedby]="tagsOver >= 0 ? limitId : null"
+          [attr.aria-invalid]="tagMessage() ? true : null"
+          [attr.aria-describedby]="
+            [tagMessage() ? limitId + '-message' : '', tagsOver >= 0 ? limitId : '']
+              .join(' ')
+              .trim() || null
+          "
           [disabled]="tags.length >= maxTags"
-          (input)="tagDraft = $any($event.target).value"
+          (input)="tagDraft = $any($event.target).value; tagMessage.set('')"
           (keydown)="onTagKey($event)"
         />
         <button
@@ -154,7 +160,10 @@
         </button>
       </div>
       <div aria-live="polite">
-        <p class="tag-message" *ngIf="tagMessage()">{{ tagMessage() }}</p>
+        <p class="cm-field-error tag-message" [id]="limitId + '-message'" *ngIf="tagMessage()">
+          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+          {{ tagMessage() }}
+        </p>
         <p class="tag-limit" [id]="limitId" *ngIf="tagsOver >= 0">
           <ng-container *ngIf="tagsOver > 0; else atLimit"
             >You can keep these {{ tags.length }} tags. Remove {{ tagsOver + 1 }} to add

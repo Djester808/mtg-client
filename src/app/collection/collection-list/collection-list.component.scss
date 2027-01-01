@@ -1,7 +1,8 @@
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
-@use '../../../styles/controls';
+@use '../../../styles/controls' as *;
+@use '../../../styles/form-controls' as *;
 @use '../../../styles/dialog' as dialog;
 @use '../../../styles/tile-name' as *;
 
@@ -70,14 +71,14 @@
 // action cluster under the title on a phone, so New Collection stays on screen.
 @include library-list;
 .back-btn {
-  @include controls.ctl-button;
+  @include ctl-button;
 }
 // One class only: the shared phone rule for this button (library-list) must still win.
 .create-btn {
-  @include controls.ctl-button;
+  @include ctl-button;
 
   &:not(.is-secondary) {
-    @include controls.ctl-button-variant(primary);
+    @include ctl-button-variant(primary);
   }
 }
 .list-content {
@@ -166,8 +167,8 @@
 }
 
 .menu-btn {
-  @include controls.ctl-button;
-  @include controls.ctl-square;
+  @include ctl-button;
+  @include ctl-square;
   @include library-menu-button;
 }
 
@@ -179,12 +180,10 @@
 }
 
 // The shared field, as the deck list's: its height, 16 px on touch and the red edge of a refusal.
+// A name's width on a desktop, the tile's on a phone (MtgEngine#889).
 .rename-input {
-  @include controls.ctl-field;
-  // The shared height is the least here: large text is taller, and must not be cut.
-  height: auto;
-  min-height: var(--ctl-h);
-  width: 100%;
+  @include ctl-field;
+  @include field-size(260px);
   font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -221,7 +220,7 @@
 }
 
 .form-label {
-  @include controls.ctl-caption;
+  @include ctl-caption;
   color: var(--text-secondary);
 
   .optional {
@@ -230,28 +229,18 @@
   }
 }
 
+// The New Collection fields (MtgEngine#889): the shared field, a name 260 px wide on a desktop.
 .form-input {
-  @include filter-input;
-
-  background: var(--bg-raised);
-
-  padding: 10px 14px;
-
-  &::placeholder {
-    color: var(--text-dim);
-  }
-  &:focus {
-    border-color: var(--gold-dim);
-  }
+  @include ctl-field;
+  @include field-size(260px);
 }
 
 .form-textarea {
-  resize: vertical;
-  min-height: 72px;
+  @include field-area(2);
 }
 
 .limit-note {
-  @include controls.ctl-limit-note;
+  @include ctl-limit-note;
 }
 
 // A short screen holds no lines free: at 200% text on 320x568 they pushed Create past the
@@ -270,11 +259,11 @@
 }
 
 .cancel-btn {
-  @include controls.ctl-button;
+  @include ctl-button;
 }
 
 .submit-btn {
-  @include controls.ctl-button(primary);
+  @include ctl-button(primary);
 }
 
 // ---- Keyboard and screen-reader access ---------------------------------------

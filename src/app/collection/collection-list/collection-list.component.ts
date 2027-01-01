@@ -131,6 +131,10 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => this.retry());
+    // What the server refused was the old text: its sentence goes when a field changes.
+    this.createForm.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.create.reset());
     sessionChanges(this.actions)
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {

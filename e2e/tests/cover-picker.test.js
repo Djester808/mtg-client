@@ -133,7 +133,7 @@ describe('Cover Picker Modal — Open, Search, Select, Dismiss', () => {
   });
 
   test('picker has a search input', async () => {
-    const present = await page.isPresent(By.css('.cp-search-input'), 2000);
+    const present = await page.isPresent(By.css('.cp-search input'), 2000);
     expect(present).toBe(true);
   });
 
@@ -150,7 +150,7 @@ describe('Cover Picker Modal — Open, Search, Select, Dismiss', () => {
   // ── Search ──────────────────────────────────────────────────────────────────────
 
   test('typing a card name shows thumbnails', async () => {
-    const input = await driver.findElement(By.css('.cp-search-input'));
+    const input = await driver.findElement(By.css('.cp-search input'));
     await input.click();
     await input.sendKeys('Lightning Bolt');
     // Wait for results grid to appear (debounce is 350ms)
@@ -168,7 +168,7 @@ describe('Cover Picker Modal — Open, Search, Select, Dismiss', () => {
   });
 
   test('searching for a non-existent name shows empty state', async () => {
-    const input = await driver.findElement(By.css('.cp-search-input'));
+    const input = await driver.findElement(By.css('.cp-search input'));
     await driver.executeScript(`
       const el = arguments[0]; el.value = '';
       el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -189,7 +189,7 @@ describe('Cover Picker Modal — Open, Search, Select, Dismiss', () => {
   test('clicking a thumbnail closes the picker (cover selected)', async () => {
     // Re-open and search for a real card
     await openCoverPicker();
-    const input = await driver.findElement(By.css('.cp-search-input'));
+    const input = await driver.findElement(By.css('.cp-search input'));
     await input.click();
     await input.sendKeys('Sol Ring');
     await driver.wait(async () => {

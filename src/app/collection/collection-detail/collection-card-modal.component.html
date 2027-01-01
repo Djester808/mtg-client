@@ -47,12 +47,14 @@
       </app-card-actions>
       <!-- Notes live in a tab beside the card details -->
       <div info-tab class="modal-notes-section" *ngIf="viewedEntry(modalCol, card) as viewed">
+        <label class="modal-notes-label" for="modal-notes">Notes for all finishes</label>
         <textarea
+          id="modal-notes"
           class="modal-notes-input"
           [value]="noteDraftValue(viewed)"
           (input)="setNoteDraft(viewed.id, $any($event.target).value)"
           (blur)="saveNotes(modalCol, viewed)"
-          placeholder="Notes for all finishes…"
+          placeholder="e.g. Signed by the artist"
           rows="6"
         ></textarea>
         <app-collection-metadata

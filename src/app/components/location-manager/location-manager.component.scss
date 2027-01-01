@@ -1,5 +1,7 @@
 @use '../../../styles/dialog' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/form-controls' as *;
+@use '../../../styles/breakpoints' as *;
 @use '../location-select/location-sheet' as *;
 
 :host {
@@ -15,6 +17,10 @@
   }
   .lm-lead {
     margin-top: 14px;
+  }
+  .lm-find {
+    flex: none;
+    margin: 14px 16px 8px;
   }
   .lm-lead + .lm-find {
     margin-top: 8px;
@@ -69,19 +75,25 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    // A name's width on a desktop, the line on a phone (MtgEngine#889).
     input {
+      @include field-size(260px);
       margin: 0;
-      width: 100%;
     }
     .lm-problem {
       margin: 0;
       color: var(--danger-text);
     }
   }
+  // Under the end of the field they save: at a phone's edge, beside the field on a desktop.
   .lm-actions {
     display: flex;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 8px;
+
+    @include upto($bp-phone) {
+      justify-content: flex-end;
+    }
   }
   .lm-cancel {
     @include ctl-button;

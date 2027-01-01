@@ -113,8 +113,7 @@ async function setType(page: Page, scale: TextScale) {
 /** Each visible search field: where its glyph ends and where its own text starts. */
 function readFields(page: Page) {
   return page.evaluate(() => {
-    const GLYPH =
-      '.filter-icon, .si-icon, .search-icon, .search-icon-inner, .cp-search-icon, .bi-search';
+    const GLYPH = '.filter-icon, .si-icon, .search-icon, .search-icon-inner, .bi-search';
     const out: { field: string; glyphRight: number; textLeft: number; glyphWidth: number }[] = [];
     for (const input of Array.from(document.querySelectorAll<HTMLInputElement>('input'))) {
       if (!/^(text|search|)$/.test(input.type)) continue;

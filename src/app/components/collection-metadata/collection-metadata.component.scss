@@ -28,10 +28,18 @@
     flex-direction: column;
     gap: 8px;
   }
+  // A desktop field follows what is typed into it: money 120 px, a code 88, a tag 260
+  // (MtgEngine#889). A tag fills a phone's line; a number stays a number's size there.
   input {
     @include ctl-field;
-    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: var(--ctl-h);
+    &[name='currency'] {
+      width: calc(88px * var(--text-scale, 1));
+    }
     &[name='purchasePrice'] {
+      width: calc(120px * var(--text-scale, 1));
       appearance: textfield;
 
       &::-webkit-inner-spin-button,
@@ -41,7 +49,7 @@
       }
     }
     &:disabled {
-      opacity: 0.4;
+      opacity: 0.45;
       cursor: not-allowed;
     }
   }
@@ -226,7 +234,11 @@
   display: flex;
   gap: 8px;
   input {
-    flex: 1;
-    min-width: 0;
+    @include field-size(260px);
+    flex: 0 1 auto;
+
+    @include upto($bp-phone) {
+      flex: 1;
+    }
   }
 }
