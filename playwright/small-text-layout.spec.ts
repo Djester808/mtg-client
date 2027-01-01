@@ -302,7 +302,22 @@ test('Explore explains both card filters and wraps missing art names at double s
     ready: '.card-preview',
   });
   const hint = 'Names or oracle IDs, separated by commas';
-  await capture(page, 'explore-fields', page.locator('.explore-filters').last());
+  // A phone keeps these fields in the Filters sheet (MtgEngine#1195).
+  const narrow = page.viewportSize()!.width < 640;
+  const filters = page.locator('.filters-trigger').first();
+  const openSheet = async () => {
+    if (!narrow) return;
+    await filters.click();
+    await settleLayout(page);
+  };
+  const closeSheet = async () => {
+    if (!narrow) return;
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('dialog', { name: 'Filters' })).toBeHidden();
+  };
+  const fields = narrow ? '.sheet-fields' : '.explore-filters';
+  await openSheet();
+  await capture(page, 'explore-fields', page.locator(fields).last());
   expect.soft(await page.getByText(hint, { exact: true }).isVisible()).toBe(true);
   for (const label of ['WITH cards', 'WITHOUT cards']) {
     const field = page.getByLabel(label, { exact: true });
@@ -325,14 +340,17 @@ test('Explore explains both card filters and wraps missing art names at double s
       )
       .toBe(hint);
   }
-  expect.soft(await findCutText(page, '.explore-filters:has(#card-filter-hint)')).toEqual([]);
+  expect.soft(await findCutText(page, fields + ':has(#card-filter-hint)')).toEqual([]);
+  await closeSheet();
   const button = page.locator('.card-preview').filter({ hasText: "Atraxa, Praetors' Voice" });
   const view = async (mode: string) => {
+    await openSheet();
     const trigger = page.getByRole('combobox', { name: /^View:/ });
     await trigger.click();
     const label = mode === 'grid' ? 'Cards' : 'List';
     await page.getByRole('option', { name: label, exact: true }).click();
     await expect(trigger).toHaveText(label);
+    await closeSheet();
   };
   await view('grid');
   const card = page.locator('.card-grid .explore-entry').first();

@@ -1,3 +1,7 @@
+import { Observable, of, timer } from 'rxjs';
+import { catchError, filter, map, startWith, switchMap, withLatestFrom } from 'rxjs/operators';
+import { ExploreEntry } from '../services/explore-api.service';
+import { afterSearchPause, loadFailure, SIGN_IN_SEARCH } from '../utils/http-error.utils';
 import { placeMenu } from '../shared/menu-placement';
 import { navBarBottom, safeAreaBox } from '../shared/shell-metrics';
 
@@ -33,4 +37,39 @@ export function moveThroughSuggestions(event: Event, step: number): void {
   const target = links[current + step] ?? wrap.querySelector('input')!;
   target.focus({ preventScroll: true });
   if (target instanceof HTMLAnchorElement) target.scrollIntoView({ block: 'nearest' });
+}
+
+/** The suggestions for what is being typed. `closed` drops the ones still on their way. */
+export function suggestionRows(
+  typed: Observable<string>,
+  closed: Observable<void>,
+  search: (words: string) => Observable<ExploreEntry[]>,
+  refuse: (message: string) => void,
+): Observable<ExploreEntry[]> {
+  return typed.pipe(
+    switchMap((q) =>
+      q.trim().length < 2
+        ? of([])
+        : timer(200).pipe(
+            switchMap(() => search(q.trim())),
+            afterSearchPause(),
+            catchError((err) => {
+              const failure = loadFailure(err, 'search');
+              if (!failure.refused && failure.message !== SIGN_IN_SEARCH) return of([]);
+              refuse(failure.message);
+              // The older suggestions do not answer these words.
+              return of([]);
+            }),
+            // A closed list stays closed; a refusal of its words is still said.
+            withLatestFrom(
+              closed.pipe(
+                map(() => true),
+                startWith(false),
+              ),
+            ),
+            filter(([, gone]) => !gone),
+            map(([rows]) => rows),
+          ),
+    ),
+  );
 }

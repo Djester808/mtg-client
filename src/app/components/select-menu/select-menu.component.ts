@@ -560,6 +560,11 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     return SelectMenuComponent.openInstance !== null;
   }
 
+  /** The open menu, for a sheet around it that has to close it before itself. */
+  static opened(): SelectMenuComponent | null {
+    return SelectMenuComponent.openInstance;
+  }
+
   /** Marks the Escape handled, so a dialog that hears it after the menu closed leaves it be. */
   @HostListener('document:keydown.escape', ['$event'])
   onEscape(e: Event): void {
