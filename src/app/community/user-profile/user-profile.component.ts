@@ -242,10 +242,6 @@ export class UserProfileComponent implements OnInit, OnDestroy {
     return new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   }
 
-  formatCount(value: number): string {
-    return value.toLocaleString('en-US');
-  }
-
   manaClass(color: string): string {
     return `ms-${color.toLowerCase()}`;
   }

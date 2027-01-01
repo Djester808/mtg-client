@@ -1,10 +1,9 @@
 @use '../../../styles/breakpoints' as *;
-@use '../../../styles/detail-page' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/layers';
 
-// The search row's side padding: the glyph is placed from it.
+// The side padding of the search row and the results.
 $cp-pad-x: 18px;
 @include dialog-keyframes;
 
@@ -36,30 +35,18 @@ $cp-pad-x: 18px;
 
 .cp-search-wrap {
   flex-shrink: 0;
-  // A 16px glyph 14px in from the text column's edge, 6px clear of the text.
-  @include search-glyph(16px, 6px, 14px);
-  position: relative;
   display: flex;
-  align-items: center;
   padding: 14px $cp-pad-x 10px;
 }
 
-.cp-search-icon {
-  position: absolute;
-  left: calc(#{$cp-pad-x} + var(--search-glyph-inset));
-  pointer-events: none;
-  font-size: var(--search-glyph);
-  color: var(--text-dim);
-}
+// The shared search field (`is-field`): the line on a phone, 480 px at most (MtgEngine#889).
+.cp-search {
+  flex: 1;
+  max-width: calc(480px * var(--text-scale, 1));
 
-.cp-search-input {
-  @include filter-input(rgba(167, 139, 250, 0.4));
-  width: 100%;
-  background: var(--bg-raised);
-  color: var(--text-primary);
-  font-size: calc(14px * var(--text-scale, 1));
-  padding: 9px 14px 9px var(--search-glyph-room);
-  transition: border-color 0.2s;
+  @include upto($bp-phone) {
+    max-width: none;
+  }
 }
 
 .cp-body {

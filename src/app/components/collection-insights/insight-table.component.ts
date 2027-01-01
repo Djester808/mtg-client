@@ -24,7 +24,11 @@ const headings: Record<string, string> = {
   imports: [ChartMarkDirective, SetIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <table [class.money]="chart().money" [attr.aria-label]="chart().title">
+    <table
+      [class.money]="chart().money"
+      [class.grouped]="!!chart().column"
+      [attr.aria-label]="chart().title"
+    >
       <thead>
         <tr>
           <th scope="col">{{ heading() }}</th>
@@ -74,7 +78,9 @@ export class InsightTableComponent implements DoCheck {
   readonly rows = input.required<ReturnType<typeof insightRows>>();
   readonly chart = this.group.section;
   readonly movers = computed(() => this.chart().title === 'Movers since added');
-  readonly heading = computed(() =>
-    this.chart().money ? 'Card' : (headings[this.chart().title] ?? this.chart().title),
+  readonly heading = computed(
+    () =>
+      this.chart().column ??
+      (this.chart().money ? 'Card' : (headings[this.chart().title] ?? this.chart().title)),
   );
 }

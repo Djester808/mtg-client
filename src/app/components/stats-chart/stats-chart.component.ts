@@ -15,8 +15,6 @@ import {
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { PieChartComponent, PieSlice } from './pie-chart.component';
-import { ChartType } from '../chart-type-toggle/chart-type-toggle.component';
 import { openMark, markText } from './chart-mark';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 
@@ -34,6 +32,9 @@ export interface ChartEntry {
   copiesText?: string;
 }
 
+/** How a chart draws its numbers. */
+export type ChartType = 'bar' | 'vbar';
+
 /**
  * The longest label a vertical bar draws upright (re-measured at the 12 px floor, MtgEngine#731):
  * two characters ("7+") are 17.7 px of DejaVu Sans at 100% text and 35.4 px at 200%. A column
@@ -44,7 +45,7 @@ const UPRIGHT_MAX = 2;
 @Component({
   selector: 'app-stats-chart',
   standalone: true,
-  imports: [ChartMarkDirective, CommonModule, PieChartComponent, SetIconComponent],
+  imports: [ChartMarkDirective, CommonModule, SetIconComponent],
   templateUrl: './stats-chart.component.html',
   styleUrls: ['./stats-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,7 +66,6 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   marks: ReturnType<typeof markText>[] = [];
   readonly active = openMark<string>();
   max = 1;
-  pieSlices: PieSlice[] = [];
 
   /**
    * Whether the vertical bars draw their labels turned a quarter, reading up from under each
@@ -128,8 +128,6 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
     // The parent hands in a new array on every change-detection pass, so only entries that
     // differ are measured again; otherwise a crowded chart would redraw on every mouse move.
     this.max = Math.max(...this.data.map((d) => d.value), this.data[0]?.amount ? 0 : 1) || 1;
-    if (this.type === 'pie')
-      this.pieSlices = this.data.map((d, i) => ({ ...d, color: this.color(i, d.color) }));
     if (this.insights) {
       this.preserveFocus(this.data);
       const total = this.copies ?? this.data.reduce((sum, d) => sum + d.value, 0);

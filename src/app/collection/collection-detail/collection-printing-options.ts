@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { SelectMenuOption } from '../../components/select-menu/select-menu.component';
 import { CollectionCardDto, PrintingDto } from '../../models/card.models';
 import { printingOption, setCodeOption } from '../../utils/printing-options';
@@ -46,7 +47,7 @@ export class CollectionPrintingOptions {
   ): SelectMenuOption {
     // A grouped choice identifies the displayed row, including one without a pinned printing.
     const printing = this.lookup(row, printings);
-    const suffix = count > 1 ? ` ×${finishTotal(row)}` : '';
+    const suffix = count > 1 ? ` ×${formatCount(finishTotal(row))}` : '';
     return printing
       ? printingOption(printing, { value: row.id, suffix })
       : setCodeOption(row.id, row.cardDetails?.setCode, suffix);

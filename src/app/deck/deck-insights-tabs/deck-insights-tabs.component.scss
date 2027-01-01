@@ -2,7 +2,9 @@
 @use '../../../styles/layers';
 
 :host {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: 0 0 auto;
   padding: 12px 12px 8px;
   // Stays over the charts that scroll under it, with a line so they end somewhere.
@@ -13,9 +15,18 @@
   border-bottom: 1px solid var(--border-dim);
 }
 
+// Wide, on Mana: the switch keeps its narrow width and Wide's button goes to the far end.
+:host(.wide) app-panel-width-button {
+  margin-inline-start: auto;
+}
+:host(.wide) .insights-tabs:not(:only-child) {
+  flex: 0 1 calc(340px * var(--text-scale, 1));
+}
+
 .insights-tabs {
   @include ctl-segmented;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   --seg-count: 2;
 
   &:has([data-tab='mana'][aria-checked='true']) {

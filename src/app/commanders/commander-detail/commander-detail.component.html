@@ -57,22 +57,22 @@
 
         <div class="cd-stats-row">
           <div class="cd-stat">
-            <span class="cd-stat-value">{{ totalDecks || profile.deckCount }}</span>
+            <span class="cd-stat-value">{{ totalDecks || profile.deckCount | number }}</span>
             <span class="cd-stat-label">Community Decks</span>
           </div>
           <div class="cd-stat">
-            <span class="cd-stat-value">#{{ profile.rank }}</span>
+            <span class="cd-stat-value">#{{ profile.rank | number }}</span>
             <span class="cd-stat-label">Overall Rank</span>
           </div>
           <div class="cd-stat" *ngIf="cards.length > 0">
-            <span class="cd-stat-value">{{ cards.length }}</span>
+            <span class="cd-stat-value">{{ cards.length | number }}</span>
             <span class="cd-stat-label">Unique Cards</span>
           </div>
         </div>
 
         <div class="cd-tags" *ngIf="profile.topTags.length > 0">
           <span class="cd-tag" *ngFor="let tag of profile.topTags">
-            {{ tag.tag }}<span class="cd-tag-count">{{ tag.count }}</span>
+            {{ tag.tag }}<span class="cd-tag-count">{{ tag.count | number }}</span>
           </span>
         </div>
 
@@ -164,7 +164,7 @@
           <i class="bi bi-people-fill" aria-hidden="true"></i> Community Cards
         </h2>
         <span class="cd-section-sub" *ngIf="!cardsFailed"
-          >{{ totalDecks }} deck{{ totalDecks === 1 ? '' : 's' }}</span
+          >{{ totalDecks | number }} deck{{ totalDecks === 1 ? '' : 's' }}</span
         >
       </div>
 
@@ -321,8 +321,8 @@
                 >{{ entry.inclusionPercent }}%</span
               >
             </div>
-            <span class="cd-deck-count" [attr.data-total]="entry.totalDecks"
-              >{{ entry.deckCount }}/{{ entry.totalDecks }}</span
+            <span class="cd-deck-count" [attr.data-total]="entry.totalDecks | number"
+              >{{ entry.deckCount | number }}/{{ entry.totalDecks | number }}</span
             >
           </div>
 
@@ -342,7 +342,7 @@
           <i class="bi bi-collection-fill" aria-hidden="true"></i> Community Decks
         </h2>
         <span class="cd-section-sub" *ngIf="!decksFailed"
-          >{{ filteredDecks.length }}/{{ decks.length }}</span
+          >{{ filteredDecks.length | number }}/{{ decks.length | number }}</span
         >
       </div>
 

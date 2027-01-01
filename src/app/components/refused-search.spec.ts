@@ -59,7 +59,7 @@ describe('Refused card searches', () => {
   const screens = [
     [HomeComponent, '.search-input', 350, 60],
     [CardSearchPanelComponent, '.search-input', 350, 20],
-    [CoverPickerModalComponent, '.cp-search-input', 350, 40],
+    [CoverPickerModalComponent, '.cp-search input', 350, 40],
     [BackgroundPickerComponent, '.si-input', 550, 24],
     [CardScannerComponent, '.si-input', 0, 13],
     [ExploreComponent, '.explore-search input', 200, 0],
@@ -237,7 +237,7 @@ describe('Refused card searches', () => {
     const f = TestBed.createComponent(CoverPickerModalComponent);
     f.detectChanges();
     const host: HTMLElement = f.nativeElement;
-    const field = host.querySelector<HTMLInputElement>('.cp-search-input')!;
+    const field = host.querySelector<HTMLInputElement>('.cp-search input')!;
     const type = (q: string) => {
       field.value = q;
       field.dispatchEvent(new Event('input'));
@@ -403,7 +403,7 @@ describe('Refused card searches', () => {
   });
 
   for (const [component, selector, debounce] of [
-    [CoverPickerModalComponent, '.cp-search-input', 350],
+    [CoverPickerModalComponent, '.cp-search input', 350],
     [BackgroundPickerComponent, '.si-input', 250],
   ] as const) {
     it(`${component.name} shows no old reason when an edit comes late in the hold`, fakeAsync(() => {

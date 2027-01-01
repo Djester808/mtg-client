@@ -47,8 +47,9 @@ article {
         flex-basis: 100%;
       }
       app-insight-table {
-        flex: 1 1 calc(17rem * var(--text-scale, 1));
-        max-width: calc(17rem * var(--text-scale, 1));
+        // rem already grows with the text scale.
+        flex: 1 1 17rem;
+        max-width: 17rem;
       }
     }
     header {
@@ -110,7 +111,15 @@ button[aria-disabled='true'] {
     flex-basis: max(280px, 30%);
   }
   :host(.compact) article {
-    flex-basis: max(280px, 22%);
+    // The wide deck drawer asks for its own narrower card (MtgEngine#1159).
+    flex-basis: var(--insight-basis, max(280px, 22%));
+  }
+}
+// On a phone held sideways two cards share a row: the curve keeps its own height rather than
+// stretch its bars over the screens the card beside it takes (MtgEngine#1159).
+@include short {
+  :host(.compact) article[data-section='manaCurve'] {
+    align-self: flex-start;
   }
 }
 // A long list of card names can make the row very tall. Only cap the vertical plot:

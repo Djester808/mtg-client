@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -25,6 +26,7 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { LoadErrorComponent } from '../load-error/load-error.component';
+import { SearchInputComponent } from '../search-input/search-input.component';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** A delete the user is being asked about, with the cards it would take the location from. */
@@ -35,7 +37,7 @@ interface PendingDelete extends StorageLocation {
 /** What the delete confirm says will happen to the cards in the location. */
 export function deleteMessage(cards: number): string {
   if (cards === 0) return 'No cards are in this location. This can’t be undone.';
-  return `${cards} ${cards === 1 ? 'card' : 'cards'} will have no location. This can’t be undone.`;
+  return `${formatCount(cards)} ${cards === 1 ? 'card' : 'cards'} will have no location. This can’t be undone.`;
 }
 
 /**
@@ -52,6 +54,7 @@ export function deleteMessage(cards: number): string {
     DialogFocusDirective,
     NeedsConnectionDirective,
     LoadErrorComponent,
+    SearchInputComponent,
   ],
   hostDirectives: [ToBodyDirective],
   templateUrl: './location-manager.component.html',
@@ -193,7 +196,7 @@ export class LocationManagerComponent implements OnInit {
           this.busy.set(null);
           this.status.set(`Deleted ${item.name}.`);
           // The row and its buttons are gone: the find field is where the task goes on.
-          this.focus('.lm-find');
+          this.focus('.lm-find input');
         },
         error: (e) => this.failed(e, 'The location could not be deleted.'),
       });

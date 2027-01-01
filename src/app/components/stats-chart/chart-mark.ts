@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { signal, WritableSignal } from '@angular/core';
 
 // Keep only a weak reference so an open chart can be destroyed without a leave event.
@@ -20,7 +21,7 @@ export function openMark<T>() {
 }
 
 export function shortCount(value: number): string {
-  return value >= 10000 ? Math.round(value / 1000) + 'K' : value.toLocaleString('en-US');
+  return value >= 10000 ? Math.round(value / 1000) + 'K' : formatCount(value);
 }
 
 export function markText(label: string, value: number, total: number, mana = false) {
@@ -33,7 +34,7 @@ export function markText(label: string, value: number, total: number, mana = fal
     count: shortCount(value),
     name: [
       mana ? 'Mana value ' + label : label,
-      value.toLocaleString('en-US') + (mana ? (value === 1 ? ' card' : ' cards') : ''),
+      formatCount(value) + (mana ? (value === 1 ? ' card' : ' cards') : ''),
       shareText,
     ].join(', '),
   };

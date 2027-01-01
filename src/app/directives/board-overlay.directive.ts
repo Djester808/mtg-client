@@ -1,12 +1,14 @@
 import { motionReduced } from '../shared/reorder-motion.directive';
 import {
   Directive,
+  EventEmitter,
   ElementRef,
   HostBinding,
   HostListener,
   Input,
   NgZone,
   OnDestroy,
+  Output,
   afterRender,
   inject,
 } from '@angular/core';
@@ -28,7 +30,11 @@ export class BoardOverlayDirective implements OnDestroy {
   private scroller?: HTMLElement;
   /** The widest panel since the board was covered: less room would move a board scrolled to it. */
   private reserved = 0;
+  /** The drawer's width before Wide (MtgEngine#1159): a wide drawer reserves no more than that. */
+  private rest = 0;
   private named = false;
+  /** The keyboard reached a card the wide drawer hides, where scrolling cannot show it. */
+  @Output() readonly obscured = new EventEmitter<void>();
 
   constructor() {
     afterRender(() => {
@@ -94,7 +100,8 @@ export class BoardOverlayDirective implements OnDestroy {
         : 0;
     this.markFit(scroller);
     const width = panel.offsetWidth;
-    this.reserved = Math.max(this.reserved, width);
+    if (!panel.classList.contains('is-wide')) this.rest = width;
+    this.reserved = Math.max(this.reserved, this.rest);
     const top = Math.min(bottom, Math.max(0, origin.height - MIN_PANEL_HEIGHT));
     this.host.style.setProperty('--overlay-top', top + 'px');
     this.host.style.setProperty('--filter-left', left + 'px');
@@ -129,8 +136,14 @@ export class BoardOverlayDirective implements OnDestroy {
       this.host.getBoundingClientRect().right -
       parseFloat(this.host.style.getPropertyValue('--board-cover'));
     if (target.closest('app-card-grid-filters,.board-row,.free-bar')) return;
+    const wide = this.host.querySelector(':scope > .is-wide.is-open');
+    // A pointer press beside a drawer focuses a tile's button. Panning then would move it from
+    // under the pointer and lose the press; only the keyboard needs the card brought out.
+    if (!target.matches(':focus-visible')) return;
     if (rect.left < start + 4) board.scrollLeft += rect.left - start - 4;
     else if (rect.right > end - 4) board.scrollLeft += rect.right - end + 4;
+    if (wide && card.getBoundingClientRect().left >= wide.getBoundingClientRect().left)
+      this.obscured.emit();
   }
 
   private stop() {

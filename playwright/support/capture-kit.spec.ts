@@ -1066,6 +1066,26 @@ test.describe('helpers', () => {
   });
 });
 
+// A `goto` to the address the page is on keeps `history.state`, and the app opens a sheet left
+// there again (MtgEngine#1203). The kit must start the screen with the sheet closed.
+test('a screen opened again does not bring back the sheet left open on it', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!info.project.use.hasTouch, 'only a touch screen gives the panel a history entry');
+  const panel = page.locator('.binder-panel');
+  const filters = page.locator('.filters-trigger:visible').first();
+  await openScreen(page, context, 'binder');
+  await filters.click();
+  await expect(panel).toBeVisible();
+
+  await openScreen(page, context, 'binder');
+
+  await expect(panel).toBeHidden();
+  await filters.click();
+  await expect(panel).toBeVisible();
+});
+
 // On every project: the answer depends on the pointer, and this is where the app's own `--ctl-h`
 // rules (global.scss) meet a real mouse and a real touch screen, on both sides of the breakpoint.
 test("ctlHeight is the height the app's --ctl-h draws, either side of the phone breakpoint", async ({

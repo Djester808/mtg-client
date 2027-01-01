@@ -1,16 +1,23 @@
 import {
   insightRows,
   presentInsights,
-  tileCaption,
   tileLayout,
   setBreakdown,
   setLayouts,
   splitSegments,
 } from './collection-insights.service';
+import { tileCaption } from './tile-caption';
 
 const p = (label: string, value: number) => ({ label, value });
 
 describe('insightRows shares', () => {
+  it('groups the other sets in the chart and the accessible name', () => {
+    const section = { title: 'Sets', tailLabels: 1234, points: [p('Other', 2345)] };
+    const [tail] = setBreakdown(section).points;
+    expect(tail.label).toBe('1,234 other sets');
+    expect(tail.name).toBe('1,234 other sets, 2,345, 100%');
+  });
+
   const points = [p('A', 1), p('B', 3)];
   it('uses collection copies for unsliced points', () => {
     expect(insightRows({ title: 'Types', points }, 10).map((row) => row.result)).toEqual([
@@ -60,6 +67,154 @@ describe('Insights set areas', () => {
         .toBe(expected);
     }
   });
+  it('takes the short title only where the long one does not fit', () => {
+    const area = { width: 60, height: 54 };
+    const title = { width: 110, height: 18 };
+    const count = { width: 40, height: 18 };
+    expect(tileCaption(area, title, count, 0, { width: 30, height: 18 })).toBe('short');
+    expect(tileCaption(area, title, count, 0, { width: 61, height: 18 })).toBe('icon');
+    expect(tileCaption(area, { width: 60, height: 18 }, count, 0, count)).toBe('full');
+  });
+
+  it('gives up a money tile amount before its name, and a set tile neither', () => {
+    const area = { width: 60, height: 40 };
+    const title = { width: 50, height: 18 };
+    const tall = { width: 40, height: 30 };
+    const wide = { width: 70, height: 18 };
+    expect(tileCaption(area, title, tall, 0, undefined, true)).toBe('name');
+    expect(tileCaption(area, title, wide, 0, undefined, true)).toBe('name');
+    expect(tileCaption(area, wide, tall, 0, title, true)).toBe('short-name');
+    expect(tileCaption(area, wide, wide, 0, undefined, true)).toBe('empty');
+    expect(tileCaption(area, title, tall, 0)).toBe('icon');
+  });
+
+  for (const [size, lengths] of [
+    [1, [1]],
+    [2, [2, 2]],
+    // The last of each is the stacked map: four rows at most.
+    [3, [3, 3]],
+    [4, [4, 4]],
+    [5, [5, 4, 4]],
+    [9, [9, 8, 7, 6, 5, 4, 4]],
+    [30, [9, 8, 7, 6, 5, 4, 4]],
+  ] as const) {
+    it('folds ' + size + ' money groups, never to fewer than three beside the rest', () => {
+      const points = Array.from({ length: size }, (_, i) => ({
+        ...p('G' + i, size - i),
+        key: 'G' + i,
+        tail: false,
+        name: 'G' + i,
+      }));
+      const rest = (folded: typeof points) => ({
+        ...p('Rest', folded.length),
+        key: 'Rest',
+        tail: true,
+        name: 'Rest',
+      });
+      const model = { bars: false, total: 1, tailCount: 0, points, rest };
+      const layouts = setLayouts(model, 1);
+      expect(layouts.map((l) => l.length)).toEqual([...lengths]);
+      // Up to four groups have nothing to fold: their maps hold the groups themselves.
+      for (const layout of size > 4 ? layouts.slice(points.length > 9 ? 0 : 1) : []) {
+        const last = layout[layout.length - 1];
+        expect(last.label).toBe('Rest');
+        expect(last.value).toBe(size - layout.length + 1);
+      }
+    });
+  }
+
+  it('never folds three money groups into a rest', () => {
+    const points = [54, 40, 6].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 46), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    expect(layouts.map((l) => l.map((t) => t.label))).toEqual([
+      ['G0', 'G1', 'G2'],
+      ['G0', 'G1', 'G2'],
+    ]);
+  });
+
+  it('stacks three money groups, each across the whole width, as the last map', () => {
+    const points = [97, 2, 1].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 3), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const stacked = layouts[layouts.length - 1];
+    expect(stacked.map((t) => [t.label, t.w])).toEqual([
+      ['G0', 100],
+      ['G1', 100],
+      ['G2', 100],
+    ]);
+    // The small ones keep the height the lower tile of two has: room for a name and its amount.
+    for (const lower of stacked.slice(1)) expect(lower.h / stacked[0].h).toBeCloseTo(0.45, 9);
+  });
+
+  it('offers a last money map of three groups and the rest, each across the whole width', () => {
+    const points = [69, 11, 7, 7, 6].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 13), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const rows = layouts[layouts.length - 1];
+    expect(rows.map((t) => [t.label, t.w])).toEqual([
+      ['G0', 100],
+      ['G1', 100],
+      ['G2', 100],
+      ['Rest', 100],
+    ]);
+    // Four rows are thinner than two: at 0.75 of the leader's each holds a name and its amount.
+    for (const row of rows.slice(1)) expect(row.h / rows[0].h).toBeCloseTo(0.75, 9);
+  });
+
+  it('keeps a large rest no taller than the leader, so that it does not squeeze the rows', () => {
+    const points = [40, 13, 12, 11, 10].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 63), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const rows = layouts[layouts.length - 1];
+    expect(rows[3].label).toBe('Rest');
+    expect(rows[3].h).toBeCloseTo(rows[0].h, 9);
+  });
+
+  it('stacks two money groups with the lower one high enough for its words', () => {
+    const points = [95, 5].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 5), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const [leader, lower] = layouts[layouts.length - 1];
+    expect([leader.label, leader.w, lower.label, lower.w]).toEqual(['G0', 100, 'G1', 100]);
+    // Of a 300px map, 93px: a name with its amount takes 83px at 200% text.
+    expect(lower.h / leader.h).toBeCloseTo(0.45, 9);
+  });
+
+  it('gives a tile its floor area in place of its value', () => {
+    const [dear, cheap] = tileLayout([
+      { ...p('Dear', 92), area: 92 },
+      { ...p('Cheap', 1), area: 8 },
+    ]);
+    expect((dear.w * dear.h) / 10000).toBeCloseTo(0.92, 9);
+    expect((cheap.w * cheap.h) / 10000).toBeCloseTo(0.08, 9);
+  });
+
   it('leaves caption room for the large sets at the measured chart aspect ratio', () => {
     const five = [164, 98, 71, 66, 12];
     const mixed = [74, 57, 51, 46, 44, 35, 31, 28, 22, 18, 56];

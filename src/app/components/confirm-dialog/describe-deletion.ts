@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 /**
  * The sentence a delete confirmation shows for something that holds cards: what goes, how
  * much of it, anything else that goes with it, and how long it can be taken back. One wording
@@ -12,7 +13,7 @@ export function describeDeletion(
   cardCount: number,
   alsoDeleted?: string,
 ): string {
-  const cards = `${cardCount} card${cardCount === 1 ? '' : 's'}`;
+  const cards = `${formatCount(cardCount)} card${cardCount === 1 ? '' : 's'}`;
   const what = cardCount > 0 ? `This ${noun} and its ${cards}` : `This empty ${noun}`;
   const along = alsoDeleted ? `, along with ${alsoDeleted}` : '';
   return `${what} will be deleted${along}. You can undo it for a few seconds afterwards.`;

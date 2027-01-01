@@ -273,7 +273,9 @@ test('each card link is named as it is drawn: the rank, then the card’s name o
     // The art's alt used to repeat the name ahead of the rank ("Atraxa… #1 Atraxa…"), and the
     // stack icon's glyph (U+F585) sat between the name and the deck count.
     await expect(link).toHaveAccessibleName(
-      new RegExp(`^#${c.rank}\\s+${name}\\s+${c.deckCount} decks?\\b`),
+      new RegExp(
+        `^#${c.rank.toLocaleString('en-US')}\\s+${name}\\s+${c.deckCount.toLocaleString('en-US')} decks?\\b`,
+      ),
     );
   }
 });

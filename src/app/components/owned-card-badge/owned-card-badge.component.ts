@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, OnChanges, inject } from '@angular/core';
 import { CollectionOwnershipService } from '../../services/collection-ownership.service';
@@ -9,12 +10,12 @@ import { CARD_FINISHES } from '../../models/card-finishes';
   template: ` @if (ownership.count(oracleId, printing); as count) {
     @if (compact) {
       @if (count.normal + count.foil + count.etched; as total) {
-        Owned {{ total }}
+        Owned {{ total | number }}
       }
     } @else {
       @if (count.normal + count.foil + count.etched; as total) {
         <span
-          >Owned across collections: {{ total }}
+          >Owned across collections: {{ total | number }}
           <small>({{ split(count.normal, count.foil, count.etched) }})</small></span
         >
       } @else {
@@ -38,7 +39,9 @@ export class OwnedCardBadgeComponent implements OnChanges {
 
   /** The held finishes only, such as "6 regular, 1 foil". */
   split(...counts: number[]): string {
-    return CARD_FINISHES.map((finish, i) => (counts[i] ? `${counts[i]} ${finish.short}` : ''))
+    return CARD_FINISHES.map((finish, i) =>
+      counts[i] ? `${formatCount(counts[i])} ${finish.short}` : '',
+    )
       .filter(Boolean)
       .join(', ');
   }

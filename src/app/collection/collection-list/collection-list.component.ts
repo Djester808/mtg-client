@@ -5,6 +5,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   ElementRef,
+  HostListener,
   Signal,
   inject,
 } from '@angular/core';
@@ -131,6 +132,10 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => this.retry());
+    // What the server refused was the old text: its sentence goes when a field changes.
+    this.createForm.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.create.reset());
     sessionChanges(this.actions)
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
@@ -276,6 +281,12 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   // ---- Inline rename -------------------------------------
+
+  /** The rename field is placed by the name's height, which a resize or a turned phone changes. */
+  @HostListener('window:resize')
+  onResize(): void {
+    // The listener alone marks this view for another check.
+  }
 
   startRename(col: CollectionDto): void {
     this.menuColId = null;

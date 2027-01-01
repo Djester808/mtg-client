@@ -1,17 +1,27 @@
 @if (view() === 'table') {
   <app-insight-table [rows]="rows()" />
 } @else if (bars()) {
-  <app-stats-chart [data]="rows()" [copies]="copies()" [insights]="true" type="bar" />
+  <app-stats-chart
+    [class.priced]="!!model().rest"
+    [data]="rows()"
+    [copies]="copies()"
+    [insights]="true"
+    type="bar"
+  />
 }
 <!-- Keep the same measuring area behind the bars so a resize or smaller text restores the tiles. -->
 <div [class.measuring]="bars()" [attr.inert]="bars() ? '' : null">
-  <div class="tree" #tree>
+  <div class="tree" [class.money]="!!model().rest" #tree>
     @for (layout of layouts(); track index; let index = $index) {
-      <div class="layout" [attr.inert]="index === selected() ? null : ''">
+      <div
+        class="layout"
+        [class.short-names]="shortNames()[index]"
+        [attr.inert]="index === selected() ? null : ''"
+      >
         @for (tile of layout; track tile.key) {
           <div
             class="set-tile"
-            [class.tail]="tile.tail"
+            [class.tail]="tile.tail || (!!model().rest && !tile.group)"
             [style.left.%]="tile.x"
             [style.top.%]="tile.y"
             [style.width.%]="tile.w"
@@ -25,11 +35,14 @@
             (pointerenter)="active.set(tile.key)"
             (pointerleave)="active.set(null)"
           >
-            <div class="caption" appTileCaption aria-hidden="true">
+            <div class="caption" [class.has-short]="!!tile.short" appTileCaption aria-hidden="true">
               <strong>{{ tile.label }}</strong>
+              @if (tile.short) {
+                <strong class="short">{{ tile.short }}</strong>
+              }
               <small>
-                {{ tile.value.toLocaleString('en-US')
-                }}{{ $first ? (tile.value === 1 ? ' card' : ' cards') : '' }}
+                {{ tile.text ?? tile.value.toLocaleString('en-US')
+                }}{{ !tile.text && $first ? (tile.value === 1 ? ' card' : ' cards') : '' }}
                 @if (tile.setCode) {
                   <app-set-icon [setCode]="tile.setCode" [setName]="tile.label" />
                 }

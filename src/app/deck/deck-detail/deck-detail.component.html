@@ -324,7 +324,7 @@
       <div class="publish-modal-body">
         <p class="publish-modal-hint" id="publish-modal-hint">
           @if (currentDeck && status(currentDeck)?.state === 'fix') {
-            {{ status(currentDeck)?.count }}
+            {{ status(currentDeck)?.count | number }}
             {{ status(currentDeck)?.count === 1 ? 'rule' : 'rules' }} to fix. You can still publish.
           } @else {
             Others can view and comment on this deck.
@@ -369,6 +369,7 @@
       showSuggestionsPanel ||
       showRefinePanel
     "
+    (obscured)="narrowPanel()"
   >
     <div
       class="loading-state"
@@ -597,7 +598,7 @@
             <div class="group-header">
               <div class="group-heading">
                 <span class="group-label">{{ group.label }}</span>
-                <span class="group-count">{{ group.totalCount }}</span>
+                <span class="group-count">{{ group.totalCount | number }}</span>
                 <ng-container
                   *ngTemplateOutlet="
                     groupLine;
@@ -693,7 +694,7 @@
                           >
                             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
                           </button>
-                          <span class="qty-num">{{ cardCount(card) }}</span>
+                          <span class="qty-num">{{ cardCount(card) | number }}</span>
                           <button
                             type="button"
                             class="list-btn list-inc"
@@ -757,7 +758,7 @@
                     [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
                     (keyOpen)="onListRowClick(card)"
                   ></button>
-                  <span class="list-qty">{{ cardCount(card) }}</span>
+                  <span class="list-qty">{{ cardCount(card) | number }}</span>
                   <span class="list-name">
                     @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
                       <app-rule-mark [words]="warning" />
@@ -925,7 +926,7 @@
                       title="Double-click to rename"
                       >{{ headingName(col.label) }}</span
                     >&ngsp;<span class="group-count">{{
-                      getCardsForColumn(col, deck).length
+                      getCardsForColumn(col, deck).length | number
                     }}</span>
                   </span>
                   <button
@@ -1130,6 +1131,7 @@
       [trapFocus]="breakpoints.isNavCollapsed()"
       [attr.aria-labelledby]="sidePanelOpen ? 'side-panel-title' : null"
       [class.is-open]="sidePanelOpen"
+      [class.is-wide]="panelWidth.wide"
       [attr.inert]="sidePanelOpen ? null : ''"
       (keydown.escape)="onDrawerKeydown($event, showManaSuggestPanel ? 'mana' : sideTab)"
     >
@@ -1188,6 +1190,9 @@
           <app-deck-insights-tabs
             *ngIf="sideTab === 'stats'"
             [active]="showManaSuggestPanel ? 'mana' : 'stats'"
+            [wide]="panelWidth.wide"
+            [widthButton]="showManaSuggestPanel && hasMainCards(deck) ? panelWidth.expanded : null"
+            (widen)="togglePanelWidth()"
             (pick)="showInsights($event)"
           />
           <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
@@ -1374,7 +1379,7 @@
                       <i class="bi bi-fire"></i>
                       <span
                         ><strong
-                          >{{ gameChangerCards(deck).length }} Game Changer{{
+                          >{{ gameChangerCards(deck).length | number }} Game Changer{{
                             gameChangerCards(deck).length > 1 ? 's' : ''
                           }}:</strong
                         >
@@ -1416,6 +1421,10 @@
               [deck]="deck"
               [selection]="view.insights(deck)"
               [showPrices]="showPrices"
+              [group]="sortMode"
+              [wide]="panelWidth.wide"
+              [expanded]="panelWidth.expanded"
+              (widthToggle)="togglePanelWidth()"
               (changed)="onInsightFilter()"
               (opened)="openCard($event)"
               (showCards)="closeDrawer('stats')"
@@ -1631,7 +1640,7 @@
     </button>
     <span class="ctrl-label"
       ><i class="bi bi-layers" aria-hidden="true"></i>
-      {{ colId ? totalOracleCount(card, deck) : cardCount(card) }}</span
+      {{ (colId ? totalOracleCount(card, deck) : cardCount(card)) | number }}</span
     >
     <button
       type="button"

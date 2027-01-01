@@ -2,14 +2,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  HostBinding,
   inject,
   input,
   output,
   TemplateRef,
   viewChild,
 } from '@angular/core';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, DecimalPipe } from '@angular/common';
 import { shareReplay } from 'rxjs';
+import { formatCount } from '../../utils/format-count';
 import {
   ChartGroupDirective,
   ChartMarkDirective,
@@ -24,6 +26,10 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { PieChartComponent } from '../../components/stats-chart/pie-chart.component';
 import { SplitBarComponent } from '../../components/collection-insights/split-bar.component';
 import { finishTotal } from '../../models/card-finishes';
+import { collectionValuation } from '../../models/collection-valuation';
+import { CardGridFilterService, CardGroupMode } from '../../services/card-grid-filter.service';
+import { DeckCommanders } from '../deck-commanders';
+import { deckSections } from '../deck-detail/deck-layout';
 import { CollectionCardDto } from '../../models/card.models';
 import { View } from '../../services/chart-views';
 import { InsightChart, InsightPoint } from '../../services/collection-insights.service';
@@ -33,6 +39,7 @@ import { DeckViewState } from '../deck-detail/deck-view-state';
 import { DeckLegalityService } from '../deck-legality.service';
 import { DeckStatsService } from '../deck-stats.service';
 import { balanceCard, deckCards, deckChoice } from './deck-insights';
+import { PanelWidthButtonComponent } from '../deck-insights-tabs/panel-width-button.component';
 
 @Component({
   selector: 'app-deck-insights',
@@ -40,23 +47,35 @@ import { balanceCard, deckCards, deckChoice } from './deck-insights';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe,
+    DecimalPipe,
     InsightCardsComponent,
     TileArtComponent,
     ChartGroupDirective,
     ChartMarkDirective,
     PieChartComponent,
     SplitBarComponent,
+    PanelWidthButtonComponent,
   ],
   templateUrl: './deck-insights.component.html',
   styleUrls: ['./deck-insights.component.scss'],
 })
 export class DeckInsightsComponent {
+  @HostBinding('class.wide') get isWide() {
+    return this.wide();
+  }
+  /** The drawer is drawn wide; `expanded` is what its button says. */
+  readonly wide = input(false);
+  readonly expanded = input(false);
+  readonly widthToggle = output<void>();
   readonly deck = input.required<DeckDetailDto>();
   readonly selection = input.required<ReturnType<DeckViewState['insights']>>();
   readonly showPrices = input.required<boolean>();
+  /** The board's "Group by". */
+  readonly group = input.required<CardGroupMode>();
   readonly changed = output<void>();
   readonly opened = output<CollectionCardDto>();
   readonly showCards = output<void>();
+  private readonly gridFilter = inject(CardGridFilterService);
   private readonly service = inject(DeckStatsService);
   private readonly legality = inject(DeckLegalityService);
   private readonly api = inject(DeckApiService);
@@ -67,8 +86,21 @@ export class DeckInsightsComponent {
   readonly stats = computed(() => this.service.getDeckStats(this.deck()));
   readonly size = computed(() => this.legality.deckSize(this.deck(), this.stats().total));
   readonly saved = computed(() => this.prefs.insightViews ?? {});
+  private readonly grouping = computed(() => {
+    const deck = this.deck();
+    const main = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
+    const group = this.group();
+    const mode = group === 'none' || group === 'name' ? 'type' : group;
+    return {
+      mode,
+      sections: deckSections(this.gridFilter.cut(main, mode)),
+      commander: main.some(
+        (c) => DeckCommanders.isSelected(deck, c) && collectionValuation([c]).priced,
+      ),
+    };
+  });
   readonly cards = computed(() =>
-    deckCards(this.stats(), this.showPrices(), this.balance(), this.tokens()),
+    deckCards(this.stats(), this.showPrices(), this.balance(), this.tokens(), this.grouping()),
   );
   // A color once chosen keeps its row, so undoing it never takes the row from under the focus.
   private readonly chosenColors = new Set<string>();
@@ -105,7 +137,7 @@ export class DeckInsightsComponent {
     const { shown, commanders } = this.selection();
     const n = shown.reduce((sum, c) => sum + finishTotal(c), 0);
     return (
-      n +
+      formatCount(n) +
       (n === 1 ? ' card' : ' cards') +
       (commanders === 2 ? ' and both commanders' : commanders ? ' and the commander' : '')
     );

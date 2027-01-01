@@ -1,3 +1,4 @@
+import { formatCount } from './format-count';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError } from 'rxjs';
 import { PrintingDto } from '../models/card.models';
@@ -122,7 +123,9 @@ export function importTally(
 export function importAssumedNote(assumed: Record<CardFinish, number>): string {
   const named = CARD_FINISHES.filter(({ value }) => assumed[value]);
   if (!named.length) return '';
-  const counts = named.map(({ value, short }) => `${assumed[value]} ${short}`).join(', ');
+  const counts = named
+    .map(({ value, short }) => `${formatCount(assumed[value])} ${short}`)
+    .join(', ');
   return `No finish given: ${counts}.`;
 }
 
@@ -242,11 +245,11 @@ export function importRefusal(
 /** The rows the import leaves behind, by why, in one short line. */
 export function importSkipNote(tally: ImportTally, leftOut = 0): string {
   const parts = [
-    tally.open && `${tally.open} ${tally.open === 1 ? 'needs' : 'need'} a printing`,
-    tally.unavailable && `${tally.unavailable} with printings that didn't load`,
-    tally.notFound && `${tally.notFound} not found`,
-    tally.invalid && `${tally.invalid} bad`,
-    leftOut && `${leftOut} left out`,
+    tally.open && `${formatCount(tally.open)} ${tally.open === 1 ? 'needs' : 'need'} a printing`,
+    tally.unavailable && `${formatCount(tally.unavailable)} with printings that didn't load`,
+    tally.notFound && `${formatCount(tally.notFound)} not found`,
+    tally.invalid && `${formatCount(tally.invalid)} bad`,
+    leftOut && `${formatCount(leftOut)} left out`,
   ].filter(Boolean);
   return parts.length ? `Skipped: ${parts.join(', ')}.` : '';
 }
@@ -257,20 +260,21 @@ export function importRefusalNote({ lines, unlisted }: ImportRefusal): string {
   if (unlisted) {
     const total = lines.size + unlisted;
     // Kept short: on a phone at large text this sentence takes its room from the rows.
-    if (lines.size) return `Nothing imported. ${lines.size} of ${total} rows marked.`;
+    if (lines.size)
+      return `Nothing imported. ${formatCount(lines.size)} of ${formatCount(total)} rows marked.`;
     const [rows, them] = total === 1 ? ['row needs', 'it'] : ['rows need', 'them'];
-    return `Nothing imported. ${total} more ${rows} a change. Import again to see ${them}.`;
+    return `Nothing imported. ${formatCount(total)} more ${rows} a change. Import again to see ${them}.`;
   }
   return lines.size === 1
     ? `Nothing imported. See line ${first}.`
-    : `Nothing imported. ${lines.size} rows need a change, from line ${first}.`;
+    : `Nothing imported. ${formatCount(lines.size)} rows need a change, from line ${first}.`;
 }
 
 /** What one press of "Leave out all" took. */
 export function importLeftOutNote(taken: number, unlisted?: number): string {
   // The API counted more refused lines than it listed (MtgEngine#1048).
   const more = unlisted ? ' More may follow.' : '';
-  return `Left out ${taken} ${taken === 1 ? 'row' : 'rows'}.${more}`;
+  return `Left out ${formatCount(taken)} ${taken === 1 ? 'row' : 'rows'}.${more}`;
 }
 
 /** The footer's one button for the marked rows: take them all, or give them back. */
@@ -278,7 +282,7 @@ export function importBulkLabel(leftOut: boolean, marked: number): string {
   if (leftOut) return 'Undo';
   // One row too: a file must import with no row touched, and one can be left after a try.
   if (!marked) return '';
-  return marked === 1 ? 'Leave out 1 row' : `Leave out ${marked}`;
+  return marked === 1 ? 'Leave out 1 row' : `Leave out ${formatCount(marked)}`;
 }
 
 /** Why a fixed name offers no printing: `total` counts the card's printings in every finish. */
@@ -298,7 +302,7 @@ export function importLookupErrorText(err: HttpErrorResponse): string {
 export function importPageOptions(length: number, size: number): SelectMenuOption[] {
   return Array.from({ length: Math.ceil(length / size) }, (_, index) => ({
     value: String(index),
-    label: index * size + 1 + '–' + Math.min((index + 1) * size, length),
+    label: formatCount(index * size + 1) + '–' + formatCount(Math.min((index + 1) * size, length)),
   }));
 }
 
@@ -317,7 +321,7 @@ export function importRowMeta(
 ): string {
   const counted = lineFinish(row, row.match ?? choice);
   const finish = counted === 'nonfoil' ? '' : finishInfo(counted).short;
-  const copies = [row.quantity + '×', finish].filter(Boolean).join(' ');
+  const copies = [formatCount(row.quantity) + '×', finish].filter(Boolean).join(' ');
   const set = row.match
     ? row.match.setCode.toUpperCase() +
       (row.match.collectorNumber ? ' #' + row.match.collectorNumber : '')

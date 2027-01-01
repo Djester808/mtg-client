@@ -14,7 +14,8 @@
     <div class="sugg-cmdr-info">
       <span class="sugg-cmdr-name">{{ commanderCard.name }}</span>
       <span class="sugg-cmdr-sub"
-        >Commander · {{ deckCardCount }} {{ deckCardCount === 1 ? 'card' : 'cards' }} in deck</span
+        >Commander · {{ deckCardCount | number }} {{ deckCardCount === 1 ? 'card' : 'cards' }} in
+        deck</span
       >
     </div>
   </div>
@@ -115,7 +116,7 @@
     <div class="sugg-cat-header" [style.--accent]="cat.accent">
       <i class="bi" [ngClass]="cat.icon"></i>
       <span>{{ cat.label }}</span>
-      <span class="sugg-cat-count">{{ cardsFor(cat.key).length }}</span>
+      <span class="sugg-cat-count">{{ cardsFor(cat.key).length | number }}</span>
     </div>
 
     <div class="sugg-card-list" [@listStagger]="cardsFor(cat.key).length">
@@ -209,7 +210,7 @@
       <div class="sugg-more-heading">
         <h2 id="sugg-more-title">{{ moreCategory.label }}</h2>
         <span class="sugg-more-total" *ngIf="moreTotal">
-          {{ moreTotal }} card{{ moreTotal === 1 ? '' : 's'
+          {{ moreTotal | number }} card{{ moreTotal === 1 ? '' : 's'
           }}<ng-container *ngIf="scoringInFlight"> · scoring…</ng-container>
         </span>
       </div>

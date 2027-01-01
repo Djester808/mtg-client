@@ -730,7 +730,11 @@ describe('Forum detail report, hide and block (MtgEngine#139)', () => {
 });
 
 describe('Forum detail public rows', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  // One spec here clicks through the layouts, which a visitor keeps on the device.
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem('pref.guest.display');
+  });
 
   it('does not offer grouping by acquisition month, which a published deck does not carry', async () => {
     const { component } = await setup();

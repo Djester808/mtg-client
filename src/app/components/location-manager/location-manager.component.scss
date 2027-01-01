@@ -1,5 +1,6 @@
 @use '../../../styles/dialog' as *;
 @use '../../../styles/controls' as *;
+@use '../../../styles/form-controls' as *;
 @use '../location-select/location-sheet' as *;
 
 :host {
@@ -15,6 +16,10 @@
   }
   .lm-lead {
     margin-top: 14px;
+  }
+  .lm-find {
+    flex: none;
+    margin: 14px 16px 8px;
   }
   .lm-lead + .lm-find {
     margin-top: 8px;
@@ -69,9 +74,10 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    // A name's width on a desktop, the line on a phone (MtgEngine#889).
     input {
+      @include field-size(260px);
       margin: 0;
-      width: 100%;
     }
     .lm-problem {
       margin: 0;
@@ -80,6 +86,7 @@
   }
   .lm-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
   }

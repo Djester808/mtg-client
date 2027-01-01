@@ -1,3 +1,4 @@
+import { formatCount } from '../utils/format-count';
 import { CardFinish, CollectionCardDto } from './collection.models';
 
 /**
@@ -74,7 +75,7 @@ export function addableFinishes(
 /** ["2 regular", "1 foil", "2 etched"]: one part per owned finish, in registry order. */
 export function finishSplitParts(row: FinishCounts): string[] {
   return CARD_FINISHES.filter((f) => finishQuantity(row, f.value) > 0).map(
-    (f) => `${finishQuantity(row, f.value)} ${f.short}`,
+    (f) => `${formatCount(finishQuantity(row, f.value))} ${f.short}`,
   );
 }
 

@@ -98,43 +98,51 @@
               ></app-tile-menu>
             </div>
             <!-- Name or rename input -->
-            <h2 class="col-name" *ngIf="renamingColId !== col.id">
-              <a
-                class="col-link"
-                [routerLink]="['/collection', col.id]"
-                [attr.aria-disabled]="deleting().has(col.id) || null"
-                [attr.tabindex]="deleting().has(col.id) ? -1 : null"
-                >{{ col.name }}</a
+            <!-- The name keeps its room while the field stands in its place: nothing moves. -->
+            <div class="col-name-slot" [class.is-renaming]="renamingColId === col.id">
+              <h2 class="col-name" #nameEl>
+                <a
+                  class="col-link"
+                  [routerLink]="['/collection', col.id]"
+                  [attr.aria-disabled]="deleting().has(col.id) || null"
+                  [attr.tabindex]="deleting().has(col.id) ? -1 : null"
+                  >{{ col.name }}</a
+                >
+              </h2>
+              <div
+                class="col-rename"
+                *ngIf="renamingColId === col.id"
+                [style.--name-h.px]="nameEl.getBoundingClientRect().height"
               >
-            </h2>
-            <input
-              *ngIf="renamingColId === col.id"
-              class="rename-input"
-              aria-label="Collection name"
-              [(ngModel)]="renameDraft"
-              [maxlength]="limits.name"
-              [readonly]="rename.busy"
-              [attr.aria-invalid]="rename.error ? true : null"
-              [attr.aria-describedby]="rename.error ? 'col-rename-error' : null"
-              (click)="$event.stopPropagation()"
-              (keydown.enter)="$event.preventDefault(); commitRename(col)"
-              (keydown.escape)="cancelRename()"
-              (blur)="commitRename(col, $event.relatedTarget === null, true)"
-              autofocus
-            />
-            <app-save-status
-              *ngIf="renamingColId === col.id"
-              errorId="col-rename-error"
-              [busyText]="rename.busy ? 'Saving…' : ''"
-              [error]="rename.error"
-            />
-            <p class="col-desc" *ngIf="col.description && renamingColId !== col.id">
+                <input
+                  class="rename-input"
+                  aria-label="Collection name"
+                  [ngModel]="renameDraft"
+                  (ngModelChange)="renameDraft = $event; rename.reset()"
+                  [maxlength]="limits.name"
+                  [readonly]="rename.busy"
+                  [attr.aria-invalid]="rename.error ? true : null"
+                  [attr.aria-describedby]="rename.error ? 'col-rename-error' : null"
+                  (click)="$event.stopPropagation()"
+                  (keydown.enter)="$event.preventDefault(); commitRename(col)"
+                  (keydown.escape)="cancelRename()"
+                  (blur)="commitRename(col, $event.relatedTarget === null, true)"
+                  autofocus
+                />
+                <app-save-status
+                  errorId="col-rename-error"
+                  [busyText]="rename.busy ? 'Saving…' : ''"
+                  [error]="rename.error"
+                />
+              </div>
+            </div>
+            <p class="col-desc" *ngIf="col.description">
               {{ col.description }}
             </p>
 
             <div class="col-meta">
               <span class="card-count" *ngIf="!deleting().has(col.id); else deletingNote"
-                >{{ col.cardCount }} card{{ col.cardCount !== 1 ? 's' : '' }}</span
+                >{{ col.cardCount | number }} card{{ col.cardCount !== 1 ? 's' : '' }}</span
               >
               <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
             </div>
@@ -195,8 +203,8 @@
             class="form-input form-textarea"
             formControlName="description"
             [maxlength]="limits.description"
-            placeholder="What's in this collection?"
-            rows="3"
+            placeholder="e.g. Cards I will trade"
+            rows="2"
             [readonly]="create.busy"
             aria-describedby="create-collection-desc-limit"
           ></textarea>

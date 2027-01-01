@@ -1,10 +1,13 @@
 import { TemplateRef } from '@angular/core';
+import { formatCount } from '../../utils/format-count';
 import { InsightCard } from '../../components/insight-cards/insight-cards.component';
 import {
   CARD_TYPES,
   COLOR_CHIPS,
   RARITY_CHIPS,
 } from '../../components/filter-chips/filter-chip-sets';
+import { colorChoice } from '../../components/collection-insights/chart-actions';
+import { PriceGrouping, priceCard } from './price-card';
 import { markText } from '../../components/stats-chart/chart-mark';
 import { CardFilters } from '../../models/card-filters';
 import {
@@ -21,6 +24,7 @@ export function deckCards(
   prices: boolean,
   balance: Body,
   tokens: Body,
+  grouping: PriceGrouping,
 ): InsightCard[] {
   const cards: InsightCard[] = [];
   const add = (
@@ -68,24 +72,24 @@ export function deckCards(
       ),
     ],
   );
+  if (prices && s.total) {
+    const price = priceCard(grouping, s.unpriced);
+    // A map of one group compares nothing. It stays where it says how many cards have no price.
+    if (price.tiles?.points.length !== 1 || s.unpriced) cards.push(price);
+  }
   if (prices && s.mostValuable.length)
     add(
       'mostValuable',
       'Most valuable',
       ['art', 'bars', 'table'],
       [displayChart('Most valuable', { money: true }, s.mostValuable, s.total)],
-      {
-        artRows: true,
-        note: s.unpriced
-          ? `${s.unpriced} ${s.unpriced === 1 ? 'card has' : 'cards have'} no price.`
-          : undefined,
-      },
+      { artRows: true },
     );
   const subtypes: InsightChart[] = [];
   const group = (name: string, rows: { name: string; count: number }[], total: number) => {
     if (rows.length)
       subtypes.push({
-        title: name + (total > 5 ? ' · top 5 of ' + total : ''),
+        title: name + (total > 5 ? ' · top 5 of ' + formatCount(total) : ''),
         points: rows.slice(0, 5).map((r) => ({ label: r.name, value: r.count })),
       });
   };
@@ -112,7 +116,7 @@ function balanceRows(s: DeckStats) {
     const sum = values.reduce((n, p) => n + p.count, 0);
     return (code: string) => {
       const count = values.find((p) => p.color === code)?.count ?? 0;
-      return { count, share: markText('', count, sum).shareText };
+      return { count, share: count ? markText('', count, sum).shareText : '' };
     };
   };
   const needed = amounts(s.manaPips);
@@ -142,7 +146,9 @@ export function balanceCard(s: DeckStats, kept: ReadonlySet<string>) {
       label: p.label,
       value: p[side].count,
       color: p.color,
-      name: `${p.label}, ${p[side].count} ${side}, ${p[side].share}`,
+      name: [`${p.label}, ${formatCount(p[side].count)} ${side}`, p[side].share]
+        .filter(Boolean)
+        .join(', '),
     }));
   const needed = ring('needed');
   const made = ring('made');
@@ -171,9 +177,17 @@ export function balanceCard(s: DeckStats, kept: ReadonlySet<string>) {
 }
 
 /** Only filters the deck bar offers. A mana source alone says nothing about a card's cost. */
-export function deckChoice(f: CardFilters, section: InsightChart, p: InsightPoint) {
+export function deckChoice(
+  f: CardFilters,
+  section: Pick<InsightChart, 'title'>,
+  p: InsightPoint,
+): { active: boolean; toggle: () => void } | undefined {
+  // A price group stands for the filter another chart offers.
+  if (p.group) return deckChoice(f, p.group, { label: p.group.label, value: p.value });
   const label = p.label;
   switch (section.title) {
+    case 'Price color':
+      return colorChoice(f, COLOR_CHIPS.find((c) => c.title === label)!.code);
     case 'Mana curve':
       return {
         active: f.activeAsSet(f.cmc).has(label),

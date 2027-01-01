@@ -114,6 +114,24 @@ describe('LocationManagerComponent', () => {
     http.expectNone({ method: 'PUT' });
   });
 
+  it('drops what was wrong with a new name when the name changes', () => {
+    open([{ id: 'b', name: 'Box 3' }]);
+    press('Rename Box 3');
+    const field = () => q<HTMLInputElement>('.lm-rename input')!;
+    field().value = '   ';
+    q<HTMLFormElement>('.lm-rename')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+    expect(q('#lm-problem i.bi-exclamation-circle')).not.toBeNull();
+
+    field().value = 'Box 4';
+    field().dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(q('#lm-problem')).toBeNull();
+    expect(field().getAttribute('aria-invalid')).toBeNull();
+    expect(field().value).toBe('Box 4');
+  });
+
   it('says how many cards lose the location, then deletes it and tells the page', async () => {
     open([
       { id: 'a', name: 'Binder' },
@@ -139,7 +157,7 @@ describe('LocationManagerComponent', () => {
     expect(removed).toEqual(['b']);
     expect(q('.confirm-lead')).toBeNull();
     expect(q('.lm-status')?.textContent?.trim()).toBe('Deleted Box 3.');
-    expect(document.activeElement?.classList.contains('lm-find')).toBeTrue();
+    expect(document.activeElement).toBe(q('.lm-find input'));
   });
 
   it('keeps the location when the delete is cancelled', () => {
@@ -190,7 +208,7 @@ describe('LocationManagerComponent', () => {
       { id: 'b', name: 'Red box' },
       { id: 'c', name: 'Blue BOX' },
     ]);
-    const find = q<HTMLInputElement>('.lm-find')!;
+    const find = q<HTMLInputElement>('.lm-find input')!;
     find.value = 'box';
     find.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -379,7 +397,7 @@ describe('LocationManagerComponent — busy, failure and session', () => {
 
   it('finds with the spaces around the words ignored', () => {
     open([{ id: 'a', name: 'Binder' }, box]);
-    const find = q<HTMLInputElement>('.lm-find')!;
+    const find = q<HTMLInputElement>('.lm-find input')!;
     find.value = '  box ';
     find.dispatchEvent(new Event('input'));
     fixture.detectChanges();

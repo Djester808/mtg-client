@@ -767,17 +767,17 @@ describe('Collection import sheet', () => {
     expect(counts()).toContain('M11 #149 · DE · Main deck');
     expect(counts()).not.toMatch(/· (main|side)\b/);
     expect(counts()).toContain('After · 5 copies (5 etched)');
-    expect(counts()).toContain('After · 10001 copies');
+    expect(counts()).toContain('After · 10,001 copies');
     sheet.choose(row, 'm11');
     fixture.detectChanges();
     expect(counts()).toContain('9,999');
-    expect(counts()).not.toContain('After · 10002');
-    expect(button('Import 10008 cards')?.disabled).toBeTrue();
+    expect(counts()).not.toContain('After · 10,002');
+    expect(button('Import 10,008 cards')?.disabled).toBeTrue();
     sheet.commit();
     http.expectNone('/api/collections/c1/import');
     sheet.skip(row);
     fixture.detectChanges();
-    expect(button('Import 10007 cards')?.disabled).toBeFalse();
+    expect(button('Import 10,007 cards')?.disabled).toBeFalse();
   });
 
   // The Mass Entry round trip (MtgEngine#416): 4 nonfoil and 2 foil come back as 6 nonfoil, which
