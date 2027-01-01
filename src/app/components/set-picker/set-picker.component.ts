@@ -1,5 +1,8 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
+  OnChanges,
+  OnDestroy,
   Component,
   ElementRef,
   EventEmitter,
@@ -30,7 +33,7 @@ import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-men
   styleUrls: ['./set-picker.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SetPickerComponent {
+export class SetPickerComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() sets: SetSummaryDto[] = [];
   /** The chosen set's code, in any case. */
   @Input() value: string | null = null;
