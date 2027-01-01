@@ -158,13 +158,16 @@ test('a deck keeps its filters and search over a reload', async ({ page }) => {
   await openScreen(page, page.context(), 'decks');
   await page.locator('a[href^="/deck/"]:not([href="/deck/build"])').first().click();
   await expect(page.locator('.filters-trigger:visible').first()).toBeVisible();
+  // A search alone draws no chip on a deck: the field shows it and the number counts it.
+  const count = trigger(page).locator('.badge-count');
   await search(page).fill('a');
-  await expect(tokens(page)).toHaveCount(1);
+  await expect(count).toHaveText('1');
 
   await reload(page, '.filters-trigger:visible');
 
   await expect(search(page)).toHaveValue('a');
-  await expect(tokens(page)).toHaveCount(1);
+  await expect(count).toHaveText('1');
+  await expect(tokens(page)).toHaveCount(0);
   await capture(page, 'kept-deck-after-reload');
 });
 

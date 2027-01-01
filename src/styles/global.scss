@@ -3583,6 +3583,9 @@ app-deck-detail {
   @supports (grid-template-rows: subgrid) {
     .groups-list.is-visual:not(.is-vert) .cmc-group {
       display: grid;
+      // One column no wider than the stack: left to size itself it grows to whatever a
+      // picture still on its way puts there, and the cards jump (MtgEngine#1159).
+      grid-template-columns: minmax(0, 1fr);
       grid-row: span 2;
       grid-template-rows: subgrid;
       row-gap: 0;

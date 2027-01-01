@@ -37,9 +37,11 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   i {
     display: inline;
   }
+  --count-x: calc(var(--badge, 1.55em) / 2 + 3px);
+  --count-y: 0px;
   .badge-count {
-    min-width: 1.55em;
-    min-height: 1.55em;
+    min-width: var(--badge, 1.55em);
+    min-height: var(--badge, 1.55em);
     border-radius: 50%;
   }
 }
@@ -49,6 +51,8 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   i {
     display: none;
   }
+  --count-x: 0px;
+  --count-y: calc(0.55em + 3px);
   .badge-count {
     min-height: 1.1em;
     min-width: 1.1em;
@@ -84,6 +88,33 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   color: white;
   background: var(--accent);
 }
+// The deck's badge stands at rest too, so it stays within the control's own height: at
+// 1.55em it made Filters taller than View at 200% text. Two digits widen it into a pill.
+// The line is View's, so the two words stand level.
+.filters-face.deck-face {
+  --badge: 1.2em;
+  line-height: 1.2;
+  .badge-count {
+    line-height: 1;
+    padding-inline: 0.25em;
+    border-radius: 1em;
+  }
+}
+// And it is as tall as View beside it, whose two-part label can stand a pixel higher.
+.filters-trigger:has(> .deck-face) {
+  align-self: stretch;
+}
+// Reserve the actual badge even at rest. Move half its space (including
+// the gap) ahead of the idle label to centre it without rounding two halves.
+.filters-face.reserve-count {
+  padding-inline-start: var(--count-x);
+  padding-block-start: var(--count-y);
+  .badge-count {
+    visibility: hidden;
+    margin-inline-start: calc(-1 * var(--count-x));
+    margin-block-start: calc(-1 * var(--count-y));
+  }
+}
 // The narrow bar, in ch so it follows the system font's width (see collection-view): where
 // Filters, View and Select share one row, the bar's width decides for all three.
 @container cgf (max-width: 37ch) {
@@ -106,6 +137,16 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
 @container cgf-cell (max-width: calc(2.55em + 5.5ch + 11.98px)) {
   .filters-face {
     @include filters-narrow;
+  }
+}
+// The deck keeps the badge's room before there is a count, so a second line would stand there
+// at rest too and push the board down. Where the word and the badge fit side by side (the badge
+// at its small size, one 6 px gap), they do.
+@container cgf-cell (min-width: calc(1.1em + 5.5ch + 6px)) and (max-width: calc(2.55em + 5.5ch + 11.98px)) {
+  .filters-face.deck-face {
+    flex-direction: row;
+    --count-x: calc(0.55em + 3px);
+    --count-y: 0px;
   }
 }
 
@@ -437,6 +478,34 @@ button[aria-disabled='true'] {
   gap: 8px;
   min-width: 0;
   align-items: flex-start;
+}
+// The final track is spare space after View. Out of flow so even a long
+// pasted query cannot size a track. Measure hidden labels at their natural width.
+.filter-tokens.deck-tokens {
+  display: var(--deck-tokens, none);
+  position: absolute;
+  grid-area: 1 / -2 / 2 / -1;
+  inset: 0 0 0 var(--deck-token-gap, 8px);
+  overflow: clip;
+  overflow-clip-margin: 4px;
+
+  button {
+    @include ctl-wrap;
+    width: max-content;
+    max-width: none;
+    white-space: nowrap;
+    animation: none;
+  }
+  .filter-token span {
+    white-space: nowrap;
+  }
+  // The chip of the only filter already clears it: no Clear all beside it.
+  &.single .filter-token:not(.is-spare) ~ .clear,
+  button.is-spare {
+    visibility: hidden;
+    position: absolute;
+    right: 0;
+  }
 }
 // The open panel lies over this row and repeats what is in it, with a Clear all of its own.
 // Whatever it did not cover showed cut off (MtgEngine#1014). The row keeps its room, so the

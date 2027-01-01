@@ -100,7 +100,8 @@ test('the deck bar suggests from the open board and counts what it shows', async
   // As on the collection: the count is in the panel's header, not under the bar.
   await expect(page.getByText(/^Showing/)).toHaveCount(0);
   await capture(page, 'deck-search-token');
-  await page.getByRole('button', { name: 'Remove Search: spell' }).click();
+  await page.locator('app-binder-search').getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toHaveValue('');
   await page.getByRole('radio', { name: /Side/ }).click();
   await search.fill('s');
   await expect(suggestions).toHaveText([/Sideboard Serpent/]);
@@ -129,8 +130,10 @@ test('Filters offers what differs, filters by ownership and rules, and returns f
   await panel.getByRole('button', { name: 'Done' }).click();
   await expect(filters).toBeFocused();
   await expect(filters).toHaveText(/1$/);
-  await expect(page.getByRole('button', { name: 'Remove Breaks a rule' })).toBeVisible();
-  await page.getByRole('button', { name: 'Clear all', exact: true }).click();
+  await filters.click();
+  await expect(panel.getByRole('switch', { name: 'Only cards that break a rule' })).toBeChecked();
+  await panel.getByRole('button', { name: 'Clear all filters' }).click();
+  await panel.getByRole('button', { name: 'Done' }).click();
   // The visual view draws a card per copy.
   await expect(page.locator('.visual-card')).toHaveCount(17);
 

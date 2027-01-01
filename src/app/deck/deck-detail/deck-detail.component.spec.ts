@@ -3993,6 +3993,20 @@ describe('DeckDetailComponent — View panel', () => {
   const trigger = (el: HTMLElement) =>
     el.querySelector('app-collection-view .view-trigger')!.getAttribute('aria-label')!;
 
+  it('sizes stacks from the open board before filtering and follows regrouping', async () => {
+    const { component, fixture, deck, el } = await page({ deckLayout: 'stacks', deckGroup: 'cmc' });
+    component.filters.query = 'Ant';
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    const count = () =>
+      el.querySelector<HTMLElement>('.groups-list')!.style.getPropertyValue('--group-count');
+    expect(el.querySelectorAll('.cmc-group').length).toBe(1);
+    expect(count()).toBe('3');
+    component.setSortMode('type', deck);
+    fixture.detectChanges();
+    expect(count()).toBe('1');
+  });
+
   it('replaces the old View controls with the four layouts', async () => {
     const { el } = await page();
     const layouts = el.querySelectorAll('app-collection-view [aria-label="Layout"] [role="radio"]');
