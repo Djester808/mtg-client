@@ -214,6 +214,8 @@
   [facetTrail] {
     flex: none;
     width: 100%;
+    // Under centred rows the set stands centred too.
+    justify-content: center;
   }
 }
 

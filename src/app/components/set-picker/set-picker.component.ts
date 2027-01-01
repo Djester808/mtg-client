@@ -8,8 +8,8 @@ import {
   EventEmitter,
   HostBinding,
   Input,
+  NgZone,
   Output,
-  SimpleChanges,
   ViewChild,
   inject,
   signal,
@@ -20,6 +20,20 @@ import { largeText } from '../../shared/large-text';
 import { setOption } from '../collection-filters/filter-rows';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
+
+/** Whether a word is on two lines. A break after a hyphen or a slash splits none. */
+function splitsAWord(label: HTMLElement): boolean {
+  const range = document.createRange();
+  return Array.from(label.childNodes)
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .some((node) =>
+      Array.from(node.textContent!.matchAll(/[^\s\-–—/]+/g)).some((word) => {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size > 1;
+      }),
+    );
+}
 
 /**
  * The set picker of the card searches: the shared dropdown, with each set's symbol and card
@@ -52,9 +66,13 @@ export class SetPickerComponent implements OnChanges, AfterViewInit, OnDestroy {
   private readonly phone = inject(BreakpointsService).isPhone;
   private readonly large = largeText();
   private readonly tooLong = signal(false);
+  private readonly zone = inject(NgZone);
   private observer?: ResizeObserver;
   private frame = 0;
-  private width = 0;
+  /** The window width and text size the name was last judged at. */
+  private room = '';
+  /** The value and name `tooLong` speaks of: a new list with the same set keeps it. */
+  private judged = '';
 
   /** Build's field stays as wide as its code. */
   @HostBinding('class.code-only') get narrow(): boolean {
@@ -119,17 +137,19 @@ export class SetPickerComponent implements OnChanges, AfterViewInit, OnDestroy {
     return this.short ? option : { ...option, buttonLabel: name || option.buttonLabel };
   }
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['value'] || changes['sets']) this.tooLong.set(false);
+  ngOnChanges(): void {
+    const judged = `${this.value} ${this.find()?.name}`;
+    if (judged === this.judged) return;
+    this.judged = judged;
+    this.tooLong.set(false);
+    // A new name in a box of the same size tells the observer nothing.
+    this.fitSoon();
   }
 
   ngAfterViewInit(): void {
-    const label = this.host.nativeElement.querySelector<HTMLElement>('.asm-label')!;
-    this.observer = new ResizeObserver(() => {
-      cancelAnimationFrame(this.frame);
-      this.frame = requestAnimationFrame(() => this.fit(label));
-    });
-    this.observer.observe(label);
+    this.observer = new ResizeObserver(() => this.fitSoon());
+    this.observer.observe(this.label()!);
+    this.fitSoon();
   }
 
   ngOnDestroy(): void {
@@ -137,17 +157,37 @@ export class SetPickerComponent implements OnChanges, AfterViewInit, OnDestroy {
     cancelAnimationFrame(this.frame);
   }
 
-  private fit(label: HTMLElement): void {
-    // Another width gives the name another try.
-    if (this.width !== window.innerWidth) {
-      this.width = window.innerWidth;
+  private label(): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>('.asm-label');
+  }
+
+  private fitSoon(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => this.fit());
+  }
+
+  /** Neither the observer nor the frame runs in Angular's zone, so a verdict enters it. */
+  private judge(tooLong: boolean): void {
+    if (tooLong !== this.tooLong()) this.zone.run(() => this.tooLong.set(tooLong));
+  }
+
+  private fit(): void {
+    const label = this.label();
+    if (!label) return;
+    const style = getComputedStyle(label);
+    // Another width or text size gives the name another try.
+    const room = `${window.innerWidth} ${style.getPropertyValue('--text-scale')}`;
+    if (room !== this.room) {
+      this.room = room;
       if (this.tooLong()) {
-        this.tooLong.set(false);
+        this.judge(false);
+        this.fitSoon();
         return;
       }
     }
-    const lines = label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight);
-    if (this.value && Math.round(lines) > 3) this.tooLong.set(true);
+    if (!this.value || this.short) return;
+    const lines = Math.round(label.offsetHeight / parseFloat(style.lineHeight));
+    if (lines > 3 || splitsAWord(label)) this.judge(true);
   }
 
   choose(code: string): void {

@@ -373,8 +373,9 @@ app-search-clear {
     text-transform: none;
   }
 
-  // Make room for both the failed page message and its action in the results scroller.
-  html[data-large-text] :host .search-shell:has(.results-scroll app-load-error) .search-hint {
+  // With results on screen the hint has said its piece, and they need the room. Hiding it
+  // only for a failed page brought it back after Try again and moved the reader.
+  html[data-large-text] :host .search-shell:has(.results-scroll) .search-hint {
     display: none;
   }
 
