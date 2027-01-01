@@ -91,11 +91,14 @@ describe('Insights set areas', () => {
   for (const [size, lengths] of [
     [1, [1]],
     [2, [2, 2]],
-    // The last of each is the stacked map: the leader over the rest.
-    [9, [9, 8, 7, 6, 5, 4, 3, 2, 2]],
-    [30, [9, 8, 7, 6, 5, 4, 3, 2, 2]],
+    // The last of each is the stacked map: four rows at most.
+    [3, [3, 3]],
+    [4, [4, 4]],
+    [5, [5, 4, 4]],
+    [9, [9, 8, 7, 6, 5, 4, 4]],
+    [30, [9, 8, 7, 6, 5, 4, 4]],
   ] as const) {
-    it('folds ' + size + ' money groups into a rest of two or more, nine tiles at most', () => {
+    it('folds ' + size + ' money groups, never to fewer than three beside the rest', () => {
       const points = Array.from({ length: size }, (_, i) => ({
         ...p('G' + i, size - i),
         key: 'G' + i,
@@ -111,8 +114,8 @@ describe('Insights set areas', () => {
       const model = { bars: false, total: 1, tailCount: 0, points, rest };
       const layouts = setLayouts(model, 1);
       expect(layouts.map((l) => l.length)).toEqual([...lengths]);
-      // Two groups have nothing to fold: their maps hold the two themselves.
-      for (const layout of size > 2 ? layouts.slice(points.length > 9 ? 0 : 1) : []) {
+      // Up to four groups have nothing to fold: their maps hold the groups themselves.
+      for (const layout of size > 4 ? layouts.slice(points.length > 9 ? 0 : 1) : []) {
         const last = layout[layout.length - 1];
         expect(last.label).toBe('Rest');
         expect(last.value).toBe(size - layout.length + 1);
@@ -129,20 +132,63 @@ describe('Insights set areas', () => {
     }));
     const rest = () => ({ ...p('Rest', 46), key: 'Rest', tail: true, name: '' });
     const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
-    expect(layouts.map((l) => l.map((t) => t.label))).toEqual([['G0', 'G1', 'G2']]);
+    expect(layouts.map((l) => l.map((t) => t.label))).toEqual([
+      ['G0', 'G1', 'G2'],
+      ['G0', 'G1', 'G2'],
+    ]);
   });
 
-  it('offers a last money map with the leader across the whole width', () => {
-    const points = [40, 13, 12, 11].map((value, i) => ({
+  it('stacks three money groups, each across the whole width, as the last map', () => {
+    const points = [97, 2, 1].map((value, i) => ({
       ...p('G' + i, value),
       key: 'G' + i,
       tail: false,
       name: 'G' + i,
     }));
-    const rest = () => ({ ...p('Rest', 25), key: 'Rest', tail: true, name: '' });
-    const layouts = setLayouts({ bars: false, total: 1, tailCount: 0, points, rest }, 1);
-    const [leader, others] = layouts[layouts.length - 1];
-    expect([leader.label, leader.w, others.label, others.w]).toEqual(['G0', 100, 'Rest', 100]);
+    const rest = () => ({ ...p('Rest', 3), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const stacked = layouts[layouts.length - 1];
+    expect(stacked.map((t) => [t.label, t.w])).toEqual([
+      ['G0', 100],
+      ['G1', 100],
+      ['G2', 100],
+    ]);
+    // The small ones keep the height the lower tile of two has: room for a name and its amount.
+    for (const lower of stacked.slice(1)) expect(lower.h / stacked[0].h).toBeCloseTo(0.45, 9);
+  });
+
+  it('offers a last money map of three groups and the rest, each across the whole width', () => {
+    const points = [69, 11, 7, 7, 6].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 13), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const rows = layouts[layouts.length - 1];
+    expect(rows.map((t) => [t.label, t.w])).toEqual([
+      ['G0', 100],
+      ['G1', 100],
+      ['G2', 100],
+      ['Rest', 100],
+    ]);
+    // Four rows are thinner than two: at 0.6 of the leader's each holds a name and its amount.
+    for (const row of rows.slice(1)) expect(row.h / rows[0].h).toBeCloseTo(0.6, 9);
+  });
+
+  it('keeps a large rest no taller than the leader, so that it does not squeeze the rows', () => {
+    const points = [40, 13, 12, 11, 10].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 63), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const rows = layouts[layouts.length - 1];
+    expect(rows[3].label).toBe('Rest');
+    expect(rows[3].h).toBeCloseTo(rows[0].h, 9);
   });
 
   it('stacks two money groups with the lower one high enough for its words', () => {

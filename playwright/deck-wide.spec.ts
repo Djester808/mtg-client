@@ -317,6 +317,41 @@ test('a card the keyboard reaches under the wide drawer brings it back to narrow
   await expect(page.locator(button)).toHaveAccessibleName('Wide panel');
 });
 
+test('a press on a tile partly under the narrow drawer is not lost to a pan', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await start(page, context);
+  const writes: string[] = [];
+  await page.route('**/api/decks/*/cards**', (r) => {
+    if (r.request().method() !== 'GET') writes.push(r.request().method());
+    return r.fulfill({ status: 204 });
+  });
+  // The last tile of the last stack, panned so its plus button straddles the drawer's edge.
+  const tile = page.locator('.groups-list .visual-card:last-child').last();
+  const plus = tile.getByRole('button', { name: /^Add one / });
+  await tile.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await tile.hover({ position: { x: 20, y: 20 } });
+  await settleLayout(page);
+  const edge = (await page.locator(drawer).boundingBox())!.x;
+  const board = page.locator('.groups-area');
+  const at = (await plus.boundingBox())!;
+  await board.evaluate((e, by) => (e.scrollLeft += by), at.x + at.width / 2 - (edge - 4));
+  await settleLayout(page);
+  const button = (await plus.boundingBox())!;
+  expect(button.x + button.width, 'the button reaches under the drawer').toBeGreaterThan(edge);
+  expect(button.x, 'and part of it is free to press').toBeLessThan(edge - 6);
+  const scroll = () => board.evaluate((e) => e.scrollLeft);
+  const before = await scroll();
+  await page.mouse.move(edge - 5, button.y + button.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(100);
+  expect(await scroll(), 'the board holds still while the button is held').toBe(before);
+  await page.mouse.up();
+  await expect.poll(() => writes.length).toBeGreaterThan(0);
+});
+
 test('with reduced motion the drawer only fades', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
   await page.emulateMedia({ reducedMotion: 'reduce' });

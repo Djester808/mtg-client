@@ -72,7 +72,11 @@ export function deckCards(
       ),
     ],
   );
-  if (prices && s.total) cards.push(priceCard(grouping, s.unpriced));
+  if (prices && s.total) {
+    const price = priceCard(grouping, s.unpriced);
+    // A map of one group compares nothing. It stays where it says how many cards have no price.
+    if (price.tiles?.points.length !== 1 || s.unpriced) cards.push(price);
+  }
   if (prices && s.mostValuable.length)
     add(
       'mostValuable',
@@ -112,7 +116,7 @@ function balanceRows(s: DeckStats) {
     const sum = values.reduce((n, p) => n + p.count, 0);
     return (code: string) => {
       const count = values.find((p) => p.color === code)?.count ?? 0;
-      return { count, share: markText('', count, sum).shareText };
+      return { count, share: count ? markText('', count, sum).shareText : '' };
     };
   };
   const needed = amounts(s.manaPips);
@@ -142,7 +146,9 @@ export function balanceCard(s: DeckStats, kept: ReadonlySet<string>) {
       label: p.label,
       value: p[side].count,
       color: p.color,
-      name: `${p.label}, ${formatCount(p[side].count)} ${side}, ${p[side].share}`,
+      name: [`${p.label}, ${formatCount(p[side].count)} ${side}`, p[side].share]
+        .filter(Boolean)
+        .join(', '),
     }));
   const needed = ring('needed');
   const made = ring('made');

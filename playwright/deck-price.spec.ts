@@ -166,8 +166,9 @@ for (const face of ['system', 'dejavu'] as const)
           await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
           for (const view of ['Tiles', 'Bars', 'Table']) {
             const at = where + ' ' + view;
-            // In a wide face "Subtype number 0" is wider than the whole card at 320px, 200% text.
-            const narrow = view === 'Tiles' && name === 'many' && /^320 .* 200%/.test(where);
+            // In a wide face a long subtype name, such as "Subtype number 10", is wider than the
+            // whole card at 320px and 667x375 at 200% text: no map may leave its group out.
+            const narrow = view === 'Tiles' && name === 'many' && /^(320|667) .* 200%/.test(where);
             if (narrow && (await wideFace(page))) {
               await barsInstead(page, at);
               await capture(page, `price-${name}-${face}-narrow-${where.replace(/\W+/g, '-')}`);
@@ -529,14 +530,13 @@ for (const [deck, rows] of Object.entries(lopsided))
         await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
         await capture(page, `price-lopsided-${deck.replace(' ', '-')}-${face}-${scale}`);
         const where = `${face} ${scale * 100}%`;
-        // Three groups never fold: a map that cannot name them all gives way to Bars, as all do at
-        // 200% text on a phone. Elsewhere it depends on the face and the width.
-        const three = deck === 'three groups';
-        const phoneLarge = scale === 2 && info.project.name === 'se-375';
-        if (three && (phoneLarge || !(await page.locator(tiles).count())))
-          await barsInstead(page, where);
+        // Neither deck folds, and two groups are always tiles. Three at 200% may give way to Bars
+        // where a map cannot name them all, which depends on the face and the width.
+        await settleLayout(page);
+        const bars = rows.length > 2 && scale === 2 && !(await page.locator(tiles).count());
+        if (bars) await barsInstead(page, where);
         else {
-          await expect.poll(() => page.locator(tiles).count(), where).toBeGreaterThan(1);
+          await expect(page.locator(tiles), where).toHaveCount(rows.length);
           await wholeWords(page, where);
         }
       }
