@@ -132,12 +132,11 @@ $cp-pad-x: 18px;
   @include cp-art-within(22dvh);
 }
 
-// A phone on its side: the search scrolls away with the results, under the title, and the
-// buttons stay at the foot, so a whole choice fits between them.
+// A phone on its side: the search scrolls away with the results, under the title, so a whole
+// choice fits the panel.
 @include short-landscape {
-  // A focused choice scrolls clear of the title and the buttons.
   .cp-modal {
-    scroll-padding-block: 60px calc(var(--ctl-h) + 32px);
+    scroll-padding-top: 60px;
   }
 
   .cp-body {
@@ -146,14 +145,22 @@ $cp-pad-x: 18px;
     overflow: visible;
   }
 
-  .cp-footer {
-    position: sticky;
-    bottom: 0;
-    z-index: layers.local(1);
-    background: var(--bg-deep);
-  }
-
   @include cp-art-within(29dvh);
+
+  // The buttons stay at the foot too. Not with the keyboard up as well: they would leave no
+  // room for a choice, so there they follow the results.
+  @media (min-height: #{$bp-short * 0.5}) {
+    .cp-modal {
+      scroll-padding-bottom: calc(var(--ctl-h) + 32px);
+    }
+
+    .cp-footer {
+      position: sticky;
+      bottom: 0;
+      z-index: layers.local(1);
+      background: var(--bg-deep);
+    }
+  }
 }
 
 .cp-thumb {
