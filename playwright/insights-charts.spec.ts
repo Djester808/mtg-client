@@ -14,8 +14,12 @@ import {
   noHorizontalScroll,
   noClippedControls,
   settleLayout,
+  openRoute,
+  routeFixtures,
 } from './support/kit';
 import binder from './fixtures/collection-detail.json';
+import deckFixture from './fixtures/deck-detail.json';
+import { openInsights, DECK_READY } from './support/deck-page';
 
 import { open, sections, point, scope, artCards, spaced, unbroken } from './support/insights';
 const widths = [375, 768, { width: 1280, height: 800 }, 1440, 1920];
@@ -95,6 +99,36 @@ test('desktop cards align, use the available height and keep hover text off head
     expect(tip.top, selector).toBeGreaterThanOrEqual(heading);
     await page.keyboard.press('Escape');
     await expect(panel.getByRole('tooltip')).toHaveCount(0);
+  }
+
+  // The deck's two rings answer a hover with a hint of their own.
+  const deck = structuredClone(deckFixture);
+  Object.assign(deck.cards[0].cardDetails, { manaCost: '{R}', producedMana: ['G'] });
+  await routeFixtures(page);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  await openRoute(page, page.context(), {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await openInsights(page);
+  const balance = page.locator('app-deck-insights [data-section="colorBalance"]');
+  await balance.locator('.pc-wrap').scrollIntoViewIfNeeded();
+  const drawing = (await balance.locator('.pc-wrap svg').boundingBox())!;
+  for (const radius of [76, 48]) {
+    // The top of each ring, just past where its first slice starts.
+    await page.mouse.move(
+      drawing.x + drawing.width / 2 + 4,
+      drawing.y + (drawing.height * (90 - radius)) / 180,
+    );
+    // The drawing is for the eye only, so its hint has no place in the accessibility tree.
+    const hint = balance.locator('[role=tooltip]');
+    const tip = (await hint.boundingBox())!;
+    const title = (await balance.locator('h3').boundingBox())!;
+    expect(tip.y, 'ring ' + radius).toBeGreaterThanOrEqual(title.y + title.height);
+    await page.mouse.move(0, 0);
+    await expect(hint).toHaveCount(0);
   }
 });
 
