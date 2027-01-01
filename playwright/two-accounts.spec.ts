@@ -232,3 +232,46 @@ test('one account in two tabs signs out of both', async ({ page, context }, info
   await expect(second).toHaveURL(/\/login/);
   await second.close();
 });
+
+test('a renewal that answers after Sign Out does not sign the page in again', async ({
+  page,
+  context,
+}, info) => {
+  const server = await firstTab(page, context);
+  const second = await secondTab(context, server);
+  server.expired.add(fixtureToken(A));
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  let asked = 0;
+  // Registered last, so it runs first: the answer waits, then goes on as usual.
+  await page.route('**/api/auth/refresh', async (r) => {
+    asked++;
+    await held;
+    await r.fallback();
+  });
+
+  // A read with the expired token: it leaves no dialog in the way of Sign Out.
+  await page.route('**/api/collections', (r) => r.fulfill({ status: 401 }));
+  await page.bringToFront();
+  const nav = await openMenu(page, info);
+  if (phone(info)) await nav.getByRole('link', { name: 'Collection' }).click();
+  else await page.locator('app-root nav a[href="/collection"]').first().click();
+  await expect.poll(() => asked).toBe(1);
+  if (!phone(info)) await page.keyboard.press('Escape');
+  const menu = await openMenu(page, info);
+  await menu.getByRole('button', { name: 'Sign Out' }).click();
+  await expect(page).toHaveURL('/login');
+
+  const answered = page.waitForResponse('**/api/auth/refresh');
+  release();
+  await answered;
+
+  // Nothing to wait for when the answer is dropped: give the page the time to act on it.
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL('/login');
+  await expect(page.locator('#username')).toBeVisible();
+  await expect(page.locator('[aria-controls="account-menu"]')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(B);
+  await capture(page, 'late-renewal-signed-out');
+  await second.close();
+});

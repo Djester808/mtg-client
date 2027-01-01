@@ -59,6 +59,18 @@ describe('AccountSwitch', () => {
     expect(toast.show).toHaveBeenCalledOnceWith('Signed in as Nissa in another tab.', 'info', 5000);
   });
 
+  it('starts the page again although the tab’s storage refuses the note', () => {
+    spyOn(Storage.prototype, 'setItem').and.throwError('full');
+    TestBed.inject(AccountSwitch).leave('Nissa');
+    expect(location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the filters the first account left in this tab', () => {
+    sessionStorage.setItem('compleat.filters.v1.ann.deck.d1', '{}');
+    TestBed.inject(AccountSwitch).leave('Nissa');
+    expect(sessionStorage.getItem('compleat.filters.v1.ann.deck.d1')).toBeNull();
+  });
+
   it('says nothing on an ordinary start', () => {
     TestBed.inject(AccountSwitch).announce();
     expect(toast.show).not.toHaveBeenCalled();

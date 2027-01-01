@@ -31,10 +31,18 @@ export function saveAuth(token: string, username: string, remember = rememberSes
   storage.setItem('auth_token', token);
   storage.setItem('auth_username', username);
   if (!remember) sessionStorage.setItem('auth_session_only', 'true');
-  // A sign-in or a renewal just set the refresh cookie, which every tab shares.
+  noteCookie(token);
+}
+/** A sign-in or a renewal just set the refresh cookie, which every tab shares: whose it is. */
+export function noteCookie(token: string): void {
   const account = ownerOf(() => token);
-  if (account) localStorage.setItem(COOKIE_ACCOUNT, account);
-  else forgetCookieAccount();
+  if (!account) return forgetCookieAccount();
+  try {
+    localStorage.setItem(COOKIE_ACCOUNT, account);
+  } catch {
+    // A full storage: no note is better than another account's.
+    forgetCookieAccount();
+  }
 }
 /** The account the shared refresh cookie was last set for; null when no tab has said. */
 export function cookieAccount(): string | null {
@@ -43,10 +51,15 @@ export function cookieAccount(): string | null {
 export function forgetCookieAccount(): void {
   localStorage.removeItem(COOKIE_ACCOUNT);
 }
-/** Whether this account's sign-in is kept past the tab: another tab may have chosen that. */
-export function remembers(account: string | null): boolean {
-  const kept = ownerOf(() => localStorage.getItem('auth_token'));
-  return (account !== null && kept === account) || rememberSession();
+/**
+ * Whether a renewal for this account is kept past the tab. This tab's own choice holds for the
+ * page's account, and where either is unknown. Another account is kept only when a tab already
+ * keeps it there.
+ */
+export function remembers(account: string | null, own: string | null): boolean {
+  if (account !== null && ownerOf(() => localStorage.getItem('auth_token')) === account)
+    return true;
+  return (account === null || own === null || account === own) && rememberSession();
 }
 /** Removes the sign-in; given an account, another account's sign-in stays. */
 export function clearAuth(account: string | null = null): void {

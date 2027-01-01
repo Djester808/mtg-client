@@ -87,6 +87,44 @@ describe('AuthRefreshService', () => {
       expect(heard).toBe(0);
     });
 
+    it('drops an answer that arrives after this page signed out', () => {
+      saveAuth(jwt('bob'), 'Bob'); // another tab's account stays in storage after our sign-out
+      let heard = 0;
+      api.refresh().subscribe(() => heard++);
+      const request = http.expectOne('/api/auth/refresh');
+      TestBed.inject(MockStore).setState({ auth: { token: null, username: null } });
+      request.flush({ token: jwt('bob', '2'), username: 'Bob' });
+
+      expect(heard).toBe(0);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(leave).not.toHaveBeenCalled();
+      expect(localStorage.getItem('auth_token')).toBe(jwt('bob'));
+    });
+
+    it('notes whose cookie a dropped answer set', () => {
+      saveAuth(jwt('ann'), 'Ann');
+      api.refresh().subscribe();
+      const request = http.expectOne('/api/auth/refresh');
+      saveAuth(jwt('bob'), 'Bob'); // another tab signed in meanwhile
+      request.flush({ token: jwt('ann', '2'), username: 'Ann' });
+
+      expect(localStorage.getItem('auth_token')).toBe(jwt('bob'));
+      expect(localStorage.getItem('auth_cookie_account')).toBe('ann');
+    });
+
+    it('does not turn Remember me on for the other account', () => {
+      // The second tab signed Bob in without Remember me: nothing of his is in shared storage.
+      localStorage.setItem('auth_cookie_account', 'bob');
+      api.refresh().subscribe();
+      const request = http.expectOne('/api/auth/refresh');
+      expect(request.request.body).toEqual({ rememberMe: false });
+      request.flush({ token: jwt('bob', '2'), username: 'Bob' });
+
+      expect(localStorage.getItem('auth_token')).toBeNull();
+      expect(sessionStorage.getItem('auth_token')).toBe(jwt('bob', '2'));
+      expect(leave).toHaveBeenCalledOnceWith('Bob');
+    });
+
     it('renews in place for the same account', () => {
       saveAuth(jwt('ann'), 'Ann');
       let token = '';

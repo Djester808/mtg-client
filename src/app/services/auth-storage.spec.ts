@@ -42,15 +42,36 @@ describe('auth storage with two tabs', () => {
 
   it('keeps an account past the tab when another tab chose that for it', () => {
     saveAuth(jwt('ann'), 'Ann', false);
-    expect(remembers('bob')).toBeFalse();
-    expect(remembers(null)).toBeFalse();
+    expect(remembers('bob', 'ann')).toBeFalse();
+    expect(remembers(null, 'ann')).toBeFalse();
     localStorage.setItem('auth_token', jwt('bob'));
-    expect(remembers('bob')).toBeTrue();
-    expect(remembers('ann')).toBeFalse();
+    expect(remembers('bob', 'ann')).toBeTrue();
+    expect(remembers('ann', 'ann')).toBeFalse();
   });
 
-  it('keeps this tab’s own choice when it remembers', () => {
+  it('lends this tab’s own choice to its own account only, or to an unknown one', () => {
     saveAuth(jwt('ann'), 'Ann', true);
-    expect(remembers('bob')).toBeTrue();
+    localStorage.removeItem('auth_token');
+    expect(remembers('bob', 'ann')).toBeFalse();
+    expect(remembers('ann', 'ann')).toBeTrue();
+    expect(remembers(null, 'ann')).toBeTrue();
+    expect(remembers('bob', null)).toBeTrue();
+  });
+
+  /** A browser that is full, or refuses, for one key. */
+  const refuse = (refused: string) => {
+    const write = Storage.prototype.setItem;
+    spyOn(Storage.prototype, 'setItem').and.callFake(function (this: Storage, key, value) {
+      if (key === refused) throw new DOMException('full', 'QuotaExceededError');
+      write.call(this, key, value);
+    });
+  };
+
+  it('signs in for the tab although the cookie note cannot be written, and keeps no old note', () => {
+    saveAuth(jwt('ann'), 'Ann');
+    refuse('auth_cookie_account');
+    expect(() => saveAuth(jwt('bob'), 'Bob', false)).not.toThrow();
+    expect(sessionStorage.getItem('auth_token')).toBe(jwt('bob'));
+    expect(cookieAccount()).toBeNull();
   });
 });
