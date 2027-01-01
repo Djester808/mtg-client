@@ -71,12 +71,16 @@
     <div class="heading">
       <strong>Filters</strong>
       <span role="status">
-        @if (matchingCopies === null) {
-          … of
-        } @else if (matchingCopies !== undefined && filters.hasAny) {
-          <b>{{ matchingCopies | number }}</b> of
+        @if (host) {
+          {{ host.count }}
+        } @else {
+          @if (matchingCopies === null) {
+            … of
+          } @else if (matchingCopies !== undefined && filters.hasAny) {
+            <b>{{ matchingCopies | number }}</b> of
+          }
+          {{ copies | number }} {{ copies === 1 ? 'card' : 'cards' }}
         }
-        {{ copies | number }} {{ copies === 1 ? 'card' : 'cards' }}
       </span>
     </div>
     @if (tokens.length) {
@@ -86,6 +90,7 @@
     }
     <button #done type="button" class="done" (click)="close(true)">Done</button>
   </header>
+  <ng-content select="[cfSheet]"></ng-content>
   @if (choices.waiting()) {
     <small class="choices-status" role="status">Loading choices…</small>
   } @else if (choices.unavailable() && !choices.data()) {
@@ -374,18 +379,21 @@
       }
     </div>
   }
-  <div class="phone-options" [class.build]="variant === 'build'">
-    <button
-      *ngFor="let option of options"
-      type="button"
-      class="ctl-switch"
-      role="switch"
-      [attr.aria-checked]="filters[option.key]"
-      (click)="filters[option.key] = !filters[option.key]; apply()"
-    >
-      <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>{{ option.label }}
-    </button>
-  </div>
+  @if (!host) {
+    <div class="phone-options" [class.build]="variant === 'build'">
+      <button
+        *ngFor="let option of options"
+        type="button"
+        class="ctl-switch"
+        role="switch"
+        [attr.aria-checked]="filters[option.key]"
+        (click)="filters[option.key] = !filters[option.key]; apply()"
+      >
+        <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span
+        >{{ option.label }}
+      </button>
+    </div>
+  }
   @if (local && !copies) {
     <div class="same">No cards on this board yet.</div>
   }
