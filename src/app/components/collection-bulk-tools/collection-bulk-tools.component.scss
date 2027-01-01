@@ -37,8 +37,9 @@
   // The tabs' font, so the tab rows below switch on label widths at every text size.
   container: bulk-body / inline-size;
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  // Two rows of touch height: a field and its label's end.
-  min-height: 88px;
+  // A label and its field, whole: both grow with the text. Where that and the actions do not
+  // fit, the form scrolls under the title bar.
+  min-height: calc(128px * var(--text-scale, 1));
   overflow-y: auto;
   padding: 16px 16px 8px;
 }

@@ -183,12 +183,12 @@ describe('Home — Global Card Search', () => {
     expect(btns.length).toBeGreaterThanOrEqual(2);
     const texts = (await Promise.all(btns.map(b => b.getText()))).map(t => t.toLowerCase());
     expect(texts.some(t => t.includes('name'))).toBe(true);
-    expect(texts.some(t => t.includes('cmc'))).toBe(true);
+    expect(texts.some(t => t.includes('mana value'))).toBe(true);
   });
 
   test('clicking CMC sort activates it', async () => {
     const btns = await driver.findElements(page.sortBtns);
-    const cmcBtn = btns.find(async b => (await b.getText()) === 'CMC');
+    const cmcBtn = btns.find(async b => (await b.getText()) === 'Mana value');
     if (!cmcBtn) return;
     await driver.executeScript('arguments[0].click()', cmcBtn);
     await driver.sleep(400);

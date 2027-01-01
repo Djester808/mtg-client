@@ -45,7 +45,7 @@
           </button>
         </div>
         <p role="alert" *ngIf="tooMany">{{ tooManyText }}</p>
-        <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
+        <app-save-status [error]="error()" />
         <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
           <div class="bulk-field" *ngIf="action === 'tag'">
             <label for="bulk-tag-name">Tag name</label>

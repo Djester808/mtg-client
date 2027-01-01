@@ -224,7 +224,10 @@ describe('CollectionBulkToolsComponent form', () => {
       .expectOne('/api/collections/col/cards/bulk')
       .flush(null, { status: 503, statusText: 'Offline' });
     await settle();
-    expect(fixture.nativeElement.querySelector('[role=alert]')).not.toBeNull();
+    // The shared refusal: red words with an icon, not a plain grey line.
+    const refusal = fixture.nativeElement.querySelector('[role=alert]') as HTMLElement;
+    expect(refusal.classList).toContain('save-error');
+    expect(refusal.querySelector('.bi-exclamation-circle')).not.toBeNull();
     expect(applied).not.toHaveBeenCalled();
     expect(closed).not.toHaveBeenCalled();
     await choose('condition');

@@ -194,6 +194,11 @@
 
 // As wide as the room beside the menu button, which gives the field and the status their width.
 .col-rename {
+  // From a tablet the cover stands over the words, and the 44 px field on touch reaches 6 px
+  // into it: the field is drawn over the picture, not under it. Keeping clear of the picture
+  // would move the description and the count, which a rename never does.
+  position: relative;
+  z-index: layers.local(1);
   float: left;
   width: calc(100% - var(--ctl-h) + 4px);
   shape-outside: inset(0 100% 100% 0);

@@ -34,8 +34,16 @@ const FIELDS = [
   'app-select-menu button.asm-btn',
 ].join();
 
+// A wide touch screen stacks the tile's cover over its words, so the rename field is looked at there.
+const TOUCH_WIDE = 'on a wide touch screen the rename field is drawn whole over the cover';
+
 test.beforeEach(async ({ page }, info) => {
-  test.skip(!PROJECTS.includes(info.project.name), 'measured at 375 and 1280 only');
+  test.skip(
+    info.title === TOUCH_WIDE
+      ? info.project.name !== 'ipad-744'
+      : !PROJECTS.includes(info.project.name),
+    'measured at 375 and 1280, the wide touch rename at 744',
+  );
   // Nothing measured here moves, and waiting for each list to slide in doubles the run.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // The history lists open only when there is something to show.
@@ -522,6 +530,42 @@ test('renaming a collection moves nothing in its tile', async ({ page, context }
   await expect(field).toHaveCount(0);
   await settle(page);
   expect(await parts()).toEqual(before);
+});
+
+test(TOUCH_WIDE, async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binders');
+  for (const size of [
+    { width: 744, height: 1133 },
+    { width: 667, height: 375 },
+  ]) {
+    await page.setViewportSize(size);
+    await settle(page);
+    const tile = page.locator('.collection-card').first();
+    await tile.locator('.menu-btn').click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    const field = tile.locator('.rename-input');
+    await expect(field).toBeFocused();
+    await settle(page);
+    // What is drawn on top along the field's top and bottom edges is the field itself.
+    await field.scrollIntoViewIfNeeded();
+    const onTop = await field.evaluate((el) => {
+      // The cover lets clicks through, so a hit test skips it unless it is asked to answer one.
+      const cover = el.closest('.collection-card')!.querySelector<HTMLElement>('.col-cover')!;
+      cover.style.pointerEvents = 'auto';
+      const box = el.getBoundingClientRect();
+      const hits = [box.top + 1, box.bottom - 1].flatMap((y) =>
+        [box.left + 12, box.left + box.width / 2, box.right - 12].map(
+          (x) => document.elementFromPoint(x, y) === el,
+        ),
+      );
+      cover.style.pointerEvents = '';
+      return hits;
+    });
+    expect(onTop, `${size.width}x${size.height}`).toEqual(Array(6).fill(true));
+    await field.press('Escape');
+    await expect(field).toHaveCount(0);
+  }
 });
 
 test('a collection tile opens from its cover, its description and its count', async ({
