@@ -227,6 +227,7 @@
           <div
             class="printing-strip"
             appScrollEdges
+            #edges="appScrollEdges"
             scrollEdgesChosen=".printing-thumb.selected"
             scrollEdgesFollowFocus
             role="radiogroup"
@@ -234,7 +235,10 @@
             appTabKeys
             *ngIf="!printingsLoading && printings.length > 0"
           >
+            <!-- A press is left where it lands, so its click is not lost; the click then
+                 centres a printing that showed only in part, moving this row alone. -->
             <button
+              #thumb
               *ngFor="let p of printings; let i = index"
               type="button"
               role="radio"
@@ -242,7 +246,7 @@
               [class.selected]="selectedPrinting === p"
               [attr.aria-checked]="selectedPrinting === p"
               [attr.tabindex]="selectedPrinting === p || (!selectedPrinting && i === 0) ? 0 : -1"
-              (click)="selectPrinting(p)"
+              (click)="selectPrinting(p); edges.centre(thumb)"
               [attr.aria-label]="p | printingLabel"
               [title]="p | printingLabel"
             >

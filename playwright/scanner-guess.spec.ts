@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { BrowserContext, Page } from '@playwright/test';
 import { repaintPage } from './support/repaint-page';
 import { fakeCamera } from './support/fake-camera';
 import {
@@ -444,13 +445,8 @@ for (const failed of [false, true]) {
   );
 }
 
-test('a scan opens at the top with the last printing in view and keyboard choices clear of the actions', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(
-    !['se-375', 'phone-landscape', 'desktop-1280', 'forced-colors'].includes(info.project.name),
-  );
+/** The binder, with a camera that reads Lightning Bolt as the last of twelve printings. */
+async function binderWithPrintings(page: Page, context: BrowserContext) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(fakeCamera);
   await fonts(page, 'dejavu');
@@ -480,6 +476,69 @@ test('a scan opens at the top with the last printing in view and keyboard choice
   });
   await page.route('**/api/cards/' + oracleId, (r) => r.fulfill({ json: bolt }));
   await page.route('**/api/cards/' + oracleId + '/printings', (r) => r.fulfill({ json: list }));
+}
+
+test('a tap on a half-visible printing brings all of it into view, sideways only', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'phone-landscape', 'desktop-1280'].includes(info.project.name));
+  await binderWithPrintings(page, context);
+  const own = page.viewportSize()!;
+  const dialog = page.getByRole('dialog', { name: 'Scan Card' });
+  const prints = dialog.locator('.printing-thumb');
+  const strip = dialog.locator('.printing-strip');
+  const sizes = own.width === 375 ? [own, { width: 320, height: 568 }] : [own];
+  for (const size of sizes) {
+    if (size !== own) await resize(page, size);
+    await page.getByRole('button', { name: 'Scan', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Open Camera' }).click();
+    await expect(prints.last()).toBeChecked();
+    await settleLayout(page);
+    // Near enough the start that even the widest strip can pan it to the edge.
+    const thumb = prints.nth(1);
+    // The reader pans until only 22 px of this one show at the row's left edge, and on a
+    // sideways phone first scrolls the row up from under the actions.
+    await thumb.evaluate((el) => {
+      const row = el.parentElement!;
+      const modal = el.closest('.scanner-modal')!;
+      const actions = modal.querySelector('.result-actions')!.getBoundingClientRect();
+      modal.scrollTop += Math.max(0, el.getBoundingClientRect().bottom - actions.top);
+      row.scrollLeft += el.getBoundingClientRect().right - row.getBoundingClientRect().left - 22;
+    });
+    const row = (await strip.boundingBox())!;
+    const box = (await thumb.boundingBox())!;
+    expect(box.x + box.width - row.x).toBeCloseTo(22, 0);
+    const top = await dialog.evaluate((el) => el.scrollTop);
+    // A real finger or mouse: a locator's click would scroll the thumb into view by itself.
+    const at = [row.x + 11, box.y + 15] as const;
+    if (info.project.use.hasTouch) await page.touchscreen.tap(...at);
+    else await page.mouse.click(...at);
+    await expect(thumb).toBeChecked();
+    await expect
+      .poll(() =>
+        thumb.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          const r = el.parentElement!.getBoundingClientRect();
+          return b.left >= r.left - 0.5 && b.right <= r.right + 0.5;
+        }),
+      )
+      .toBe(true);
+    expect(await dialog.evaluate((el) => el.scrollTop)).toBe(top);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
+test('a scan opens at the top with the last printing in view and keyboard choices clear of the actions', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(
+    !['se-375', 'phone-landscape', 'desktop-1280', 'forced-colors'].includes(info.project.name),
+  );
+  await binderWithPrintings(page, context);
   const dialog = page.getByRole('dialog', { name: 'Scan Card' });
   const press = (key: string) => page.keyboard.press(key);
   for (const scale of [1, 1.25, 1.6, 2] as const) {
