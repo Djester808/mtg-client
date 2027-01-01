@@ -114,9 +114,16 @@ import { coverArt } from '../../utils/cover-art';
       padding: var(--tile-name-top, 8px) 8px 8px;
     }
     /* A face with room takes the reader's text size; the cap above is for thumbnails. */
-    @container (width >= 160px) {
+    @container (width >= 150px) {
       :host([framed].fixed-face) .message {
         font-size: calc(12px * var(--text-scale, 1));
+      }
+    }
+    /* Keep the reader's size without the extra 10% emphasis here. At double
+       text that extra step wraps a two-faced name past the bottom of the scan. */
+    @container (150px <= width < 160px) {
+      :host-context([data-large-text]).fixed-face .message b {
+        font-size: inherit;
       }
     }
     @container (width < 150px) {

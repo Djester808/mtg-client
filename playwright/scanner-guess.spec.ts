@@ -179,14 +179,13 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
         // keyboard brings the button into view.
         if (state === 'guess' && width === 667) {
           const use = button('Use this card');
-          await dialog.focus();
           for (let i = 0; i < 6 && !(await use.evaluate((el) => el.matches(':focus'))); i++)
             await page.keyboard.press('Tab');
           await expect(use).toBeFocused();
           await expect(use).toBeInViewport({ ratio: 1 });
           await capture(page, `${where}-focused`);
-          await dialog.evaluate((el) => (el.scrollTop = 0));
-          await dialog.focus();
+          // Leave the button so the next text size gets a real Tab into it too.
+          if (scale === 1) await page.keyboard.press('Shift+Tab');
         }
       }
     }
@@ -199,6 +198,7 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
   await use.press('Enter');
   await expect(button('Add to Collection')).toBeVisible();
   await expect(dialog).toBeFocused();
+  expect(await dialog.evaluate((el) => el.scrollTop)).toBe(0);
   await expect(dialog).not.toContainText('Identified');
   await button('Scan again').click();
   await check(
@@ -328,6 +328,7 @@ for (const failed of [false, true]) {
       else await modal.locator('.result-img img').evaluate((img: HTMLImageElement) => img.decode());
       await settle(page);
       expect.soft(await barBox()).toEqual(box);
+      expect.soft(await modal.evaluate((el) => el.scrollTop)).toBe(0);
       const cdp = await context.newCDPSession(page);
       const swipe = async () => {
         const { height } = page.viewportSize()!;
@@ -401,23 +402,16 @@ for (const failed of [false, true]) {
         await settleLayout(page);
         expect.soft(await barBox()).toEqual(box);
         // 125% is where the app starts to call text large, and 160% is as far as its setting goes.
-        for (const percent of [125, 160]) {
-          await page.evaluate((scale) => {
-            const root = document.documentElement;
-            root.style.setProperty('--text-scale', String(scale));
-            root.setAttribute('data-large-text', '');
-          }, percent / 100);
-          await modal.evaluate((el) => (el.scrollTop = 0));
-          await check(state + '-' + percent, false, true);
+        for (const scale of [1.25, 1.6] as const) {
+          await textScale(page, scale);
+          await check(state + '-' + scale * 100, false, true);
         }
         await textScale(page, 1);
-        await modal.evaluate((el) => (el.scrollTop = 0));
         await settleLayout(page);
       }
       const large = async (label: string) => {
         await resize(page, { width: 320, height: 568 });
         await textScale(page, 2);
-        await modal.evaluate((el) => (el.scrollTop = 0));
         await check(label, true);
         await textScale(page, 1);
         await resize(page, size);
@@ -449,3 +443,90 @@ for (const failed of [false, true]) {
     },
   );
 }
+
+test('a scan opens at the top with the last printing in view and keyboard choices clear of the actions', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(
+    !['se-375', 'phone-landscape', 'desktop-1280', 'forced-colors'].includes(info.project.name),
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(fakeCamera);
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: [] }));
+  await openScreen(page, context, 'binder');
+  const list = Array.from({ length: 12 }, (_, i) => ({
+    ...bolt,
+    setName: 'Magic 2011',
+    collectorNumber: String(138 + i),
+    scryfallId: i === 11 ? printing : printing.slice(0, -2) + String(10 + i),
+  }));
+  await page.route('**/api/vision/identify-card', (r) => {
+    expect(r.request().method()).toBe('POST');
+    expect(r.request().postDataJSON()).toEqual({ imageBase64: expect.stringMatching(/^\/9j\//) });
+    return r.fulfill({
+      json: {
+        verified: true,
+        cardName: bolt.name,
+        collectorNumber: '149',
+        oracleId,
+        scryfallId: printing,
+        setCode: 'm11',
+        setName: 'Magic 2011',
+        error: null,
+      },
+    });
+  });
+  await page.route('**/api/cards/' + oracleId, (r) => r.fulfill({ json: bolt }));
+  await page.route('**/api/cards/' + oracleId + '/printings', (r) => r.fulfill({ json: list }));
+  const dialog = page.getByRole('dialog', { name: 'Scan Card' });
+  const press = (key: string) => page.keyboard.press(key);
+  for (const scale of [1, 1.25, 1.6, 2] as const) {
+    await textScale(page, scale);
+    await page.getByRole('button', { name: 'Scan', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Open Camera' }).click();
+    const prints = dialog.locator('.printing-thumb');
+    await expect(prints).toHaveCount(12);
+    await expect(prints.last()).toBeChecked();
+    await settleLayout(page);
+    // A reduced-motion reveal is complete on layout, including the last thumb.
+    const strip = dialog.locator('.printing-strip');
+    expect
+      .soft(await strip.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
+      .toBeLessThanOrEqual(1);
+    expect.soft(await dialog.evaluate((el) => el.scrollTop), String(scale)).toBe(0);
+    for (const selector of ['.scanner-title', '.scanner-close', '.scanner-session'])
+      await expect.soft(dialog.locator(selector)).toBeInViewport({ ratio: 1, timeout: 500 });
+    // Each radio group has one Tab stop. Walk all its choices with the arrows.
+    for (let i = 0; i < 6 && !(await prints.last().evaluate((el) => el.matches(':focus'))); i++)
+      await press('Tab');
+    for (const group of [prints, dialog.locator('.finish-options button')]) {
+      const count = await group.count();
+      expect(count).toBe(group === prints ? 12 : 3);
+      for (let i = 0; i < count; i++) {
+        if (i) await press('ArrowRight');
+        const option = group.nth(group === prints ? (i + 11) % 12 : i);
+        await expect(option).toBeFocused();
+        await expect(option).toBeChecked();
+        const clear = await option.evaluate((el) => {
+          const modal = el.closest('.scanner-modal')!;
+          const actions = modal.querySelector('.result-actions')!.getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          const bounds = modal.getBoundingClientRect();
+          const row = el.parentElement!.getBoundingClientRect();
+          return (
+            box.top >= bounds.top &&
+            box.bottom <= Math.min(actions.top, bounds.bottom) &&
+            box.left >= row.left - 1 &&
+            box.right <= row.right + 1
+          );
+        });
+        expect.soft(clear, `${scale} ${group === prints ? 'printing' : 'finish'} ${i}`).toBe(true);
+      }
+      await press('Tab');
+    }
+    await press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});

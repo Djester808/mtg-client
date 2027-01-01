@@ -94,6 +94,25 @@ describe('Tile art recovery', () => {
   const tiles = (n: number) => Array.from({ length: n }, () => picture());
   const asking = (all: ReturnType<typeof tiles>) => all.filter((a) => a.asked());
 
+  it('uses the full text size from 150px on a failed face with room for the name', () => {
+    const a = picture();
+    a.f.componentRef.setInput('framed', true);
+    a.el.classList.add('fixed-face', 'scan');
+    a.el.setAttribute('data-large-text', '');
+    a.el.style.cssText = 'width:149px;--text-scale:2;font-family:"DejaVu Sans"';
+    a.fail();
+    const label = a.el.querySelector('b')!;
+    expect(label.textContent).toBe('Sol Ring');
+    const message = a.el.querySelector('.message')!;
+    expect(parseFloat(getComputedStyle(message).fontSize)).toBeCloseTo(13.41);
+    for (const width of [150, 155, 159]) {
+      a.el.style.width = width + 'px';
+      expect(getComputedStyle(message).fontSize).withContext(String(width)).toBe('24px');
+      expect(getComputedStyle(label).fontSize).withContext(String(width)).toBe('24px');
+      expect(a.el.scrollHeight).toBe(a.el.clientHeight);
+    }
+  });
+
   it('gives a small failed face to the whole two-sided name at large text', () => {
     const a = picture();
     const name = 'Archangel Avacyn // Avacyn, the Purifier';
