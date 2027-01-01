@@ -70,7 +70,7 @@ for (const face of ['system', 'dejavu'] as const) {
           ? [320, 375, { width: 667, height: 375 }]
           : [{ width: 1280, height: 800 }],
       scales: [1, 1.6, 2],
-      each: async ({ where, scale, width }) => {
+      each: async ({ where, scale = 1, width }) => {
         const ring = await box(page.locator(card + ' .pc-wrap'));
         const table = await box(page.locator(card + ' table'));
         const beside = ring.right <= table.left;
