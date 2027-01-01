@@ -131,10 +131,9 @@
               min="0"
               [max]="counts.quantity"
               step="1"
-              [attr.aria-label]="
-                ('nonfoil' | finish).label + ', ' + counts.quantity + ' available'
-              "
-              [(ngModel)]="normal" /><span class="picker-count-total" aria-hidden="true"
+              [attr.aria-label]="('nonfoil' | finish).label + ', ' + counts.quantity + ' available'"
+              [(ngModel)]="normal"
+            /><span class="picker-count-total" aria-hidden="true"
               >of {{ counts.quantity }}</span
             ></span
           >
@@ -150,7 +149,8 @@
               [attr.aria-label]="
                 ('foil' | finish).label + ', ' + counts.quantityFoil + ' available'
               "
-              [(ngModel)]="foil" /><span class="picker-count-total" aria-hidden="true"
+              [(ngModel)]="foil"
+            /><span class="picker-count-total" aria-hidden="true"
               >of {{ counts.quantityFoil }}</span
             ></span
           >
@@ -166,7 +166,8 @@
               [attr.aria-label]="
                 ('etched' | finish).label + ', ' + counts.quantityEtched + ' available'
               "
-              [(ngModel)]="etched" /><span class="picker-count-total" aria-hidden="true"
+              [(ngModel)]="etched"
+            /><span class="picker-count-total" aria-hidden="true"
               >of {{ counts.quantityEtched }}</span
             ></span
           >

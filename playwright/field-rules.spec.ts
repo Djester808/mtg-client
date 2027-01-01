@@ -893,7 +893,11 @@ test('the Move Card window keeps each count and its total on one line', async ({
           }
         ).ng;
         const c = ng.getOwningComponent(el);
-        Object.assign(c, { quantities: counts, normal: counts.quantity, foil: counts.quantityFoil });
+        Object.assign(c, {
+          quantities: counts,
+          normal: counts.quantity,
+          foil: counts.quantityFoil,
+        });
         ng.applyChanges(c);
       },
       { quantity, quantityFoil },
