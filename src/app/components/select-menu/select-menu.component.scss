@@ -223,9 +223,17 @@ small {
 // Unscoped from the root down: an open menu is moved out of its host.
 @include upto($bp-phone) {
   ::ng-deep html[data-large-text] .asm-menu .choices.stack-detail {
+    // The sheet's whole height, not eight rows of 44 px: these rows are several lines each.
+    max-height: none;
+    min-height: 0;
     .name,
     .asm-detail {
       grid-column: 2 / -1;
+    }
+    // The symbol stands beside the first line of a wrapped name.
+    .name app-set-icon {
+      align-self: start;
+      height: 1lh;
     }
     .asm-detail {
       // Under the name, past the symbol's column.

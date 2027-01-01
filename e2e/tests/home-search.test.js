@@ -78,10 +78,7 @@ describe('Home — Global Card Search', () => {
   });
 
   test('clicking clear button resets the search to idle', async () => {
-    await driver.executeScript(
-      'arguments[0].click()',
-      await driver.findElement(page.searchClear)
-    );
+    await driver.executeScript('arguments[0].click()', await driver.findElement(page.searchClear));
     await driver.sleep(500);
     const idle = await page.isPresent(page.idleState, 3000);
     expect(idle).toBe(true);
@@ -118,10 +115,7 @@ describe('Home — Global Card Search', () => {
   });
 
   test('clicking Clear button deactivates all filters', async () => {
-    await driver.executeScript(
-      'arguments[0].click()',
-      await driver.findElement(page.clearBtn)
-    );
+    await driver.executeScript('arguments[0].click()', await driver.findElement(page.clearBtn));
     await driver.sleep(400);
     const pips = await driver.findElements(page.colorPips);
     for (const pip of pips) {
@@ -181,14 +175,14 @@ describe('Home — Global Card Search', () => {
   test('sort buttons are present (Name, CMC)', async () => {
     const btns = await driver.findElements(page.sortBtns);
     expect(btns.length).toBeGreaterThanOrEqual(2);
-    const texts = (await Promise.all(btns.map(b => b.getText()))).map(t => t.toLowerCase());
-    expect(texts.some(t => t.includes('name'))).toBe(true);
-    expect(texts.some(t => t.includes('cmc'))).toBe(true);
+    const texts = (await Promise.all(btns.map((b) => b.getText()))).map((t) => t.toLowerCase());
+    expect(texts.some((t) => t.includes('name'))).toBe(true);
+    expect(texts.some((t) => t.includes('cmc'))).toBe(true);
   });
 
   test('clicking CMC sort activates it', async () => {
     const btns = await driver.findElements(page.sortBtns);
-    const cmcBtn = btns.find(async b => (await b.getText()) === 'CMC');
+    const cmcBtn = btns.find(async (b) => (await b.getText()) === 'CMC');
     if (!cmcBtn) return;
     await driver.executeScript('arguments[0].click()', cmcBtn);
     await driver.sleep(400);
@@ -211,7 +205,7 @@ describe('Home — Global Card Search', () => {
     const trigger = await driver.findElement(page.setTrigger);
     await trigger.click();
     await driver.sleep(300);
-    const present = await page.isPresent(By.css('.set-dropdown'), 2000);
+    const present = await page.isPresent(page.setMenu, 2000);
     expect(present).toBe(true);
   });
 
@@ -232,27 +226,25 @@ describe('Home — Global Card Search', () => {
 
   test('selecting a set option closes the dropdown and activates the set', async () => {
     const opts = await driver.findElements(page.setOptions);
-    if (opts.length === 0) return;
-    await opts[0].click();
+    if (opts.length < 2) return;
+    await opts[1].click();
     await driver.sleep(400);
-    const dropOpen = await page.isPresent(By.css('.set-dropdown'), 500);
+    const dropOpen = await page.isPresent(page.setMenu, 500);
     expect(dropOpen).toBe(false);
     const trigger = await driver.findElement(page.setTrigger);
-    const cls = await trigger.getAttribute('class');
-    expect(cls).toContain('is-active');
+    expect(await trigger.getAttribute('aria-label')).not.toBe('Set: All sets');
   });
 
   test('set clear button removes the active set filter', async () => {
-    const clearBtn = await page.isPresent(By.css('.set-clear-btn'), 2000);
+    const clearBtn = await page.isPresent(By.css('.set-clear'), 2000);
     if (clearBtn) {
       await driver.executeScript(
         'arguments[0].click()',
-        await driver.findElement(By.css('.set-clear-btn'))
+        await driver.findElement(By.css('.set-clear')),
       );
       await driver.sleep(400);
       const trigger = await driver.findElement(page.setTrigger);
-      const cls = await trigger.getAttribute('class');
-      expect(cls).not.toContain('is-active');
+      expect(await trigger.getAttribute('aria-label')).toBe('Set: All sets');
     }
   });
 
@@ -324,10 +316,13 @@ describe('Home — Global Card Search', () => {
   test('long search results show Load More button when hasMore is true', async () => {
     // Search for a very common word to maximise chance of hasMore
     const el = await driver.findElement(page.searchInput);
-    await driver.executeScript(`
+    await driver.executeScript(
+      `
       const e = arguments[0]; e.value = '';
       e.dispatchEvent(new Event('input', { bubbles: true }));
-    `, el);
+    `,
+      el,
+    );
     await driver.sleep(400);
     await el.sendKeys('the');
     await driver.sleep(3000); // wait for results

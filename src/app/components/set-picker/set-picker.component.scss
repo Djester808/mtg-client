@@ -19,16 +19,24 @@ app-select-menu {
   @include ctl-in-field;
   flex: none;
 }
-// Large text on a phone leaves the name a word a line. The field takes the whole row, with
-// clear under it, and gives up the symbol, which every row of the list still draws.
+// On a phone the field takes the row's free width up to clear, so a name wraps as little
+// as it can.
 @include upto($bp-phone) {
-  :host-context([data-large-text]) {
-    flex-direction: column;
+  :host(:not(.code-only)) {
+    flex: 1 1 100%;
   }
-  :host-context([data-large-text]) app-select-menu {
+  :host(:not(.code-only)) app-select-menu {
+    --asm-button-max: 100%;
     --asm-pad-x: 8px;
+    flex: 1 1 0;
+    max-width: none;
   }
-  :host-context([data-large-text]) app-select-menu ::ng-deep .asm-btn app-set-icon {
-    display: none;
+  :host(:not(.code-only)) app-select-menu ::ng-deep button.asm-btn[aria-expanded] {
+    width: 100%;
+  }
+  :host(:not(.code-only)) app-select-menu ::ng-deep .asm-label {
+    flex: 1 1 0;
+    // Room for the font's descenders at every text size: 1.25 was a pixel short at 160%.
+    line-height: 1.3;
   }
 }

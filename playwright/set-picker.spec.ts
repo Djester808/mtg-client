@@ -179,6 +179,27 @@ for (const host of HOSTS) {
           await settleLayout(page);
           await capture(page, host + '-chosen-' + where);
           await noHorizontalScroll(page, where, true);
+          // The longest name: symbol and code on one line for large text on a phone, else
+          // the name in at most three. Clear stands on the field's row either way.
+          const shape = await set.evaluate((el) => {
+            const label = el.querySelector<HTMLElement>('.asm-label')!;
+            const clear = el.closest('app-set-picker')!.querySelector('.set-clear')!;
+            const a = el.getBoundingClientRect();
+            const b = clear.getBoundingClientRect();
+            const line = parseFloat(getComputedStyle(label).lineHeight);
+            return {
+              text: label.textContent!.trim(),
+              lines: Math.round(label.offsetHeight / line),
+              oneRow: b.left >= a.right && b.top < a.bottom && b.bottom > a.top,
+              large: document.documentElement.hasAttribute('data-large-text'),
+              phone: innerWidth < 640,
+            };
+          });
+          expect.soft(shape.oneRow, where + ' clear on the row').toBe(true);
+          if (shape.large && shape.phone) {
+            expect.soft(shape.text, where).toBe('LTC');
+            expect.soft(shape.lines, where).toBe(1);
+          } else expect.soft(shape.lines, where + ' ' + shape.text).toBeLessThanOrEqual(3);
           await page
             .locator(scopeOf(host))
             .getByRole('button', { name: 'Clear set filter' })

@@ -32,7 +32,9 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
 
   afterAll(async () => {
     if (deckCreated) {
-      try { await deckListPage.deleteDeckByName(TEST_DECK_NAME); } catch {}
+      try {
+        await deckListPage.deleteDeckByName(TEST_DECK_NAME);
+      } catch {}
     }
     await driver.quit();
   });
@@ -45,17 +47,23 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
   });
 
   test('panel has color pip filter buttons (W U B R G C M)', async () => {
-    const pips = await driver.findElements(By.css('.panel-filters [data-chips="colors"] .color-chip'));
+    const pips = await driver.findElements(
+      By.css('.panel-filters [data-chips="colors"] .color-chip'),
+    );
     expect(pips.length).toBe(7);
   });
 
   test('panel has type filter pills', async () => {
-    const pills = await driver.findElements(By.css('.panel-filters [data-chips="types"] .text-chip'));
+    const pills = await driver.findElements(
+      By.css('.panel-filters [data-chips="types"] .text-chip'),
+    );
     expect(pills.length).toBeGreaterThan(0);
   });
 
   test('panel has rarity badge filter buttons', async () => {
-    const badges = await driver.findElements(By.css('.panel-filters [data-chips="rarities"] .rarity-badge'));
+    const badges = await driver.findElements(
+      By.css('.panel-filters [data-chips="rarities"] .rarity-badge'),
+    );
     expect(badges.length).toBeGreaterThan(0);
   });
 
@@ -66,26 +74,34 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
 
   test('panel has sort buttons (Name and CMC)', async () => {
     const btns = await driver.findElements(By.css('.panel-filters [data-chips="sort"] .text-chip'));
-    const texts = await Promise.all(btns.map(b => b.getText()));
-    const lower = texts.map(t => t.toLowerCase());
-    expect(lower.some(t => t.includes('name'))).toBe(true);
-    expect(lower.some(t => t.includes('cmc'))).toBe(true);
+    const texts = await Promise.all(btns.map((b) => b.getText()));
+    const lower = texts.map((t) => t.toLowerCase());
+    expect(lower.some((t) => t.includes('name'))).toBe(true);
+    expect(lower.some((t) => t.includes('cmc'))).toBe(true);
   });
 
   test('panel has sort direction button', async () => {
-    const btn = await page.isPresent(By.css('.panel-filters [data-chips="sort-dir"] .text-chip'), 2000);
+    const btn = await page.isPresent(
+      By.css('.panel-filters [data-chips="sort-dir"] .text-chip'),
+      2000,
+    );
     expect(btn).toBe(true);
   });
 
   // ── Search flags ───────────────────────────────────────────────────────────────
 
   test('match-case flag button is present', async () => {
-    const btn = await page.isPresent(By.css('.search-flags .search-flag-btn[title="Match case"]'), 2000);
+    const btn = await page.isPresent(
+      By.css('.search-flags .search-flag-btn[title="Match case"]'),
+      2000,
+    );
     expect(btn).toBe(true);
   });
 
   test('clicking match-case toggles its pressed state', async () => {
-    const btn = await driver.findElement(By.css('.search-flags .search-flag-btn[title="Match case"]'));
+    const btn = await driver.findElement(
+      By.css('.search-flags .search-flag-btn[title="Match case"]'),
+    );
     const before = await btn.getAttribute('aria-pressed');
     await btn.click();
     await driver.sleep(200);
@@ -99,7 +115,9 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
   // ── Color filter ───────────────────────────────────────────────────────────────
 
   test('clicking a color pip activates it (is-active class)', async () => {
-    const pips = await driver.findElements(By.css('.panel-filters [data-chips="colors"] .color-chip'));
+    const pips = await driver.findElements(
+      By.css('.panel-filters [data-chips="colors"] .color-chip'),
+    );
     await driver.executeScript('arguments[0].click()', pips[0]);
     await driver.sleep(500);
     const cls = await pips[0].getAttribute('class');
@@ -109,7 +127,9 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
   test('color filter reduces visible results', async () => {
     const rowsFiltered = await driver.findElements(page.resultRow);
     // Deactivate filter
-    const pips = await driver.findElements(By.css('.panel-filters [data-chips="colors"] .color-chip'));
+    const pips = await driver.findElements(
+      By.css('.panel-filters [data-chips="colors"] .color-chip'),
+    );
     await driver.executeScript('arguments[0].click()', pips[0]);
     await driver.sleep(500);
     const rowsAll = await driver.findElements(page.resultRow);
@@ -117,7 +137,9 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
   });
 
   test('multiple color pips can be active simultaneously', async () => {
-    const pips = await driver.findElements(By.css('.panel-filters [data-chips="colors"] .color-chip'));
+    const pips = await driver.findElements(
+      By.css('.panel-filters [data-chips="colors"] .color-chip'),
+    );
     if (pips.length >= 2) {
       await driver.executeScript('arguments[0].click()', pips[0]);
       await driver.sleep(300);
@@ -137,7 +159,9 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
   // ── Rarity filter ──────────────────────────────────────────────────────────────
 
   test('clicking a rarity badge activates it', async () => {
-    const badges = await driver.findElements(By.css('.panel-filters [data-chips="rarities"] .rarity-badge'));
+    const badges = await driver.findElements(
+      By.css('.panel-filters [data-chips="rarities"] .rarity-badge'),
+    );
     await driver.executeScript('arguments[0].click()', badges[0]);
     await driver.sleep(400);
     const cls = await badges[0].getAttribute('class');
@@ -148,7 +172,9 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
     const filtered = await driver.findElements(page.resultRow);
     expect(filtered.length).toBeGreaterThanOrEqual(0);
     // Reset
-    const badges = await driver.findElements(By.css('.panel-filters [data-chips="rarities"] .rarity-badge'));
+    const badges = await driver.findElements(
+      By.css('.panel-filters [data-chips="rarities"] .rarity-badge'),
+    );
     await driver.executeScript('arguments[0].click()', badges[0]);
     await driver.sleep(400);
   });
@@ -156,7 +182,9 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
   // ── Type filter ────────────────────────────────────────────────────────────────
 
   test('clicking a type pill activates it', async () => {
-    const pills = await driver.findElements(By.css('.panel-filters [data-chips="types"] .text-chip'));
+    const pills = await driver.findElements(
+      By.css('.panel-filters [data-chips="types"] .text-chip'),
+    );
     if (pills.length === 0) return;
     await driver.executeScript('arguments[0].click()', pills[0]);
     await driver.sleep(400);
@@ -199,7 +227,10 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
     let cmcBtn = null;
     for (const b of btns) {
       const t = (await b.getText()).toLowerCase();
-      if (t.includes('cmc')) { cmcBtn = b; break; }
+      if (t.includes('cmc')) {
+        cmcBtn = b;
+        break;
+      }
     }
     if (!cmcBtn) return;
     await driver.executeScript('arguments[0].click()', cmcBtn);
@@ -245,40 +276,40 @@ describe('Card Search Panel — Filters, Sort, Set', () => {
   // ── Set filter ─────────────────────────────────────────────────────────────────
 
   test('set trigger button opens the set dropdown', async () => {
-    const trigger = await driver.findElement(By.css('.panel-filters .set-trigger'));
+    const trigger = await driver.findElement(By.css('.filter-group-set .asm-btn'));
     await trigger.click();
     await driver.sleep(300);
-    const present = await page.isPresent(By.css('.set-dropdown'), 2000);
+    const present = await page.isPresent(By.css('.asm-menu'), 2000);
     expect(present).toBe(true);
   });
 
   test('set dropdown lists set options', async () => {
-    const opts = await driver.findElements(By.css('.set-option'));
-    expect(opts.length).toBeGreaterThan(0);
+    const opts = await driver.findElements(By.css('.asm-menu [role=option]'));
+    expect(opts.length).toBeGreaterThan(1);
   });
 
   test('selecting a set option activates the set trigger', async () => {
-    const opts = await driver.findElements(By.css('.set-option'));
-    if (opts.length === 0) return;
-    await opts[0].click();
+    // The first option is "All sets".
+    const opts = await driver.findElements(By.css('.asm-menu [role=option]'));
+    if (opts.length < 2) return;
+    await opts[1].click();
     await driver.sleep(400);
-    const trigger = await driver.findElement(By.css('.panel-filters .set-trigger'));
-    const cls = await trigger.getAttribute('class');
-    expect(cls).toContain('is-active');
+    const trigger = await driver.findElement(By.css('.filter-group-set .asm-btn'));
+    expect(await trigger.getAttribute('aria-label')).not.toBe('Set: All sets');
   });
 
   test('clear button appears and clears all active filters', async () => {
-    const clearVisible = await page.isPresent(page.filterBar, 1000) ||
-                         await page.isPresent(By.css('.clear-btn'), 1000);
+    const clearVisible =
+      (await page.isPresent(page.filterBar, 1000)) ||
+      (await page.isPresent(By.css('.clear-btn'), 1000));
     if (!clearVisible) return;
     const clearBtns = await driver.findElements(By.css('.clear-btn'));
     if (clearBtns.length === 0) return;
     await driver.executeScript('arguments[0].click()', clearBtns[0]);
     await driver.sleep(400);
-    // Set trigger should no longer be active
-    const trigger = await driver.findElement(By.css('.panel-filters .set-trigger'));
-    const cls = await trigger.getAttribute('class');
-    expect(cls).not.toContain('is-active');
+    // The set field is back to every set
+    const trigger = await driver.findElement(By.css('.filter-group-set .asm-btn'));
+    expect(await trigger.getAttribute('aria-label')).toBe('Set: All sets');
   });
 
   // ── Add from result row ────────────────────────────────────────────────────────

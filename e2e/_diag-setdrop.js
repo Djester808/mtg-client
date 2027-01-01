@@ -41,7 +41,7 @@ const HEIGHT = Number(process.env.H || 900);
     console.log('add-cards click ->', clicked);
     await sleep(2200);
     await d.executeScript(`
-      const t = document.querySelector('app-card-search-panel .set-trigger');
+      const t = document.querySelector('app-card-search-panel .filter-group-set .asm-btn');
       if (t) t.click();
     `);
     await sleep(900);
@@ -50,9 +50,9 @@ const HEIGHT = Number(process.env.H || 900);
       const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect();
         return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
       const panel = document.querySelector('app-card-search-panel');
-      const drop = document.querySelector('app-card-search-panel .set-dropdown');
-      const trig = document.querySelector('app-card-search-panel .set-trigger');
-      const wrap = document.querySelector('app-card-search-panel .set-dropdown-wrap');
+      const drop = document.querySelector('.asm-menu section');
+      const trig = document.querySelector('app-card-search-panel .filter-group-set .asm-btn');
+      const wrap = document.querySelector('app-card-search-panel app-set-picker');
       const cs = panel ? getComputedStyle(panel) : null;
       const clip = [];
       if (drop) for (let p = drop.parentElement; p && p !== document.documentElement; p = p.parentElement) {
@@ -63,19 +63,22 @@ const HEIGHT = Number(process.env.H || 900);
         }
         if (clip.length > 4) break;
       }
-      const count = document.querySelector('app-card-search-panel .set-opt-count');
-      const lastOpt = Array.from(document.querySelectorAll('app-card-search-panel .set-option')).slice(-1)[0];
+      const count = document.querySelector('.asm-menu .asm-detail');
       return { vw: innerWidth, vh: innerHeight, panel: r(panel), panelOverflow: cs && cs.overflow,
                drop: r(drop), trigger: r(trig), wrap: r(wrap), firstCount: r(count), clippers: clip,
-               options: document.querySelectorAll('app-card-search-panel .set-option').length,
+               options: document.querySelectorAll('.asm-menu [role=option]').length,
                isUp: drop ? drop.classList.contains('is-up') : null,
                maxH: drop ? drop.style.maxHeight : null,
-               listH: (() => { const l = document.querySelector('app-card-search-panel .set-list'); return l ? Math.round(l.getBoundingClientRect().height) : null; })() };
+               listH: (() => { const l = document.querySelector('.asm-menu .choices');return l ? Math.round(l.getBoundingClientRect().height) : null; })() };
     `);
     console.log('SET DROPDOWN:', JSON.stringify(m, null, 1));
     const dir = path.join(__dirname, 'screenshots', 'diag');
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `setdrop-${WIDTH}x${HEIGHT}.png`), await d.takeScreenshot(), 'base64');
+    fs.writeFileSync(
+      path.join(dir, `setdrop-${WIDTH}x${HEIGHT}.png`),
+      await d.takeScreenshot(),
+      'base64',
+    );
 
     // --- Bug 2: Suggestions panel with / without a commander -------------------------
     await openDeckTool(d, 'suggest');
@@ -91,7 +94,11 @@ const HEIGHT = Number(process.env.H || 900);
       };
     `);
     console.log('SUGGESTIONS:', JSON.stringify(s, null, 1));
-    fs.writeFileSync(path.join(dir, `suggest-${WIDTH}x${HEIGHT}.png`), await d.takeScreenshot(), 'base64');
+    fs.writeFileSync(
+      path.join(dir, `suggest-${WIDTH}x${HEIGHT}.png`),
+      await d.takeScreenshot(),
+      'base64',
+    );
   } finally {
     await d.quit();
   }

@@ -34,7 +34,7 @@ const HOLD_MINUTES = Number(process.env.HOLD || 60);
     if (b) b.click();`);
   await sleep(2200);
   await d.executeScript(`
-    const t = document.querySelector('app-card-search-panel .set-trigger');
+    const t = document.querySelector('app-card-search-panel .filter-group-set .asm-btn');
     if (t) t.click();`);
   await sleep(600);
   console.log(`Browser open on "${deckName}" with the Set menu showing.`);

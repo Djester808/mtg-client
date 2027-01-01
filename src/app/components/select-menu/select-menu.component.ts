@@ -21,6 +21,7 @@ import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
+import { largeText } from '../../shared/large-text';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import type { SelectMenuOption } from '../../models/select-menu-option';
 
@@ -84,6 +85,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   @Output() action = new EventEmitter<void>();
   readonly phone = inject(BreakpointsService).isPhone;
   readonly touch = inject(BreakpointsService).isTouch;
+  private readonly short = inject(BreakpointsService).isShortViewport;
+  private readonly large = largeText();
   private readonly zone = inject(NgZone);
   keyboardInset = 0;
   // mutation-gate equivalent `true`: openMenu sets sheet before anything reads it
@@ -199,7 +202,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     if (!btn) return;
     this.openingWidth = window.innerWidth;
     this.openedAt = btn.getBoundingClientRect();
-    this.sheet = this.phone();
+    // Large text leaves a short window no room for long rows under or over the button.
+    this.sheet = this.phone() || (this.stackDetail && this.large() && this.short());
     this.keys = false;
     this.query = '';
     this.activeIdx = this.customFind ? -1 : this.rows.findIndex((o) => o.value === this.value);

@@ -106,7 +106,7 @@ async function measure(button: Locator) {
       shadow: s.boxShadow,
       radius: s.borderRadius,
       flip: b.matches('.ct-flip, .modal-flip-btn, .card-flip-btn, .result-flip-btn'),
-      chosenSet: !!b.closest('app-set-picker') && b.textContent!.includes('·'),
+      chosenSet: !!b.closest('app-set-picker') && !!b.querySelector('app-set-icon'),
       rarity: b.matches('.rarity-badge') && !b.closest('.binder-panel'),
       outer: !disc && b.matches('.color-chip'),
       disc: disc && {
@@ -591,7 +591,7 @@ test.describe('mouse including folded layouts', () => {
           await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
           await trigger.click();
           await menu.locator('[role=option]').nth(1).click();
-          await expect(trigger.locator('.asm-label')).toHaveText('UND · Unsanctioned');
+          await expect(trigger.locator('.asm-label')).toHaveText('Unsanctioned');
         }
         await check(trigger, 'set-list');
         await expect(menu).toBeVisible();

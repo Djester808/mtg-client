@@ -60,7 +60,7 @@ for (const host of ['binder', 'deck'] as const)
     await set.click();
     await page.locator('.asm-menu [role=option]').nth(1).click();
     const name = set.locator('.asm-label');
-    await expect(name).toHaveText('PAFR · ' + setName);
+    await expect(name).toHaveText(setName);
     for (const [width, scale] of [
       [375, 1],
       [640, 1],
@@ -71,14 +71,9 @@ for (const host of ['binder', 'deck'] as const)
       await textScale(page, scale);
       await settleLayout(page);
       await set.scrollIntoViewIfNeeded();
-      if (scale > 1) {
-        const lines = await name.evaluate((el) => {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          return new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
-        });
-        expect(lines).toBeGreaterThan(1);
-      }
+      // Large text on a phone shows the code, on one line; the accessible name keeps both.
+      await expect(name).toHaveText(scale > 1 ? 'PAFR' : setName);
+      await expect(set).toHaveAccessibleName('Set: PAFR · ' + setName);
       await capture(page, host + '-chosen-' + width + (scale === 1.6 ? '-160' : ''));
       if (width === 375 && scale === 1) {
         const chips = panel.locator('.fx-cmc button');
@@ -97,14 +92,20 @@ for (const host of ['binder', 'deck'] as const)
       await expect(name).toHaveCSS('white-space', 'normal');
       expect(
         await name.evaluate((n) =>
-          [n, n.parentElement!, n.closest('button')!].every(
-            (e) =>
-              e.clientWidth > 0 &&
-              e.scrollWidth <= e.clientWidth &&
-              e.scrollHeight <= e.clientHeight,
-          ),
+          [n, n.parentElement!, n.closest('button')!]
+            .filter(
+              (e) =>
+                e.clientWidth === 0 ||
+                e.scrollWidth > e.clientWidth ||
+                e.scrollHeight > e.clientHeight,
+            )
+            .map(
+              (e) =>
+                `${e.className}: ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`,
+            ),
         ),
-      ).toBe(true);
+        `${width} at ${scale}`,
+      ).toEqual([]);
       await noHorizontalScroll(page, host);
     }
   });

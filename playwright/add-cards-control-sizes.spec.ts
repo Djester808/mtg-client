@@ -105,16 +105,16 @@ for (const host of ['home', 'binder', 'add']) {
         ).toEqual([
           // The drawer lies over the board and starts below the toolbar, 74 px lower than
           // when it stood beside a narrowed one (MtgEngine#1158). The Set field is the 36 px
-          // shared one (MtgEngine#890), so CMC and Set take a line under the rarities.
-          [816.6875, 651.984375, 263.96875, 24],
-          [1115.6875, 645.984375, 101.015625, 36],
+          // shared one with no caption (MtgEngine#890), on one line with CMC and the rarities.
+          [888.03125, 601.984375, 263.96875, 24],
+          [1158, 595.984375, 101.015625, 36],
         ]);
       }
       await page.locator(panel + ' app-set-picker .asm-btn').click();
       // The list is lifted to the body; its first row is "All sets".
       await page.locator('.asm-menu [role=option]').nth(1).click();
-      await expect(page.locator(panel + ' app-set-picker .asm-label')).toHaveText(
-        'PAFR · ' + setName,
+      await expect(page.locator(panel + ' app-set-picker .asm-btn')).toHaveAccessibleName(
+        'Set: PAFR · ' + setName,
       );
     }
     await sweep(page, {
@@ -128,7 +128,9 @@ for (const host of ['home', 'binder', 'add']) {
           await shot(page, host + '-pips', scope + ' .chip-row:has(.color-chip)');
           await chips.first().click();
           if (host === 'add') {
-            await expect(page.locator(panel + ' app-set-picker .asm-label')).toContainText('PAFR');
+            await expect(page.locator(panel + ' app-set-picker .asm-btn')).toHaveAccessibleName(
+              /PAFR/,
+            );
             await shot(page, 'set', panel + ' app-set-picker .asm-btn');
           }
         }

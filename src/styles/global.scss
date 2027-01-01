@@ -5988,11 +5988,6 @@ app-collection-detail .card-tile {
     // rows moved into the shared app-filter-facets they were silently making this panel's
     // pips 22px while the deck bar's were 24 — the two "identical" blocks differing by
     // 2px per pip. The chip component owns its size; every host gets the same one.
-
-    // The dropdown already says "All sets" — the caption is 30px the last row needs.
-    .filter-group-set .filter-label {
-      display: none;
-    }
   }
 
   // Keep the name and controls together when they fit. Wrap before crushing the picker.

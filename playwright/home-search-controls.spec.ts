@@ -254,6 +254,9 @@ test('All sets opens a sheet inside the phone, and the chosen set stays readable
             return b.top >= r.top - 1 && b.bottom <= r.bottom + 1;
           }).length;
         });
+        // At 200% the sheet stands at its full 90% (600 of 667 px), 488 px of it the list.
+        // A 40-letter set is a 300 px row at 320 and 220 px at 375, with its count under the
+        // name, so the list holds "All sets" and one set whole (4 px short of two at 375).
         expect.soft(visible, where).toBeGreaterThanOrEqual(scale === 2 ? 2 : 3);
         // Every row keeps the symbol's column: every name starts at the same x.
         const names = await rows.locator('.name').evaluateAll((els) =>
@@ -287,8 +290,7 @@ test('All sets opens a sheet inside the phone, and the chosen set stays readable
             }
             return count;
           });
-          // The field's 16 px, not the old 12 px: a 40-letter name takes up to six lines.
-          expect.soft(lines, where + ' trigger lines').toBeLessThanOrEqual(6);
+          expect.soft(lines, where + ' trigger lines').toBeLessThanOrEqual(3);
           await expect
             .soft(trigger, where)
             .toHaveAccessibleName(/The Lost Caverns of Ixalan Commander 0/);

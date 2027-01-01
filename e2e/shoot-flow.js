@@ -207,9 +207,14 @@ const DECK_FLOW = {
       // the bottom. Captured last, with results behind it: those are what it has to paint
       // over, and on a phone they painted straight through it.
       async run(d) {
-        const trigger = await findFirst(d, ['app-card-search-panel .set-trigger'], 15000);
+        const trigger = await findFirst(
+          d,
+          ['app-card-search-panel .filter-group-set .asm-btn'],
+          15000,
+        );
         await tap(d, trigger);
-        await d.wait(until.elementLocated(By.css('app-card-search-panel .set-dropdown')), 10000);
+        // The open list is lifted out of the panel.
+        await d.wait(until.elementLocated(By.css('.asm-menu')), 10000);
         await sleep(800);
       },
     },

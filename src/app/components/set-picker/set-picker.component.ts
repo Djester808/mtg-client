@@ -3,12 +3,17 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  HostBinding,
   Input,
   Output,
+  SimpleChanges,
   ViewChild,
   inject,
+  signal,
 } from '@angular/core';
 import { SetSummaryDto } from '../../models/card.models';
+import { BreakpointsService } from '../../shared/breakpoints.service';
+import { largeText } from '../../shared/large-text';
 import { setOption } from '../collection-filters/filter-rows';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
@@ -41,6 +46,17 @@ export class SetPickerComponent {
 
   @ViewChild(SelectMenuComponent) private menu!: SelectMenuComponent;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly phone = inject(BreakpointsService).isPhone;
+  private readonly large = largeText();
+  private readonly tooLong = signal(false);
+  private observer?: ResizeObserver;
+  private frame = 0;
+  private width = 0;
+
+  /** Build's field stays as wide as its code. */
+  @HostBinding('class.code-only') get narrow(): boolean {
+    return this.codeOnly;
+  }
 
   get open(): boolean {
     return this.menu.open;
@@ -50,17 +66,17 @@ export class SetPickerComponent {
     this.menu.dismiss();
   }
 
-  private memo?: { sets: SetSummaryDto[]; codeOnly: boolean; options: SelectMenuOption[] };
+  private memo?: { sets: SetSummaryDto[]; short: boolean; options: SelectMenuOption[] };
   private static readonly NONE: SelectMenuOption[] = [];
 
   /** Empty after a failure (the list then holds the reason and Try again), and with no set
    * to offer or to clear, so the list says there are none. */
   get options(): SelectMenuOption[] {
     if (this.failed || (!this.sets.length && !this.value)) return SetPickerComponent.NONE;
-    if (this.memo?.sets !== this.sets || this.memo.codeOnly !== this.codeOnly)
+    if (this.memo?.sets !== this.sets || this.memo.short !== this.short)
       this.memo = {
         sets: this.sets,
-        codeOnly: this.codeOnly,
+        short: this.short,
         options: [
           { value: '', label: 'All sets' },
           ...this.sets.map((s) => ({
@@ -89,9 +105,46 @@ export class SetPickerComponent {
       : { value: '', label: 'All sets' };
   }
 
+  /** The button shows the code alone: in Build, for large text on a phone, and for a name
+   * that would take more than three lines. The list and the accessible name keep both. */
+  private get short(): boolean {
+    return this.codeOnly || this.tooLong() || (this.phone() && this.large());
+  }
+
   private option(code: string, name?: string): SelectMenuOption {
     const option = setOption(code, name);
-    return this.codeOnly ? option : { ...option, buttonLabel: option.label };
+    return this.short ? option : { ...option, buttonLabel: name || option.buttonLabel };
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['value'] || changes['sets']) this.tooLong.set(false);
+  }
+
+  ngAfterViewInit(): void {
+    const label = this.host.nativeElement.querySelector<HTMLElement>('.asm-label')!;
+    this.observer = new ResizeObserver(() => {
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(() => this.fit(label));
+    });
+    this.observer.observe(label);
+  }
+
+  ngOnDestroy(): void {
+    this.observer?.disconnect();
+    cancelAnimationFrame(this.frame);
+  }
+
+  private fit(label: HTMLElement): void {
+    // Another width gives the name another try.
+    if (this.width !== window.innerWidth) {
+      this.width = window.innerWidth;
+      if (this.tooLong()) {
+        this.tooLong.set(false);
+        return;
+      }
+    }
+    const lines = label.offsetHeight / parseFloat(getComputedStyle(label).lineHeight);
+    if (this.value && Math.round(lines) > 3) this.tooLong.set(true);
   }
 
   choose(code: string): void {
