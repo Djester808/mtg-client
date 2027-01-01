@@ -5,14 +5,17 @@ import {
   ElementRef,
   OnInit,
   ViewChild,
+  effect,
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AccountNavComponent } from '../components/account-nav/account-nav.component';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 import { AccountApiService, AccountDetails, AccountSession } from '../services/account-api.service';
+import { IntroState } from '../shared/intro-state';
 import { NeedsConnectionDirective } from '../shared/needs-connection.directive';
 import { describeHttpError, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { AccountDevicesComponent } from './account-devices.component';
@@ -68,9 +71,21 @@ export class AccountSecurityComponent implements OnInit {
 
   private readonly api = inject(AccountApiService);
   private readonly cdr = inject(ChangeDetectorRef);
-  /** The link's target is looked for once, when the account has arrived. */
-  private arriving = inject(ActivatedRoute).snapshot.fragment === VERIFY_FRAGMENT;
+  /** The banner's link was followed and its target has not been focused yet. */
+  private readonly arriving = signal(false);
   @ViewChild('verificationRow') private verificationRow?: ElementRef<HTMLElement>;
+
+  constructor() {
+    inject(ActivatedRoute)
+      .fragment.pipe(takeUntilDestroyed())
+      .subscribe((fragment) => this.arriving.set(fragment === VERIFY_FRAGMENT));
+    // The target is there once the account is read, and can be focused once the intro, under
+    // which the app is inert, is over.
+    const intro = inject(IntroState).playing;
+    effect(() => {
+      if (this.arriving() && this.account() && !intro()) setTimeout(() => this.arrive());
+    });
+  }
 
   ngOnInit(): void {
     this.load();
@@ -88,7 +103,6 @@ export class AccountSecurityComponent implements OnInit {
         this.sessions.set(sessions);
         this.loadReason.set(null);
         this.loading.set(false);
-        this.arrive();
       },
       error: (error) => {
         // A reload over a shown account keeps it and says so in a line.
@@ -108,16 +122,12 @@ export class AccountSecurityComponent implements OnInit {
     this.verificationRow?.nativeElement.focus();
   }
 
+  /** Runs after the route has focused the heading, so this focus is the one that stays. */
   private arrive(): void {
-    if (!this.arriving) return;
-    this.arriving = false;
-    this.cdr.detectChanges();
     const row = this.verificationRow?.nativeElement;
-    if (!row) return;
-    // After the route's own focus on the heading.
-    setTimeout(() => {
-      row.scrollIntoView({ block: 'center' });
-      (row.querySelector('button') ?? row).focus({ preventScroll: true });
-    });
+    if (!row || !this.arriving()) return;
+    this.arriving.set(false);
+    row.scrollIntoView({ block: 'center' });
+    (row.querySelector('button') ?? row).focus({ preventScroll: true });
   }
 }

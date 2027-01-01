@@ -8,6 +8,7 @@
 .account-lead {
   @include dialog-lead;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 @include field-stack;

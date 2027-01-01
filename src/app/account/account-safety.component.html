@@ -39,8 +39,7 @@
             type="button"
             class="account-button"
             data-safety-action="blocked"
-            [offButFocusable]="pending() === 'user:' + user.username"
-            [appNeedsConnection]="false"
+            [appNeedsConnection]="pending() === 'user:' + user.username"
             [attr.aria-label]="'Unblock ' + user.username"
             (click)="unblock(user)"
           >
@@ -66,8 +65,7 @@
             type="button"
             class="account-button"
             data-safety-action="hidden"
-            [offButFocusable]="pending() === item.kind + ':' + item.id"
-            [appNeedsConnection]="false"
+            [appNeedsConnection]="pending() === item.kind + ':' + item.id"
             [attr.aria-label]="'Show ' + (item.kind === 'Post' ? 'deck' : 'comment') + ' again'"
             (click)="unhide(item)"
           >

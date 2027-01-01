@@ -67,8 +67,6 @@ export class AccountSafetyComponent implements OnInit {
   }
 
   unblock(user: BlockedUser): void {
-    // The button keeps focus while it waits, so a second press must not send again.
-    if (this.pending()) return;
     this.pending.set(`user:${user.username}`);
     this.api.unblock(user.username).subscribe({
       next: () => {
@@ -82,7 +80,6 @@ export class AccountSafetyComponent implements OnInit {
   }
 
   unhide(item: HiddenContent): void {
-    if (this.pending()) return;
     this.pending.set(`${item.kind}:${item.id}`);
     this.api.unhide(item.kind, item.id).subscribe({
       next: () => {
