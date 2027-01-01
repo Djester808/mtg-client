@@ -232,4 +232,42 @@ describe('Commander directory screen', () => {
       flush();
     }
   }));
+
+  for (const answer of ['lands', 'fails'] as const) {
+    it(`asks nothing more for Done when the running request ${answer}`, fakeAsync(() => {
+      const router = TestBed.inject(Router);
+      router.navigate([], { queryParams: { d_identity: 'R' } });
+      tick();
+      const f = TestBed.createComponent(CommanderDirectoryComponent);
+      const page = f.componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      const read = () => http.match((r) => r.url === '/api/explore/directory');
+      f.detectChanges();
+      const [running] = read();
+      // Done: the sheet gives its entry back, so the old address shows until it is rewritten.
+      const restore = page.sheet().keepAddress();
+      router.navigate([], { queryParams: {} });
+      tick();
+      expect(read()).toEqual([]);
+      expect(running.cancelled).toBeFalse();
+      if (answer === 'fails') running.flush(null, { status: 500, statusText: 'Down' });
+      restore();
+      tick();
+      expect(read()).toEqual([]);
+      expect(router.url).toBe('/?d_identity=R');
+      if (answer === 'lands') {
+        running.flush({ commanders: [], total: 7, page: 1, pageSize: 40 });
+        expect(page.total()).toBe(7);
+        expect(page.loading()).toBeFalse();
+      } else {
+        f.detectChanges();
+        expect(page.failed()).not.toBeNull();
+        expect(f.nativeElement.querySelector('app-load-error')).not.toBeNull();
+        page.retry();
+        expect(read().length).toBe(1);
+      }
+      f.destroy();
+      flush();
+    }));
+  }
 });

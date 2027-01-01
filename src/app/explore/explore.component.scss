@@ -353,7 +353,7 @@
   }
   // "Commanders" at 200% text needs nearly the whole of a 320 px screen.
   @include upto(360px) {
-    .explore-search .kind-field app-select-menu {
+    :host-context([data-large-text]) .explore-search .kind-field app-select-menu {
       --asm-pad-x: 4px;
       --asm-gap: 2px;
     }

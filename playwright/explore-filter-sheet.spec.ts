@@ -242,7 +242,7 @@ test.describe('phone', () => {
         .click();
       await page.getByRole('option', { name: 'Uncommon' }).click();
       await expect.poll(() => params(page)['rarity']).toBe('uncommon');
-      await page.setViewportSize({ width, height });
+      await resize(page, { width, height });
       await settleLayout(page);
       await page.waitForTimeout(500);
       expect(params(page)).toMatchObject({ without: 'Sol Ring', rarity: 'uncommon' });
@@ -341,6 +341,60 @@ test.describe('phone', () => {
         .slice(1)
         .map((next, i) => Math.round(next.y - boxes[i].y - boxes[i].height));
       expect(gaps).toEqual(gaps.map(() => 8));
+    });
+  }
+
+  for (const [name, path, scope, one, many] of [
+    [
+      'home',
+      PAGES.home,
+      'app-explore',
+      '?color=U',
+      '?q=a&color=U&rarity=rare&type=Artifact&with=b',
+    ],
+    [
+      'directory',
+      PAGES.directory,
+      'app-commander-directory',
+      '&d_identity=U',
+      '&d_identity=WUBRG&d_mode=exact&d_q=a',
+    ],
+  ]) {
+    test(`${name}: a count on Filters leaves the Sort and Filters row where it was`, async ({
+      page,
+      context,
+    }) => {
+      test.setTimeout(120000);
+      const rows: Record<string, unknown> = {};
+      for (const [count, query] of [
+        ['none', ''],
+        ['one', one],
+        ['many', many],
+      ]) {
+        await open(page, context, path + query);
+        if (name === 'directory') await openDirectory(page);
+        const trigger = page.locator(`${scope} .filters-trigger`).first();
+        for (const width of [320, 375]) {
+          await resize(page, { width, height: 667 });
+          for (const face of ['system', 'dejavu'] as const) {
+            await fonts(page, face);
+            await settleLayout(page);
+            const row = async () => [
+              await box(page, `${scope} .sheet-sort .asm-btn`),
+              (await trigger.boundingBox())!,
+            ];
+            const key = `${width} ${face}`;
+            if (count === 'none') rows[key] = await row();
+            else expect.soft(await row(), `${count} ${key}`).toEqual(rows[key]);
+            if (count === 'many') {
+              // Explore has fewer than ten filters; the shared badge may still be that wide.
+              await trigger.locator('.badge-count').evaluate((el) => (el.textContent = '12'));
+              expect.soft(await row(), `two digits ${key}`).toEqual(rows[key]);
+              await capture(page, `count-${name}-${width}-${face}`);
+            }
+          }
+        }
+      }
     });
   }
 
