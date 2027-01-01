@@ -22,13 +22,17 @@
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
-  // Wrapped words keep 8 px above and below. One line still fits the control's height.
-  padding-block: 8px;
+  padding-block: 1px;
   padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
   text-transform: none;
   letter-spacing: normal;
   line-height: 1.25;
   cursor: pointer;
+  // Wrapped words keep 8 px above and below. One line keeps the control's height at any
+  // text size, so the room is added only when the words wrap.
+  &.is-wrapped {
+    padding-block: 8px;
+  }
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;

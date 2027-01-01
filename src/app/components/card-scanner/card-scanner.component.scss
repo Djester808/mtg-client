@@ -582,6 +582,12 @@
 @include short-landscape {
   @include touch {
     @include phone-review(1);
+
+    // A long location takes several lines and its button brings its own room: more round it
+    // pushes the actions out of their place.
+    .scanner-session {
+      padding-block: 1px;
+    }
   }
 }
 
@@ -601,6 +607,8 @@
 
   .scan-btn {
     @include ctl-wrap;
+    // A Tab into it scrolls all of it into view, not all but a fraction of a pixel.
+    scroll-margin-block: 4px;
   }
 
   form {

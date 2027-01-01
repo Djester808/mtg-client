@@ -11,6 +11,7 @@ import {
   Output,
   EventEmitter,
   ElementRef,
+  ViewChild,
   HostListener,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -173,6 +174,20 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
 
   /** Keyboard opens and programmatic opens also replace the previous menu. */
   private static openInstance: SelectMenuComponent | null = null;
+
+  private labelObserver?: ResizeObserver;
+
+  /** CSS cannot tell that words wrapped, so the label's height says it. */
+  @ViewChild('label') set label(ref: ElementRef<HTMLElement> | undefined) {
+    this.labelObserver?.disconnect();
+    const label = ref?.nativeElement;
+    if (!label) return;
+    this.labelObserver = new ResizeObserver(() => {
+      const line = parseFloat(getComputedStyle(label).lineHeight);
+      label.parentElement!.classList.toggle('is-wrapped', label.offsetHeight > line * 1.5);
+    });
+    this.labelObserver.observe(label);
+  }
 
   constructor(
     private host: ElementRef<HTMLElement>,
@@ -531,6 +546,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   }
 
   ngOnDestroy(): void {
+    this.labelObserver?.disconnect();
     if (this.open) this.releaseMenu();
     this.movedMenu?.remove();
     this.movedMenu = null;
