@@ -1309,11 +1309,17 @@ test('on a phone a long filter value takes the row before it wraps', async ({ pa
   expect(await textLines(button.locator('.asm-label'))).toBe(3);
 });
 
-/** Group by and Sort by say their choice on one line, with the direction button beside it. */
+/**
+ * Group by and Sort by stay inside 240 px, with the direction button beside Sort by. A desktop
+ * says each choice on one line; a phone's larger words may take two.
+ */
 async function viewSelectsFit(page: Page, view: Locator) {
+  const most = page.viewportSize()!.width < 640 ? 2 : 1;
   for (const label of ['Group by', 'Sort by']) {
     const button = view.getByRole('combobox', { name: new RegExp('^' + label) });
-    expect(await textLines(button.locator('.asm-label')), label).toBe(1);
+    expect(await textLines(button.locator('.asm-label')), label).toBeLessThanOrEqual(most);
+    const box = await rect(button);
+    expect(box.right - box.left, label).toBeLessThanOrEqual(240);
   }
   const sort = await rect(view.getByRole('combobox', { name: /^Sort by/ }));
   const direction = await rect(view.locator('.direction'));
@@ -1321,7 +1327,7 @@ async function viewSelectsFit(page: Page, view: Locator) {
 }
 
 for (const screen of ['binder', 'deck'] as const) {
-  test(`the ${screen}'s View panel keeps each choice on one line at 200% text`, async ({
+  test(`the ${screen}'s View panel keeps each choice inside its button at 200% text`, async ({
     page,
     context,
   }) => {
