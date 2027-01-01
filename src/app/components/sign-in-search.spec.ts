@@ -75,6 +75,8 @@ describe('A search that needs sign-in', () => {
 
   beforeEach(() => {
     clearAuth();
+    // A session another test ended would send this one's sign-in Home.
+    sessionStorage.removeItem('auth_ended');
     guardedPage = new Promise((done) => (showGuardedPage = () => done(PageComponent)));
     TestBed.configureTestingModule({
       providers: [
@@ -102,6 +104,7 @@ describe('A search that needs sign-in', () => {
     // Stop the forum effects' repeat() before TestBed completes the action stream.
     TestBed.inject(EffectsRunner).ngOnDestroy();
     clearAuth();
+    sessionStorage.removeItem('auth_ended');
   });
 
   const failure401 = { status: 401, statusText: 'Unauthorized' };
