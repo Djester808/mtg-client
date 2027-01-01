@@ -376,4 +376,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 1px;
+
+  // Edge to edge on the narrow card: its narrowest two-column form (412 px, DejaVu) has
+  // 154 px, and "1,234 decks" needs the 4 px the gaps between five pips would take.
+  @container (width < 12rem) {
+    gap: 0;
+  }
 }
