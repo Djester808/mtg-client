@@ -167,6 +167,9 @@ describe('Explore', () => {
     expect(c.loading()).toBeFalse();
     c.search();
     expect(api.search).not.toHaveBeenCalled();
+    c.searchText = '   ';
+    c.search();
+    expect(api.search).not.toHaveBeenCalled();
     c.searchText = ' Ring ';
     c.searchKind = 'card';
     c.search();

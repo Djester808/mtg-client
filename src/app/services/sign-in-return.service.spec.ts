@@ -1,0 +1,128 @@
+import { Location } from '@angular/common';
+import { provideLocationMocks } from '@angular/common/testing';
+import { Component } from '@angular/core';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { SignInReturn } from './sign-in-return.service';
+
+@Component({ standalone: true, template: '' })
+class PageComponent {}
+
+describe('SignInReturn', () => {
+  let service: SignInReturn;
+  let router: Router;
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'login', component: PageComponent },
+          { path: '**', component: PageComponent },
+        ]),
+        provideLocationMocks(),
+      ],
+    });
+    service = TestBed.inject(SignInReturn);
+    router = TestBed.inject(Router);
+  });
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  /** Where `finish` sends a reader who signed in at `address`. */
+  function landing(address: string): string {
+    void router.navigateByUrl(address);
+    tick();
+    service.finish();
+    tick();
+    return router.url;
+  }
+
+  const signedInAs = (name: string) => localStorage.setItem('auth_username', name);
+
+  it('goes to the rooted address it was given', fakeAsync(() => {
+    expect(landing('/login?returnUrl=%2Fkb%3Fq%3Dward')).toBe('/kb?q=ward');
+  }));
+
+  for (const [name, returnUrl] of [
+    ['none', null],
+    ['another host', '//outside.invalid'],
+    ['a scheme', 'https://outside.invalid'],
+    ['a relative path', 'kb'],
+    ['a backslash', '/\\outside.invalid'],
+    ['a space', '/kb outside'],
+    ['sign-in', '/login'],
+    ['registration', '/register'],
+    ['an encoded sign-in', '/%6Cogin'],
+  ] as const) {
+    it(
+      'goes Home for a return address that is ' + name,
+      fakeAsync(() => {
+        const query = returnUrl === null ? '' : '?returnUrl=' + encodeURIComponent(returnUrl);
+        expect(landing('/login' + query)).toBe('/');
+      }),
+    );
+  }
+
+  it('goes Home when the sign-in was not on the sign-in page', fakeAsync(() => {
+    expect(landing('/register?returnUrl=%2Fkb')).toBe('/');
+  }));
+
+  for (const page of ['/register', '/recover-account?token=t']) {
+    it(
+      'opens sign-in with no way back from ' + page,
+      fakeAsync(() => {
+        void router.navigateByUrl(page);
+        tick();
+        service.signIn();
+        tick();
+        expect(router.url).toBe('/login');
+      }),
+    );
+  }
+
+  for (const [who, lands] of [
+    ['reader', '/kb'],
+    ['other', '/'],
+  ]) {
+    it(
+      'sends ' + who + ' to ' + lands + ' after the session of reader',
+      fakeAsync(() => {
+        // The refused request's name, while shared storage already names another tab's account.
+        signedInAs('other');
+        service.sessionEnded('reader');
+        signedInAs(who);
+        expect(landing('/login?returnUrl=%2Fkb')).toBe(lands);
+      }),
+    );
+  }
+
+  it('reads the name from storage when none is given, and forgets it once used', fakeAsync(() => {
+    signedInAs('reader');
+    service.sessionEnded();
+    service.sessionEnded(null);
+    signedInAs('other');
+    expect(landing('/login?returnUrl=%2Fkb')).toBe('/');
+    expect(landing('/login?returnUrl=%2Fkb')).toBe('/kb');
+  }));
+
+  it('steps back to the page it left, in place of standing it in the history twice', fakeAsync(() => {
+    const location = TestBed.inject(Location);
+    const back = spyOn(location, 'back');
+    void router.navigateByUrl('/kb');
+    tick();
+    service.signIn();
+    tick();
+    service.finish();
+    expect(back).toHaveBeenCalledTimes(1);
+  }));
+
+  it('replaces the sign-in page when the page is not behind it', fakeAsync(() => {
+    const back = spyOn(TestBed.inject(Location), 'back');
+    expect(landing('/login?returnUrl=%2Fkb')).toBe('/kb');
+    expect(back).not.toHaveBeenCalled();
+  }));
+});

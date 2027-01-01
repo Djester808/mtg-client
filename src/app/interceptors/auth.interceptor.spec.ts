@@ -16,6 +16,7 @@ import { AuthEffects } from '../store/auth/auth.effects';
 import { AuthActions } from '../store/auth/auth.actions';
 import { selectIsLoggedIn, selectToken } from '../store/auth/auth.selectors';
 import { clearAuth, saveAuth } from '../services/auth-storage';
+import { SignInReturn } from '../services/sign-in-return.service';
 
 // The real store, reducer and AuthEffects, so the order the app runs them in is the order
 // the test runs them in: the reducer, then every store subscriber, then the effects.
@@ -225,6 +226,41 @@ describe('authInterceptor', () => {
       expect(seen.error?.url).toBe('/api/collections');
       backend.expectNone('/api/collections');
     });
+
+    for (const [how, end] of [
+      [
+        'a refused refresh, with another account in storage',
+        () => {
+          backend.expectOne('/api/collections').flush(null, expired);
+          saveAuth('jace-jwt', 'Jace');
+          backend.expectOne('/api/auth/refresh').flush(null, expired);
+          backend.expectOne('/api/auth/logout').flush(null);
+          backend.expectOne('/api/collections').flush(null, expired);
+        },
+      ],
+      [
+        "a refresh cookie that is another account's",
+        () => {
+          backend.expectOne('/api/collections').flush(null, expired);
+          refresh('jace-jwt', 'Jace');
+        },
+      ],
+      [
+        'a session that changed before the answer',
+        () => {
+          const first = backend.expectOne('/api/collections');
+          store.dispatch(AuthActions.loginSuccess({ token: 'jace-jwt', username: 'Jace' }));
+          first.flush(null, expired);
+        },
+      ],
+    ] as const) {
+      it('notes whose request was refused: ' + how, () => {
+        const ended = spyOn(TestBed.inject(SignInReturn), 'sessionEnded');
+        send('/api/collections');
+        end();
+        expect(ended.calls.allArgs()).toEqual([['Nissa']]);
+      });
+    }
 
     it('fails the request instead of completing silently when the session changed during the refresh', () => {
       const seen = send('/api/storage-locations');

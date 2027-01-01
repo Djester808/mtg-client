@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { Location } from '@angular/common';
-import { NavigationCancel, NavigationEnd, NavigationError, Router } from '@angular/router';
-import { filter, take } from 'rxjs';
+import { NavigationStart, Router } from '@angular/router';
+import { filter, skip, take } from 'rxjs';
 import { storedAuth } from './auth-storage';
 
 /** This tab's own note of whose session ran out: a reload of the sign-in page keeps it. */
@@ -87,14 +87,12 @@ export class SignInReturn {
     // history twice and one press of Back leaves it.
     if ((this.location.getState() as { from?: unknown } | null)?.from === url) {
       this.returning = info;
+      // Held until the reader goes on from there: a page inside another is built only after
+      // the step back has ended. The first start is the step back itself.
       this.router.events
         .pipe(
-          filter(
-            (event) =>
-              event instanceof NavigationEnd ||
-              event instanceof NavigationCancel ||
-              event instanceof NavigationError,
-          ),
+          filter((event) => event instanceof NavigationStart),
+          skip(1),
           take(1),
         )
         .subscribe(() => (this.returning = undefined));

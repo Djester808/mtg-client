@@ -1,4 +1,5 @@
 import { styledFrame, setPointer } from '../testing/styled-frame';
+import { provideLocationMocks } from '@angular/common/testing';
 import { Component } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
@@ -89,10 +90,13 @@ describe('A search that needs sign-in', () => {
         ]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
+        // Signing in steps back in the history: Karma's own must not move.
+        provideLocationMocks(),
         provideStore(appReducers, { metaReducers: appMetaReducers }),
         provideEffects(AuthEffects, ForumEffects),
       ],
     });
+    TestBed.inject(Router).setUpLocationChangeListener();
   });
   afterEach(() => {
     // Stop the forum effects' repeat() before TestBed completes the action stream.

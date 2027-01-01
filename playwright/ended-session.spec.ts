@@ -1,0 +1,294 @@
+import { type Page, type TestInfo } from '@playwright/test';
+import {
+  capture,
+  expect,
+  fonts,
+  noCutText,
+  noHorizontalScroll,
+  openRoute,
+  resize,
+  settleLayout,
+  test,
+  textScale,
+} from './support/kit';
+import { exploreApi, PAGES } from './support/explore-api';
+import { FORUM_POST, forumPost } from './support/forum-post';
+import { submitLogin } from './support/login-form';
+import { FIXTURE_USER, fixtureToken } from './support/session';
+
+const OTHER = 'fixture-sliver';
+
+/** Every write is refused, and so is the refresh: the session has ended. */
+async function endSessionOnWrites(page: Page, write: string) {
+  await page.route('**/api/auth/refresh', (r) => r.fulfill({ status: 401 }));
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 204 }));
+  await page.route(write, (r) =>
+    r.request().method() === 'GET' ? r.fallback() : r.fulfill({ status: 401 }),
+  );
+}
+
+/** The one Sign in button, with the keyboard on it; then at 320 px and 200% text. */
+async function offered(page: Page, info: TestInfo, words: string, name: string) {
+  const panel = page.locator('app-load-error:visible');
+  const button = panel.getByRole('button', { name: 'Sign in' });
+  await expect(panel.locator('.empty-title')).toHaveText(words);
+  await expect(panel.locator('button')).toHaveText(['Sign in']);
+  await expect(page.getByText(/please retry|Failed to copy|did not go through/i)).toHaveCount(0);
+  await expect(button).toBeFocused();
+  async function picture(file: string) {
+    await settleLayout(page);
+    await expect(button).toBeInViewport({ ratio: 0.99 });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(
+      info.project.use.hasTouch ? 44 : 36,
+    );
+    await noHorizontalScroll(page, file);
+    await noCutText(page, 'app-load-error .le-text', { where: file });
+    await capture(page, file);
+  }
+  await picture(name);
+  if (info.project.name === 'se-375') {
+    await resize(page, { width: 320, height: 568 });
+    await textScale(page, 2);
+    await button.scrollIntoViewIfNeeded();
+    await picture(name + '-320-double');
+  }
+}
+
+for (const face of ['dejavu', 'system'] as const) {
+  test(
+    'adding a card from Explore offers Sign in (' + face + ')',
+    async ({ page, context }, info) => {
+      await fonts(page, face);
+      await exploreApi(page);
+      await endSessionOnWrites(page, '**/api/decks/*/cards');
+      await openRoute(page, context, {
+        id: 'explore-add',
+        path: PAGES.commander,
+        ready: '.add-card',
+        signedIn: true,
+      });
+      await page.getByRole('button', { name: 'Add Sol Ring to a deck' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add to a deck' });
+      await dialog.locator('.asm-btn').click();
+      await page.getByRole('option', { name: 'Goblin Avalanche' }).click();
+      await dialog.getByRole('button', { name: 'Add card' }).click();
+      await offered(page, info, 'Sign in to add this card', 'add-' + face);
+      await expect(dialog.getByRole('button', { name: 'Add card' })).toHaveCount(0);
+    },
+  );
+
+  test('copying an average deck offers Sign in (' + face + ')', async ({ page, context }, info) => {
+    await fonts(page, face);
+    await exploreApi(page);
+    await endSessionOnWrites(page, '**/average/copy');
+    await openRoute(page, context, {
+      id: 'explore-average',
+      path: PAGES.average,
+      ready: '.copy-deck',
+      signedIn: true,
+    });
+    await page.getByRole('button', { name: 'Copy to my decks' }).click();
+    await offered(page, info, 'Sign in to copy this deck', 'copy-average-' + face);
+    await expect(page.locator('.copy-deck')).toHaveCount(0);
+  });
+
+  for (const action of ['copy', 'hide', 'report'] as const) {
+    test(
+      action + ' on a shared deck offers Sign in (' + face + ')',
+      async ({ page, context }, info) => {
+        await fonts(page, face);
+        await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
+          r.fulfill({ json: JSON.parse(forumPost()) }),
+        );
+        await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+        const write = {
+          copy: '**/api/decks',
+          hide: '**/api/safety/hidden/**',
+          report: '**/api/safety/reports',
+        };
+        await endSessionOnWrites(page, write[action]);
+        await openRoute(page, context, {
+          id: 'forum-post',
+          path: '/forum/' + FORUM_POST,
+          ready: '.post-menu',
+          signedIn: true,
+        });
+        if (action === 'copy') await page.locator('.copy-deck-btn').click();
+        else {
+          await page.locator('.post-menu .content-menu-btn').click();
+          await page.getByRole('menuitem', { name: new RegExp(action, 'i') }).click();
+        }
+        if (action === 'report') {
+          await page.locator('.report-reason').first().click();
+          await page.getByRole('button', { name: 'Send report' }).click();
+        }
+        await offered(
+          page,
+          info,
+          'Sign in to ' + action + ' this deck',
+          'shared-' + action + '-' + face,
+        );
+        await expect(page.locator('.header-title')).toHaveText('Orb and Chill');
+      },
+    );
+  }
+}
+
+/** Explore's card search, typed by a signed-in reader whose session then ends. */
+async function endedSearch(page: Page) {
+  await exploreApi(page);
+  await page.route('**/api/auth/refresh', (r) => r.fulfill({ status: 401 }));
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 204 }));
+  await page.route('**/api/explore/search?*', (r) =>
+    r.request().headers()['authorization'] === 'Bearer ' + fixtureToken(FIXTURE_USER) ||
+    !r.request().headers()['authorization']
+      ? r.fulfill({ status: 401 })
+      : r.fulfill({ json: [] }),
+  );
+}
+
+const EXPLORE = '/community/explore?sort=name';
+const field = (page: Page) => page.locator('.explore-search input');
+
+async function searchUntilRefused(page: Page) {
+  await field(page).fill('Sol Ring');
+  await page.locator('.explore-search button[type="submit"]').click();
+  await expect(page.locator('app-load-error:visible .empty-title')).toHaveText('Sign in to search');
+}
+
+async function pressSignIn(page: Page) {
+  await page.locator('app-load-error:visible').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('#username')).toBeVisible();
+}
+
+test('one press of Back after signing in leaves the page', async ({ page, context }) => {
+  await endedSearch(page);
+  await openRoute(page, context, {
+    id: 'explore',
+    path: EXPLORE,
+    ready: '.explore-search input',
+    signedIn: true,
+  });
+  await searchUntilRefused(page);
+  await pressSignIn(page);
+  await submitLogin(page, FIXTURE_USER);
+  await expect(page).toHaveURL(EXPLORE);
+  await expect(field(page)).toHaveValue('Sol Ring');
+  await page.goBack();
+  await expect(page).toHaveURL('about:blank');
+});
+
+test('another account after a reload of the sign-in page gets Home', async ({ page, context }) => {
+  await endedSearch(page);
+  // Seeded once: `signIn` would write the first account again at every load.
+  await context.addInitScript(
+    ([token, name]) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('auth_token', token);
+      localStorage.setItem('auth_username', name);
+    },
+    [fixtureToken(FIXTURE_USER), FIXTURE_USER] as const,
+  );
+  await openRoute(page, context, {
+    id: 'explore',
+    path: EXPLORE,
+    ready: '.explore-search input',
+    signedIn: false,
+  });
+  await searchUntilRefused(page);
+  await pressSignIn(page);
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await submitLogin(page, OTHER);
+  await expect(page).toHaveURL('/');
+});
+
+test('another account does not get the words a second tab was open beside', async ({
+  page,
+  context,
+}) => {
+  await endedSearch(page);
+  await openRoute(page, context, {
+    id: 'explore',
+    path: '/',
+    ready: 'app-home .search-input',
+    signedIn: false,
+  });
+  // The first tab: signed in as the first account.
+  await page.evaluate(
+    ([token, name]) => {
+      localStorage.setItem('auth_token', token);
+      localStorage.setItem('auth_username', name);
+    },
+    [fixtureToken(FIXTURE_USER), FIXTURE_USER] as const,
+  );
+  await page.goto(EXPLORE);
+  await page.locator('.intro-skip').press('Enter');
+  await field(page).fill('Sol Ring');
+  // The second tab: another account signs in, and storage is both tabs'.
+  const second = await context.newPage();
+  await second.goto('/login');
+  await second.evaluate(
+    ([token, name]) => {
+      localStorage.setItem('auth_token', token);
+      localStorage.setItem('auth_username', name);
+    },
+    [fixtureToken(OTHER), OTHER] as const,
+  );
+  await page.bringToFront();
+  await page.locator('.explore-search button[type="submit"]').click();
+  await pressSignIn(page);
+  await submitLogin(page, OTHER);
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('app-home .search-input')).toHaveValue('');
+  await second.close();
+});
+
+test('Sign in from the menu on the password reset page leads Home', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!info.project.name.startsWith('desktop'), 'the menu link is in the bar on a desktop');
+  await openRoute(page, context, {
+    id: 'reset',
+    path: '/recover-account?token=fixture',
+    ready: 'app-account-recovery',
+    signedIn: false,
+  });
+  await page.getByRole('link', { name: 'Sign In', exact: true }).click();
+  await expect(page).toHaveURL('/login');
+  await submitLogin(page, FIXTURE_USER);
+  await expect(page).toHaveURL('/');
+});
+
+for (const [name, path, input] of [
+  ['Rules', '/kb', 'app-kb input'],
+  ['Players', '/community/players', '.pf-search-wrap input'],
+  ['Commanders', '/community/commanders', '.clf-search-wrap input'],
+]) {
+  test(
+    'signing in comes back to ' + name + ' with its words, once',
+    async ({ page, context }, info) => {
+      test.skip(
+        !info.project.name.startsWith('desktop'),
+        'the menu link is in the bar on a desktop',
+      );
+      await page.route('**/api/rules/search*', (r) => r.fulfill({ json: { hits: [], total: 0 } }));
+      await openRoute(page, context, { id: name, path, ready: input, signedIn: false });
+      // Rules and Commanders take the words after a wait, on a clock openRoute holds still:
+      // their search request says that they have them. Players filters as each key lands.
+      const asked =
+        name === 'Players' ? null : page.waitForRequest((r) => r.url().includes('/search'));
+      await page.locator(input).first().fill('Atraxa');
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+      await asked;
+      await page.getByRole('link', { name: 'Sign In' }).click();
+      await submitLogin(page, FIXTURE_USER);
+      await expect(page).toHaveURL(new RegExp(path));
+      await expect(page.locator(input).first()).toHaveValue('Atraxa');
+      await page.goBack();
+      await expect(page).toHaveURL('about:blank');
+    },
+  );
+}

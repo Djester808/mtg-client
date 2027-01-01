@@ -156,7 +156,11 @@ export class ReportDialogComponent implements OnDestroy {
           // A deck or comment is reported from the deck's page, which takes the Sign in button.
           const refused =
             this.kind !== 'Profile' &&
-            this.offer.take(err, 'The report did not send', `Sign in to report this ${this.noun}`);
+            this.offer.take(
+              err,
+              'The report did not send',
+              `Sign in to report this ${this.kind === 'Post' ? 'deck' : 'comment'}`,
+            );
           if (refused) return this.cancelled.emit();
           this.error = describeRefusal(err, 'The report did not send.');
         },
