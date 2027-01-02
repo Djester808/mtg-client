@@ -10,6 +10,7 @@ import {
   settle,
   fonts,
   textScale,
+  resize,
 } from './support/kit';
 
 test.beforeEach(async ({ page }, info) => {
@@ -46,9 +47,9 @@ async function security(page: Page, context: Parameters<typeof openRoute>[1]) {
 async function saidUnder(page: Page, field: Locator, sentence: string) {
   await expect(field, 'the field names its error').toHaveAttribute('aria-describedby', /.+/);
   const id = await field.getAttribute('aria-describedby');
-  const error = page.locator('#' + id);
+  // The named element is the alert, or (the sign-in frame's field note) holds it.
+  const error = page.locator(`#${id}[role=alert], #${id} [role=alert]`);
   await expect(error).toHaveText(sentence);
-  await expect(error).toHaveAttribute('role', 'alert');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(error.locator('i.bi'), 'an icon, not colour alone').toBeVisible();
   const [f, e] = [(await field.boundingBox())!, (await error.boundingBox())!];
@@ -66,24 +67,43 @@ async function sized(page: Page, field: Locator, desktop: number) {
   } else expect(await widthOf(field)).toBe(desktop);
 }
 
+/** In a window a field takes the window's whole line, on every screen (MtgEngine#1200). */
+async function filled(field: Locator) {
+  const line = await field.evaluate((n) => n.parentElement!.getBoundingClientRect().width);
+  expect(await widthOf(field), 'fills the line').toBe(Math.round(line));
+}
+
+/** Opens the window behind a row's button, once it has grown in. */
+async function openWindow(page: Page, which: 'username' | 'password' | 'email' | 'delete') {
+  await page.locator(which === 'delete' ? '.delete-account' : `.change-${which}`).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await settle(page);
+}
+
+const noteOf = (page: Page, id: string) => page.locator(`#${id}-note [role=alert]`);
+
 test('a refused password change is said under the current password', async ({ page, context }) => {
   await security(page, context);
   await refuse(page, '**/api/account/password', 'Current password is incorrect.');
+  await openWindow(page, 'password');
   await page.locator('#current-password').fill('fixture-only-1');
   await page.locator('#new-password').fill('fixture-only-2');
   await page.locator('#new-password').press('Enter');
   await saidUnder(page, page.locator('#current-password'), 'Current password is incorrect.');
   await expect(page.locator('#current-password'), 'typed text stays').toHaveValue('fixture-only-1');
-  await sized(page, page.locator('#current-password'), 260);
-  await sized(page, page.locator('#new-email'), 320);
+  await filled(page.locator('#current-password'));
+  await filled(page.locator('#new-password'));
 });
 
 test('a field says its own rule once it is left', async ({ page, context }) => {
   await security(page, context);
+  await openWindow(page, 'password');
   await page.locator('#new-password').fill('short');
-  await expect(page.locator('#new-password-error'), 'not while still typing').toHaveCount(0);
+  await expect(noteOf(page, 'new-password'), 'not while still typing').toHaveText('');
   await page.locator('#new-password').blur();
   await saidUnder(page, page.locator('#new-password'), 'Use at least 8 characters.');
+  await page.keyboard.press('Escape');
+  await openWindow(page, 'email');
   await page.locator('#new-email').fill('nope');
   await page.locator('#new-email').blur();
   await saidUnder(
@@ -105,7 +125,8 @@ test('recovery says a wrong code under the code', async ({ page, context }) => {
     '**/api/auth/password/reset',
     'That code is incorrect or expired. Request a new code.',
   );
-  await sized(page, page.locator('#recovery-email'), 320);
+  // A desktop card is 384 px: 350 px of field inside its padding and border.
+  await sized(page, page.locator('#recovery-email'), 350);
   await page.locator('#recovery-email').fill('nissa@example.test');
   await page.locator('#recovery-email').press('Enter');
   await page.locator('#reset-code').fill('123456');
@@ -117,7 +138,8 @@ test('recovery says a wrong code under the code', async ({ page, context }) => {
     'That code is incorrect or expired. Request a new code.',
   );
   await sized(page, page.locator('#reset-code'), 88);
-  await sized(page, page.locator('#reset-password'), 260);
+  // Full width like its sister fields (the owner's decision, MtgEngine#1200).
+  await sized(page, page.locator('#reset-password'), 350);
 });
 
 test('the email code is a small box with its error under it', async ({ page, context }) => {
@@ -137,9 +159,12 @@ test('the email code is a small box with its error under it', async ({ page, con
   await openRoute(page, context, {
     id: 'verify',
     path: '/account/security',
-    ready: '#verification-code',
+    ready: '.enter-code',
     signedIn: true,
   });
+  await page.locator('.enter-code').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await settle(page);
   const code = page.locator('#verification-code');
   await sized(page, code, 88);
   await code.fill('123456');
@@ -158,18 +183,19 @@ test('login says a refusal under the password and keeps its first line on screen
   await page.locator('#username').fill('nissa');
   await page.locator('#password').fill('fixture-only-1');
   await page.locator('#password').press('Enter');
-  const id = 'login-error';
+  const id = 'password-note';
   await expect(page.locator('#password')).toHaveAttribute('aria-describedby', id);
+  await expect(page.locator(`#${id} .field-error`)).toBeVisible();
   const [field, error] = [
     (await page.locator('#password').boundingBox())!,
-    (await page.locator('#' + id).boundingBox())!,
+    (await page.locator(`#${id} .field-error`).boundingBox())!,
   ];
   expect(error.y - (field.y + field.height)).toBeGreaterThan(0);
   expect(error.y - (field.y + field.height)).toBeLessThanOrEqual(16);
   if (phone(page)) {
     // The keyboard is up: the card must start inside the page, not above it, and the button
     // must be reachable.
-    await page.setViewportSize({ width: 375, height: 407 });
+    await resize(page, { width: 375, height: 407 });
     await textScale(page, 2);
     await settle(page);
     // A card centred in a box too short for it hangs out of the top, where no scroll reaches.
@@ -268,9 +294,12 @@ test('Send new code takes a press that leaves half a code behind', async ({ page
   await openRoute(page, context, {
     id: 'verify',
     path: '/account/security',
-    ready: '#verification-code',
+    ready: '.enter-code',
     signedIn: true,
   });
+  await page.locator('.enter-code').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await settle(page);
   await page.locator('#verification-code').fill('12');
   const resend = page.locator('.verification-resend');
   // A finger moves focus on the emulated mousedown, after its own pointerup: tap for real.
@@ -292,32 +321,29 @@ test('the terms box takes a press that leaves a short password behind', async ({
   const terms = page.locator('input[formcontrolname=acceptedTerms]');
   await press(page, terms);
   await expect(terms).toBeChecked();
-  await expect(page.locator('#password-error'), 'said once the press is over').toBeVisible();
+  await expect(
+    page.locator('#password-note .field-error'),
+    'said once the press is over',
+  ).toBeVisible();
 });
 
-test('the deck privacy button takes a press that leaves a short name behind', async ({
-  page,
-  context,
-}) => {
-  test.skip(phone(page), 'on one column the button is too far down to move: proves nothing there');
+test('Cancel takes a press that leaves a short name behind', async ({ page, context }) => {
   await security(page, context);
-  let saved = 0;
-  await page.route('**/api/account/deck-privacy', (r) => {
-    if (r.request().method() === 'GET') return r.fallback();
-    saved++;
-    return r.fulfill({ json: { hideProfileDecks: true } });
-  });
+  await openWindow(page, 'username');
   await page.locator('#new-username').fill('ab');
-  await press(page, page.locator('#deck-privacy'));
-  await expect.poll(() => saved).toBe(1);
-  await expect(page.locator('#new-username-error')).toBeVisible();
+  // The sentence grows the window under the finger.
+  await press(page, page.getByRole('button', { name: 'Cancel' }));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('the keyboard hears the sentence as it leaves the field', async ({ page, context }) => {
   await security(page, context);
+  await openWindow(page, 'password');
   await page.locator('#new-password').fill('short');
   await page.keyboard.press('Tab');
-  await expect(page.locator('#new-password-error')).toBeVisible({ timeout: 1000 });
+  await expect(noteOf(page, 'new-password')).toHaveText('Use at least 8 characters.', {
+    timeout: 1000,
+  });
 });
 
 test('a server answer leaves when its field is typed in again', async ({ page, context }) => {
@@ -326,21 +352,24 @@ test('a server answer leaves when its field is typed in again', async ({ page, c
     r.fulfill({ json: { available: false } }),
   );
   await refuse(page, '**/api/account/password', 'Current password is incorrect.');
+  await openWindow(page, 'username');
   const name = page.locator('#new-username');
   await name.fill('taken_name');
   await page.getByRole('button', { name: 'Check availability' }).click();
-  await expect(page.locator('#new-username-error')).toHaveText('That username is taken.');
+  await expect(noteOf(page, 'new-username')).toHaveText('That username is taken.');
   await name.fill('free_name');
-  await expect(page.locator('#new-username-error')).toHaveCount(0);
+  await expect(noteOf(page, 'new-username')).toHaveText('');
   await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await page.keyboard.press('Escape');
 
+  await openWindow(page, 'password');
   const current = page.locator('#current-password');
   await current.fill('fixture-only-1');
   await page.locator('#new-password').fill('fixture-only-2');
   await page.locator('#new-password').press('Enter');
-  await expect(page.locator('#current-password-error')).toBeVisible();
+  await expect(noteOf(page, 'current-password')).toHaveText('Current password is incorrect.');
   await current.fill('fixture-only-3');
-  await expect(page.locator('#current-password-error')).toHaveCount(0);
+  await expect(noteOf(page, 'current-password')).toHaveText('');
   await expect(current).not.toHaveAttribute('aria-invalid', 'true');
 });
 
@@ -353,18 +382,19 @@ for (const username of ['a+b', 'C++', 'nissa (r)']) {
     await openRoute(page, context, {
       id: 'security',
       path: '/account/security',
-      ready: '#delete-confirmation',
+      ready: '.delete-account',
       signedIn: true,
     });
+    await openWindow(page, 'delete');
     await page.locator('#delete-password').fill('fixture-only-1');
     const confirm = page.locator('#delete-confirmation');
     await confirm.fill('someone else');
     await confirm.blur();
-    await expect(page.locator('#delete-confirmation-error')).toHaveText(
+    await expect(noteOf(page, 'delete-confirmation')).toHaveText(
       `Type ${username} exactly, capitals included.`,
     );
     await confirm.fill(username);
-    await expect(page.locator('#delete-confirmation-error')).toHaveCount(0);
+    await expect(noteOf(page, 'delete-confirmation')).toHaveText('');
     await expect(page.getByRole('button', { name: 'Delete my account' })).toBeEnabled();
     expect(thrown).toEqual([]);
   });
@@ -384,7 +414,7 @@ test('at 200% text register keeps every error and its heading in the card', asyn
   await page.locator('#username').fill('a b');
   await page.locator('#email').fill('nope');
   await page.locator('#email').blur();
-  await expect(page.locator('#email-error')).toBeVisible();
+  await expect(page.locator('#email-note .field-error')).toBeVisible();
   await settle(page);
   const out = await page.locator('app-register > div').evaluate((wrap) => {
     const card = wrap.firstElementChild!.getBoundingClientRect();
@@ -444,12 +474,61 @@ test('password managers still find every field', async ({ page, context }) => {
     'confirmPassword|password||new-password',
   ]);
   await security(page, context);
-  expect(await contract(page)).toEqual([
+  expect(await contract(page), 'no password field until one is asked for').toEqual([]);
+  const windows: string[] = [];
+  for (const which of ['username', 'password', 'email', 'delete'] as const) {
+    await openWindow(page, which);
+    windows.push(...(await contract(page)));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  expect(windows).toEqual([
     'new-username||username|username',
     'username-password|password|password|current-password',
     'current-password|password|currentPassword|current-password',
     'new-password|password|newPassword|new-password',
     'new-email|email|email|email',
+    'email-password|password|currentPassword|current-password',
     'delete-password|password|deletePassword|current-password',
   ]);
+});
+
+// MtgEngine#1200: the e-mail example reads as the message under it does, and is never cut.
+// DejaVu is the widest face the app is drawn in.
+test('the e-mail example is shown whole or not at all', async ({ page, context }) => {
+  await openRoute(page, context, { id: 'register', path: '/register', ready: '#email' });
+  const email = page.locator('#email');
+  await expect(email).toHaveAttribute('placeholder', 'you@example.com');
+  const shown: Record<string, boolean> = {};
+  for (const width of [320, 375, 1280]) {
+    for (const scale of [1, 1.25, 1.5, 1.6, 2] as const) {
+      await resize(page, { width, height: 700 });
+      await textScale(page, scale);
+      await settle(page);
+      const m = await email.evaluate((n: HTMLInputElement) => {
+        const drawn = getComputedStyle(n, '::placeholder');
+        const ink = document.createElement('canvas').getContext('2d')!;
+        ink.font = `${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily}`;
+        const box = getComputedStyle(n);
+        // From the border box: an input's `clientWidth` is not its padding box here.
+        const room = [
+          box.borderLeftWidth,
+          box.borderRightWidth,
+          box.paddingLeft,
+          box.paddingRight,
+        ].reduce((left, side) => left - parseFloat(side), n.offsetWidth);
+        return {
+          visible: drawn.color !== 'rgba(0, 0, 0, 0)',
+          need: ink.measureText(n.placeholder).width,
+          room,
+        };
+      });
+      const where = `${width} px at ${scale}`;
+      if (m.visible) expect.soft(m.need, `cut at ${where}`).toBeLessThanOrEqual(m.room);
+      shown[where] = m.visible;
+    }
+  }
+  expect(shown['320 px at 1'], 'shown where it fits').toBe(true);
+  expect(shown['375 px at 1.5'], 'shown where it fits').toBe(true);
+  expect(shown['1280 px at 2'], 'shown where it fits').toBe(true);
 });

@@ -1,64 +1,42 @@
-@use '../../styles/preferences' as *;
+@use '../../styles/account-rows' as *;
 
 :host {
   display: block;
-  margin-top: 20px;
 }
 
-section {
-  @include preferences-card;
-}
+@include account-rows;
 
-h2 {
-  @include preferences-section;
+.safety-lead {
+  color: var(--text-dim);
+  font-size: calc(13px * var(--text-scale, 1));
+  max-width: 68ch;
+  margin-bottom: 8px;
 }
 
 h3 {
-  margin: 20px 0 4px;
+  margin: 12px 0 0;
   font-family: var(--font-display);
-  font-size: calc(13px * var(--text-scale, 1));
+  font-size: calc(14px * var(--text-scale, 1));
   font-weight: 700;
-  color: var(--text-primary);
-}
-
-p {
   color: var(--text-secondary);
-  margin: 0 0 12px;
-  overflow-wrap: anywhere;
 }
 
-button {
-  @include preferences-action;
-  flex: none;
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.safety-row {
-  @include preferences-row;
-}
-
-.safety-name {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--accent-text);
-  overflow-wrap: anywhere;
-}
-
-.safety-meta {
-  margin: 0;
-  font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-dim);
+h3 + .safety-empty {
+  margin: 8px 0 12px;
 }
 
 .safety-empty {
   color: var(--text-dim);
 }
 
-.safety-error {
-  color: #ff8a5b;
+.safety-none {
+  border-top: 1px solid var(--border-dim);
+}
+
+.safety-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ctl-h);
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
 }

@@ -61,7 +61,6 @@ interface Row {
 
 const route = (id: string): SnapshotRoute => ROUTES.find((r) => r.id === id)!;
 const signIn = (r: SnapshotRoute): SnapshotRoute => ({ ...r, signedIn: true });
-const REDESIGN = 'MtgEngine#1200: redesign waiting';
 const WEAK = 'MtgEngine#1205';
 const headings = (
   keys: string[],
@@ -185,50 +184,25 @@ const TABLE: Row[] = [
     atLeast: { controls: 2, headings: 2 },
     known: headings(['Colours played'], '12 px 700', WEAK),
   },
-  // Profile, Settings, Security, Sign in and Create account have a redesign waiting
-  // (MtgEngine#1200): they are measured as they are today.
+  // The rows and forms of Profile, Settings and Security are still waiting for their redesign
+  // (MtgEngine#1200, steps B and C).
   {
     page: 'Profile',
     route: signIn({ id: 'account', path: '/account', ready: '.pe-input' }),
     header: 'header.pe-header',
     atLeast: { controls: 4, headings: 2 },
-    known: headings(['Photo', 'About you', 'Only you can see this'], '12 px 700', REDESIGN),
   },
   {
     page: 'Settings',
     route: route('settings'),
     header: 'main header',
     atLeast: { controls: 4, headings: 1 },
-    // A phone lists the categories alone, with no section heading.
-    known: headings(
-      ['Accessibility', 'Text size', 'High contrast', 'Reduce motion', 'Reset accessibility'],
-      '12 px 700',
-      REDESIGN,
-      { sizes: ['1280'] },
-    ),
   },
   {
     page: 'Security',
     route: signIn({ id: 'security', path: '/account/security', ready: '#deck-privacy' }),
     header: 'main header',
     atLeast: { controls: 6, headings: 4 },
-    known: [
-      ...headings(
-        [
-          'Email verification',
-          'Change username',
-          'Deck privacy',
-          'Change password',
-          'Change email',
-          'Signed-in devices',
-          'Hidden and blocked',
-          'Delete account',
-        ],
-        '12 px 700',
-        REDESIGN,
-      ),
-      ...headings(['Blocked players', 'Hidden decks and comments'], '13 px 700', REDESIGN),
-    ],
   },
   {
     page: 'Build with AI',

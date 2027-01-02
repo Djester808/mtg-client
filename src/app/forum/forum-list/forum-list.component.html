@@ -155,7 +155,7 @@
       class="mb-4"
       *ngIf="(failure$ | async)?.offset === 0"
       [attr.inline]="(posts$ | async)?.length ? '' : null"
-      [message]="(failure$ | async)?.message ?? ''"
+      [failure]="failure$ | async"
       heading="Decks didn't load"
       [busy]="(loading$ | async) === true"
       (action)="retry(0)"
@@ -308,7 +308,7 @@
     <app-load-error
       inline
       *ngIf="(failure$ | async)?.offset as offset"
-      [message]="(failure$ | async)?.message ?? ''"
+      [failure]="failure$ | async"
       heading="More decks didn't load"
       [focusTarget]="decks"
       focusNew=".post-card, .post-row, .load-more-decks"

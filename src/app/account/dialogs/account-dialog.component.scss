@@ -1,0 +1,61 @@
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
+@use '../../../styles/dialog' as *;
+
+:host {
+  display: contents;
+}
+
+@include dialog-keyframes;
+@include ctl-keyframes;
+
+.account-overlay {
+  @include dialog-overlay;
+}
+
+// One step from every edge, between the parts and between the fields: 16 px, and 12 in a
+// short window (MtgEngine#1200).
+.account-panel {
+  @include dialog-panel;
+  --step: 16px;
+
+  @include short {
+    --step: 12px;
+  }
+}
+
+.account-panel-header {
+  @include dialog-header;
+  padding-inline: var(--step);
+}
+
+.account-panel-body {
+  @include dialog-form;
+  gap: var(--step);
+  padding: var(--step);
+}
+
+// Out of the column while it says nothing, so that it adds no gap.
+.account-panel-message:not(:has(p)) {
+  position: absolute;
+}
+
+.account-panel-actions {
+  @include dialog-actions-pair;
+  margin-top: 0;
+}
+
+.account-cancel {
+  @include ctl-button;
+  @include ctl-wrap;
+}
+
+.account-submit {
+  @include ctl-button(primary);
+  @include ctl-wrap;
+
+  &.is-danger {
+    @include ctl-button(danger);
+    @include ctl-wrap;
+  }
+}

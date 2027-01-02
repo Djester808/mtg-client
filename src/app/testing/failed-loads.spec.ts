@@ -12,10 +12,9 @@ import { CommanderChartsComponent } from '../commanders/commander-charts/command
 import { UserProfileComponent } from '../community/user-profile/user-profile.component';
 import { CardPricesPanelComponent } from '../components/card-prices-panel/card-prices-panel.component';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
-import { AccountIdentityComponent } from '../components/account-identity/account-identity.component';
+import { AccountVisibilityComponent } from '../account/account-visibility.component';
 import { AccountSafetyComponent } from '../account/account-safety.component';
 import { LocationManagerComponent } from '../components/location-manager/location-manager.component';
-import { EmailVerificationComponent } from '../components/email-verification/email-verification.component';
 import { ManaSuggestPanelComponent } from '../components/mana-suggest-panel/mana-suggest-panel.component';
 import { CollectionValueChartComponent } from '../components/collection-value-chart/collection-value-chart.component';
 import { KeywordSheetComponent } from '../components/keyword-sheet/keyword-sheet.component';
@@ -230,7 +229,7 @@ describe('Failed loads (MtgEngine#1035)', () => {
     it('another profile drops the last one’s comment failure', () => {
       const f = mount(UserProfileComponent);
       request('/api/users/Nissa');
-      f.componentInstance.commentsFailed = { message: FAULT };
+      f.componentInstance.commentsFailed = { kind: 'server', message: FAULT };
       const route = TestBed.inject(ActivatedRoute).paramMap as BehaviorSubject<unknown>;
       route.next(convertToParamMap({ username: 'Chandra' }));
       expect(f.componentInstance.commentsFailed).toBeNull();
@@ -251,7 +250,7 @@ describe('Failed loads (MtgEngine#1035)', () => {
       const f = mount(BackgroundPickerComponent);
       const picker = f.componentInstance;
       picker.onQuery('forest');
-      picker.searchFailed = { message: FAULT };
+      picker.searchFailed = { kind: 'server', message: FAULT };
       picker.onQuery('forest');
       expect(picker.searchFailed).not.toBeNull();
       picker.onQuery('island');
@@ -390,7 +389,8 @@ describe('Failed loads (MtgEngine#1035)', () => {
       request(url).flush({}, { status: 500, statusText: 'Server Error' });
 
     it('Privacy settings: on the deck privacy button', async () => {
-      const f = mount(AccountIdentityComponent);
+      const f = mount(AccountVisibilityComponent);
+      request('/api/profile/me/collection-visibility').flush({ public: false });
       fault('/api/account/deck-privacy');
       f.detectChanges();
       const focused = await retried(f, () =>
@@ -418,16 +418,6 @@ describe('Failed loads (MtgEngine#1035)', () => {
       const focused = await retried(f, () => request('/api/storage-locations').flush([]));
       expect(focused?.id).toBe('lm-title');
       f.destroy();
-    });
-
-    it('Email verification: on its heading', async () => {
-      const f = mount(EmailVerificationComponent);
-      fault('/api/account');
-      f.detectChanges();
-      const focused = await retried(f, () =>
-        request('/api/account').flush({ email: 'a@b.c', emailVerified: true }),
-      );
-      expect(focused?.tagName).toBe('H2');
     });
 
     it('Value history: on the chosen range', async () => {

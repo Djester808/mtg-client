@@ -43,6 +43,12 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/account$/, fixture: 'account.json' },
   // A player's avatar. The API serves it from its own origin (ProfileService.AvatarUrl).
   { method: 'GET', path: /^\/api\/users\/[^/]+\/avatar$/, fixture: 'placeholder.png' },
+  // Account & security: whether the collection summary is public.
+  {
+    method: 'GET',
+    path: /^\/api\/profile\/me\/collection-visibility$/,
+    fixture: 'collection-visibility.json',
+  },
 ];
 
 /** The request lines nobody answered. The spec fails on any entry, naming each. */

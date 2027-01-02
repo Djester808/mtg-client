@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { loadFailure } from '../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError, shareReplay, tap } from 'rxjs/operators';
@@ -19,7 +19,7 @@ export class PrintingsService {
   private readonly cache = new Map<string, PrintingDto[]>();
   private readonly inflight = new Map<string, Observable<PrintingDto[]>>();
   /** Why the last load of a card's printings failed. A signal, so a view that reads it redraws. */
-  private readonly failures = signal<ReadonlyMap<string, { message: string }>>(new Map());
+  private readonly failures = signal<ReadonlyMap<string, LoadFailure>>(new Map());
 
   constructor(private http: HttpClient) {}
 
@@ -29,11 +29,11 @@ export class PrintingsService {
   }
 
   /** Null unless the last load failed: an empty list alone does not say which it was. */
-  failure(oracleId: string): { message: string } | null {
+  failure(oracleId: string): LoadFailure | null {
     return this.failures().get(oracleId) ?? null;
   }
 
-  private note(oracleId: string, failure: { message: string } | null): void {
+  private note(oracleId: string, failure: LoadFailure | null): void {
     const next = new Map(this.failures());
     if (failure) next.set(oracleId, failure);
     else next.delete(oracleId);

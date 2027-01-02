@@ -114,7 +114,7 @@
     inline
     *ngIf="error !== null"
     heading="Commanders didn't load"
-    [message]="error"
+    [failure]="error"
     [busy]="loading"
     (action)="loadCommanders(true)"
   />

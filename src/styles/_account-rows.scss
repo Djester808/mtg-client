@@ -1,0 +1,108 @@
+// The cards and rows of Account & security (MtgEngine#1200): what is set, with its action at
+// the end of the line. One treatment for the sign-in details, the switches, the devices, the
+// hidden and blocked lists and the delete row. Include it at the top of a component's sheet.
+@use 'breakpoints' as *;
+@use 'controls' as *;
+@use 'preferences' as *;
+
+@mixin account-rows {
+  .account-card {
+    @include preferences-card;
+    // The rows' own 12 px make up the rest of the step at the foot.
+    padding-block: 16px 4px;
+    margin-top: 16px;
+  }
+
+  h2 {
+    @include preferences-section;
+    margin-bottom: 4px;
+  }
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  // The text takes the line; the action goes under it when there is no room beside it.
+  .account-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 0;
+    min-width: 0;
+
+    &.is-top {
+      align-items: flex-start;
+    }
+  }
+
+  .account-row + .account-row {
+    border-top: 1px solid var(--border-dim);
+  }
+
+  .account-text {
+    flex: 1 1 calc(120px * var(--text-scale, 1));
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    strong {
+      display: block;
+      color: var(--text-primary);
+      font-size: calc(13px * var(--text-scale, 1));
+    }
+  }
+
+  .account-meta {
+    color: var(--text-dim);
+    font-size: calc(12px * var(--text-scale, 1));
+    line-height: 1.5;
+  }
+
+  // A link on a line of its own, a full target high.
+  .account-link {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: var(--ctl-h);
+    color: var(--accent-text);
+  }
+
+  .account-button {
+    @include ctl-button;
+    @include ctl-wrap;
+
+    &.is-primary {
+      @include ctl-button(primary);
+      @include ctl-wrap;
+    }
+
+    &.is-danger {
+      color: var(--danger-text);
+    }
+  }
+
+  .account-error {
+    color: var(--danger-text);
+    padding-block: 4px 12px;
+  }
+
+  .account-notice {
+    color: var(--value-up);
+    padding-block: 4px 12px;
+  }
+
+  // Always in the page, so that it is announced; empty, it takes no room.
+  .account-notice:empty,
+  .account-error:empty {
+    position: absolute;
+    padding: 0;
+  }
+
+  @include upto($bp-phone) {
+    .account-card {
+      padding-inline: 16px;
+    }
+  }
+}

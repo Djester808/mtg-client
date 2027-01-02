@@ -972,7 +972,14 @@ test.describe('mouse including folded layouts', () => {
       ready: '#deck-privacy',
       signedIn: true,
     });
-    await check(page.locator('#deck-privacy'), 'privacy');
+    // A switch, not a button with an open look (MtgEngine#1200): it turns over where it stands.
+    const deck = page.getByRole('switch', { name: 'Decks on my profile' });
+    await expect(deck).toHaveAttribute('aria-checked', 'true');
+    await deck.scrollIntoViewIfNeeded();
+    const before = await deck.boundingBox();
+    await deck.click();
+    await expect(deck).toHaveAttribute('aria-checked', 'false');
+    expect(await deck.boundingBox()).toEqual(before);
   });
 });
 

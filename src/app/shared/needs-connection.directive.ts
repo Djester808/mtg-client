@@ -1,4 +1,4 @@
-import { Directive, HostBinding, inject, Input } from '@angular/core';
+import { Directive, ElementRef, HostBinding, inject, Input } from '@angular/core';
 import { OfflineNoticeService } from './offline-notice.service';
 
 /** Why a control that needs the server is off: its tooltip and its accessible description. */
@@ -41,6 +41,12 @@ export class NeedsConnectionDirective {
   @Input() keepOnOffline = false;
   /** The control's own tooltip, shown whenever the connection is not the reason. */
   @Input() title: string | null = null;
+  /**
+   * The control's own description: the reason is added to it, never put in its place. Only a
+   * static `aria-describedby` is read; a bound one is not.
+   */
+  private readonly description: string | null =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.getAttribute('aria-describedby');
 
   private get cut(): boolean {
     return this.offline() && !this.keepOnOffline;
@@ -61,6 +67,7 @@ export class NeedsConnectionDirective {
   }
 
   @HostBinding('attr.aria-describedby') get describedBy(): string | null {
-    return this.cut ? NEEDS_CONNECTION_ID : null;
+    if (!this.cut) return this.description;
+    return this.description ? `${this.description} ${NEEDS_CONNECTION_ID}` : NEEDS_CONNECTION_ID;
   }
 }

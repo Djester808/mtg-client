@@ -1,6 +1,6 @@
 import { SignInReturn } from '../services/sign-in-return.service';
 import { TileArtComponent } from '../components/tile-art/tile-art.component';
-import { loadFailure, SIGN_IN_SEARCH } from '../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { CardOpenDirective } from '../shared/card-open.directive';
 import {
   Component,
@@ -65,9 +65,8 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
 export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
   // Filter/query/paging state and toggles live in CardSearchBase.
 
-  readonly signInSearch = SIGN_IN_SEARCH;
   readonly PAGE_SIZE = 60;
-  searchFailed: { message: string } | null = null;
+  searchFailed: LoadFailure | null = null;
 
   // ---- Card detail modal -------------------------------------
 

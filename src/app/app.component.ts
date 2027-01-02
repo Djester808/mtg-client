@@ -13,6 +13,7 @@ import { KeywordSheetComponent } from './components/keyword-sheet/keyword-sheet.
 import { RouteFocusService } from './shared/route-focus.service';
 import { OfflineNoticeService } from './shared/offline-notice.service';
 import { ServerReachProbe } from './shared/server-reach-probe.service';
+import { AccountSwitch } from './services/account-switch.service';
 
 @Component({
   selector: 'app-root',
@@ -28,7 +29,7 @@ import { ServerReachProbe } from './shared/server-reach-probe.service';
     KeywordSheetComponent,
   ],
   template: `
-    <app-brand-intro *ngIf="introVisible()" (completed)="introVisible.set(false)" />
+    <app-brand-intro *ngIf="introVisible()" (completed)="introDone()" />
     <div class="app-shell" [attr.inert]="introVisible() ? '' : null">
       <a class="skip-link" href="#main" (click)="skipToContent($event, main)">Skip to content</a>
       <app-navbar #nav />
@@ -114,6 +115,7 @@ export class AppComponent implements OnInit {
   readonly preferences = inject(UiPreferencesService);
   readonly routeFocus = inject(RouteFocusService);
   private readonly router = inject(Router);
+  private readonly accountSwitch = inject(AccountSwitch);
   @ViewChild('main', { static: true }) private readonly main!: ElementRef<HTMLElement>;
 
   /**
@@ -128,6 +130,12 @@ export class AppComponent implements OnInit {
 
   ngOnInit(): void {
     this.routeFocus.watch(this.main.nativeElement);
+  }
+
+  /** What the intro covered can be said now. */
+  introDone(): void {
+    this.introVisible.set(false);
+    this.accountSwitch.announce();
   }
 
   constructor() {

@@ -7,8 +7,12 @@ const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? e
 
 export function failureOf(err: unknown) {
   const status = statusOf(err);
-  const { message } = loadFailure(err);
-  return message ? { status, message } : { status };
+  const { kind, message } = loadFailure(err);
+  return {
+    status,
+    ...(message && { message }),
+    ...(kind === 'sign-in' && { kind }),
+  };
 }
 
 /** What each query field is called on screen, for a 400 that names the field. */

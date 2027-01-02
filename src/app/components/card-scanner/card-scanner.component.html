@@ -206,7 +206,7 @@
           <app-load-error
             inline
             heading="Printings didn't load"
-            [message]="offline() ? '' : failure.message"
+            [failure]="offline() ? null : failure"
             [busy]="printingsLoading"
             [focusTarget]="printingSection"
             focusNew=".printing-thumb.selected"

@@ -175,6 +175,7 @@
               [message]="
                 failure.message || 'Check your connection and try again. Your cards are safe.'
               "
+              [failure]="failure"
               [busy]="load.loading"
               (action)="retryLoad()"
               [secondLabel]="canClearKept ? 'Clear filters' : ''"
@@ -525,7 +526,7 @@
   <!-- Move-card dialog (shared with the list's merge dialog). -->
   <app-collection-picker-dialog
     *ngIf="moves.moveCard as moving"
-    heading="Move Card"
+    heading="Move card"
     [lead]="moves.moveLead(moving)"
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"

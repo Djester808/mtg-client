@@ -2,6 +2,7 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/form-controls' as *;
 
 :host {
   display: contents;
@@ -370,7 +371,7 @@ app-color-mode {
 }
 .owned-field,
 .owned-filters app-select-menu {
-  max-width: min(100%, max(240px, 18em));
+  max-width: min(100%, $select-fit-max);
   min-width: 0;
 }
 .owned-field app-select-menu {
@@ -390,10 +391,6 @@ app-color-mode {
 button[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.45;
-}
-// The dropdown's 240 px cap grows with the text too: at 200% it broke "Language" in two.
-.owned-filters app-select-menu {
-  --asm-button-max: max(240px, 18em);
 }
 @include from($bp-phone) {
   .pair {

@@ -1,6 +1,6 @@
 import { formatCount } from '../../utils/format-count';
 import { TileArtComponent } from '../tile-art/tile-art.component';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { CardCommunityComponent } from '../card-community/card-community.component';
 import { computed, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
@@ -141,7 +141,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     return !!this.card && !!this.printingsApi.cached(this.card.oracleId);
   }
 
-  get printingsFailed(): { message: string } | null {
+  get printingsFailed(): LoadFailure | null {
     return this.printings.length || !this.card
       ? null
       : this.printingsApi.failure(this.card.oracleId);
@@ -241,7 +241,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   rulings: RulingDto[] = [];
   rulingsLoading = false;
-  rulingsFailed: { message: string } | null = null;
+  rulingsFailed: LoadFailure | null = null;
   private rulingsCache = new Map<string, RulingDto[]>();
   private rulingsRequest?: Subscription;
 

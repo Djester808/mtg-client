@@ -237,6 +237,9 @@ async function trySignIn(d) {
   if (!username || !password) return false;
   try { await ensureSignedIn(d); return true; } catch { return false; }
 }
+// Answers the account read as an unverified account would, for the window that only it has.
+const UNVERIFIED_ACCOUNT = `(()=>{const read=window.fetch;window.fetch=async function(input,init){const response=await read.apply(this,arguments);const url=String(input?.url??input);if(!response.ok||!/\\/api\\/account(\\?|$)/.test(url))return response;const account=await response.clone().json();return new Response(JSON.stringify({...account,emailVerified:false}),{status:response.status,headers:response.headers});};})();`;
+
 const STATES = [
   { id: 'card-prices', label: 'Card prices', root: 'app-card-prices-panel', async drive(d) {
     await STATES.find(state => state.id === 'card-modal').drive(d);
@@ -268,7 +271,8 @@ const STATES = [
  {id:'deck-rules',label:'Deck rules panel',root:'app-deck-status-panel',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck/'+process.env.E2E_DECK_ID);await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('.deck-status-btn')),15000);await d.findElement(By.css('.deck-status-btn')).click();await d.wait(until.elementLocated(By.css('app-deck-status-panel .status-check')),10000);}},
  {id:'collection-mutation-toast',label:'Collection update notice',root:'.collection-undo-banner',async drive(d){await toOwnedCollection(d,true);await clickCollectionArt(d, await d.wait(until.elementLocated(By.css('.card-wrap .ct-art')),10000));await d.wait(until.elementLocated(By.css('.modal-title-btn[title="Move this card to another collection"]')),10000);await d.findElement(By.css('.modal-title-btn[title="Move this card to another collection"]')).click();await d.wait(until.elementLocated(By.css('.picker-modal input[maxlength="100"]')),5000);await d.findElement(By.css('.picker-modal input[maxlength="100"]')).sendKeys('Visual capture destination');await d.findElement(By.css('.picker-confirm')).click();await d.wait(until.elementLocated(By.css('.collection-undo-banner button')),10000);await d.findElement(By.css('.collection-undo-banner button')).click();await d.wait(until.elementLocated(By.css('.collection-undo-banner.is-notice')),5000);}},
 
- {id:'registration-terms',label:'Original terms of use',root:'app-register .auth-terms',async drive(d){await d.get(baseUrl+'/register');await skipFeatureIntro(d);await d.findElement(By.css('.auth-terms summary')).click();}},
+ {id:'registration-errors',label:'Messages under the sign-up fields',root:'app-field-note',async drive(d){await d.get(baseUrl+'/register');await skipFeatureIntro(d);await d.findElement(By.css('app-register .submit-btn')).click();}},
+ {id:'registration-terms',label:'Original terms of use',root:'app-terms-dialog .terms-panel',async drive(d){await d.get(baseUrl+'/register');await skipFeatureIntro(d);await d.findElement(By.css('app-register .terms-link')).click();}},
  {id:'collection-delete-confirm',label:'Delete collection confirmation',root:'app-confirm-dialog .confirm-modal',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/collection');await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('.collection-card .menu-btn')),15000);await d.findElement(By.css('.collection-card .menu-btn')).click();await d.wait(until.elementLocated(By.css('.tile-menu .menu-item-danger')),5000);await d.findElement(By.css('.tile-menu .menu-item-danger')).click();await d.wait(until.elementLocated(By.css('app-confirm-dialog .confirm-modal')),5000);}},
  {id:'deck-delete-confirm',label:'Delete deck confirmation',root:'app-confirm-dialog .confirm-modal',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/deck');await skipFeatureIntro(d);await d.wait(until.elementLocated(By.css('.deck-card .menu-btn')),15000);await d.findElement(By.css('.deck-card .menu-btn')).click();await d.wait(until.elementLocated(By.css('.tile-menu .menu-item-danger')),5000);await d.findElement(By.css('.tile-menu .menu-item-danger')).click();await d.wait(until.elementLocated(By.css('app-confirm-dialog .confirm-modal')),5000);}},
  {id:'binder-search',label:'Collection name suggestions',root:'app-binder-search [role=listbox]',async drive(d){await toOwnedCollection(d,true);const card=await d.wait(until.elementLocated(By.css('.card-wrap .card-open')),10000);const name=await card.getAttribute('aria-label');await d.findElement(By.css('app-binder-search input')).sendKeys(name.trim()[0]);await d.wait(until.elementLocated(By.css('app-binder-search [role=option]')),5000);}},
@@ -1002,6 +1006,51 @@ const STATES = [
       await sleep(1200);
     },
   },
+
+  {
+    id: 'account-sharing-switches',
+    label: 'Account & security — what others can see',
+    root: 'app-account-visibility',
+    async drive(d) {
+      await ensureSignedIn(d);
+      await d.get(baseUrl + '/account/security');
+      await d.wait(until.elementLocated(By.css('app-account-visibility .ctl-switch')), 15000);
+      await sleep(1200);
+    },
+  },
+  // The windows of Account & security (MtgEngine#1200). Nothing is typed or sent. The code
+  // window needs an unverified account, so the page is told its account is one.
+  ...[
+    ['username', '.change-username', 'app-username-dialog .account-panel'],
+    ['password', '.change-password', 'app-password-dialog .account-panel'],
+    ['email', '.change-email', 'app-email-dialog .account-panel'],
+    ['code', '.enter-code', 'app-code-dialog .account-panel', UNVERIFIED_ACCOUNT],
+    ['delete', '.delete-account', 'app-delete-dialog .account-panel'],
+  ].map(([id, opener, , fake]) => ({
+    id: 'account-window-' + id,
+    label: 'Account & security — ' + id + ' window',
+    // The window is moved to the body, so its overlay is the root, not its host.
+    root: '.account-overlay',
+    async drive(d) {
+      await ensureSignedIn(d);
+      // Run in the next page before the app loads, and taken back so no later state gets it.
+      const added =
+        fake &&
+        (await d.sendAndGetDevToolsCommand('Page.addScriptToEvaluateOnNewDocument', {
+          source: fake,
+        }));
+      try {
+        await d.get(baseUrl + '/account/security');
+        const button = await d.wait(until.elementLocated(By.css(opener)), 15000);
+        await sleep(800);
+        await d.executeScript('arguments[0].click()', button);
+        await d.wait(until.elementLocated(By.css('.account-panel-body')), 5000);
+        await sleep(600);
+      } finally {
+        if (added) await d.sendDevToolsCommand('Page.removeScriptToEvaluateOnNewDocument', added);
+      }
+    },
+  })),
 
   // ---- Profile ---------------------------------------------------------------
   //

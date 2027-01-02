@@ -1,5 +1,5 @@
 import { SignInReturn } from '../../services/sign-in-return.service';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
@@ -39,7 +39,7 @@ const SORT_OPTIONS: readonly { key: SortKey; label: string; title: string }[] = 
 export class PlayersListComponent implements OnInit {
   players: PlayerSummary[] = [];
   loading = true;
-  failed: { message: string } | null = null;
+  failed: LoadFailure | null = null;
   searchQuery = '';
   sortBy: SortKey = 'decks';
   readonly sortOptions = SORT_OPTIONS;

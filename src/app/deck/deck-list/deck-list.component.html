@@ -114,8 +114,9 @@
     </div>
     <app-load-error
       inline
-      *ngIf="list.failed()"
+      *ngIf="list.failed() as failure"
       heading="Folders didn't load"
+      [failure]="failure"
       [busy]="list.reading()"
       (action)="list.loadFolders()"
     />
@@ -124,7 +125,12 @@
       *ngIf="rereadFailed() && notice.holding() && !listLoadFailed()"
       class="stale-rows"
       heading="Your decks didn't load"
-      message="Showing what was last loaded."
+      [message]="
+        listFailure()?.kind === 'sign-in'
+          ? 'Showing what was last loaded. Sign in to update it.'
+          : 'Showing what was last loaded.'
+      "
+      [failure]="listFailure()"
       [busy]="(loading$ | async) === true"
       (action)="retry()"
     />
@@ -133,7 +139,10 @@
     <app-load-error
       *ngIf="listLoadFailed(); else listStates"
       heading="Your decks didn't load"
-      [message]="listAdvice() || 'Check your connection and try again. Your decks are safe.'"
+      [message]="
+        listFailure()?.message || 'Check your connection and try again. Your decks are safe.'
+      "
+      [failure]="listFailure()"
       [busy]="(loading$ | async) === true"
       (action)="retry()"
     />
@@ -361,9 +370,10 @@
         (keyup.shift.tab)="$any($event.target).scrollIntoView({ block: 'nearest' })"
       >
         @if (folderPage === 'list') {
-          @if (list.failed()) {
+          @if (list.failed(); as failure) {
             <app-load-error
               inline
+              [failure]="failure"
               heading="Folders didn't load"
               [busy]="list.reading()"
               [focusTarget]="folderOptions"
@@ -507,7 +517,7 @@
       (keydown.escape)="closeCreateForm()"
     >
       <div class="modal-header">
-        <h2 id="create-deck-title">New Deck</h2>
+        <h2 id="create-deck-title">New deck</h2>
         <button
           type="button"
           class="modal-close-btn"
@@ -586,7 +596,7 @@
       (keydown.escape)="closeFormatModal()"
     >
       <div class="modal-header">
-        <h2 id="format-deck-title">Set Format</h2>
+        <h2 id="format-deck-title">Set format</h2>
         <button
           type="button"
           class="modal-close-btn"

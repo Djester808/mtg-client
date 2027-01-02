@@ -1,7 +1,7 @@
 import { Observable, of, timer } from 'rxjs';
 import { catchError, filter, map, startWith, switchMap, withLatestFrom } from 'rxjs/operators';
 import { ExploreEntry } from '../services/explore-api.service';
-import { afterSearchPause, loadFailure, SIGN_IN_SEARCH } from '../utils/http-error.utils';
+import { afterSearchPause, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { placeMenu } from '../shared/menu-placement';
 import { navBarBottom, safeAreaBox } from '../shared/shell-metrics';
 
@@ -44,7 +44,7 @@ export function suggestionRows(
   typed: Observable<string>,
   closed: Observable<void>,
   search: (words: string) => Observable<ExploreEntry[]>,
-  refuse: (message: string) => void,
+  refuse: (failure: LoadFailure) => void,
 ): Observable<ExploreEntry[]> {
   return typed.pipe(
     switchMap((q) =>
@@ -55,8 +55,8 @@ export function suggestionRows(
             afterSearchPause(),
             catchError((err) => {
               const failure = loadFailure(err, 'search');
-              if (!failure.refused && failure.message !== SIGN_IN_SEARCH) return of([]);
-              refuse(failure.message);
+              if (failure.kind !== 'refused' && failure.kind !== 'sign-in') return of([]);
+              refuse(failure);
               // The older suggestions do not answer these words.
               return of([]);
             }),

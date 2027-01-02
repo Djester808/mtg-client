@@ -1,7 +1,7 @@
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 import { BuilderDraftService } from '../../services/builder-draft.service';
-import { storedAuth } from '../../services/auth-storage';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -216,6 +216,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
   private readonly destroyed$ = new Subject<void>();
   private destroyed = false;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly page = inject(OwnerDraftsService);
 
   /** Cards the model has named so far, reported live from the streamed answer. */
   namedSoFar = 0;
@@ -364,10 +365,6 @@ export class AiDeckBuilderComponent implements OnDestroy {
    * without running ngOnDestroy, and any request started there dies with the context.
    * Measured: discard and in-app navigation both cleaned up, a hard unload left the deck
    * behind every time.
-   *
-   * `keepalive` is what survives that — the browser finishes the request after the page is
-   * gone. sendBeacon cannot be used here because it carries no Authorization header, and
-   * this endpoint is owner-only.
    */
   @HostListener('window:pagehide')
   onPageHide(): void {
@@ -376,13 +373,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
     if (!id) return;
 
     this.createdDeckId = null;
-    const token = storedAuth('auth_token');
-
-    fetch(`/api/decks/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      keepalive: true,
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).catch(() => undefined);
+    this.api.deleteOnUnload(id, this.page.session().token);
   }
 
   /**
@@ -588,7 +579,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
 
     // Same source the suggestions stream uses: this path is fetch-based, so the auth
     // interceptor never runs and the header has to be attached by hand.
-    const token = storedAuth('auth_token');
+    const { token } = this.page.session();
 
     this.api
       .planBuildStream(

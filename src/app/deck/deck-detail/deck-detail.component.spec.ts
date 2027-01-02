@@ -1233,7 +1233,7 @@ describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
       TestBed.inject(ActionsSubject).next(
         type === 'success'
           ? DeckActions.loadDeckSuccess({ deck: deckWith(answer) })
-          : DeckActions.loadDeckFailure({ id: 'deck-1', status: 500, error: 'No' }),
+          : DeckActions.loadDeckFailure({ id: 'deck-1', status: 500, error: 'No', kind: 'server' }),
       );
       ctx.fixture.detectChanges();
     };
@@ -1564,7 +1564,7 @@ describe('DeckDetailComponent — offline', () => {
     const { store, fixture } = await setup();
     const el = fixture.nativeElement as HTMLElement;
     const fail = (status: number) => {
-      const failure = { id: 'deck-1', status, error: 'Not found' };
+      const failure = { id: 'deck-1', status, error: 'Not found', kind: 'server' as const };
       const deck = deckReducer(undefined, DeckActions.loadDeckFailure(failure));
       store.setState({ ...INITIAL_STATE, deck });
       fixture.detectChanges();
@@ -1582,6 +1582,7 @@ describe('DeckDetailComponent — offline', () => {
       id: 'deck-1',
       status: 429,
       error: 'Too many requests. Try again in 37 seconds.',
+      kind: 'server' as const,
     };
     store.setState({
       ...INITIAL_STATE,
@@ -5514,7 +5515,7 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(
       el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
-    ).toBe('Publish to Forum');
+    ).toBe('Publish to forum');
     const description = dialog.querySelector('textarea')!;
     expect(description.labels[0]?.textContent?.trim()).toBe('Description (optional)');
     expect(document.activeElement).toBe(description);
@@ -5742,7 +5743,7 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(
       document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
-    ).toBe('Reset Layout?');
+    ).toBe('Reset layout?');
     expect(dialog.contains(document.activeElement)).toBeTrue();
     press(document.activeElement!, 'Escape');
     fixture.detectChanges();

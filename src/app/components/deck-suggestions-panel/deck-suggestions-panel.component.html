@@ -416,7 +416,7 @@
       <app-load-error
         inline
         *ngIf="moreFailed as failure"
-        [message]="failure.message"
+        [failure]="failure"
         heading="{{ moreCards.length ? 'More cards' : 'Cards' }} didn't load"
         [busy]="moreLoading"
         [focusTarget]="poolList"

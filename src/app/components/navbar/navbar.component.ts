@@ -14,7 +14,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter, map } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { AuthActions } from '../../store/auth/auth.actions';
@@ -61,6 +62,19 @@ export class NavbarComponent implements AfterViewInit, OnDestroy {
   readonly needsVerification = computed(() => this.verification.status() === 'unverified');
   readonly navSymbols = ['⌕', '▶', '▤', '▣', '♧', '◇', '?'];
   isLoggedIn$ = this.store.select(selectIsLoggedIn);
+  private readonly router = inject(Router);
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map(() => this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+  /**
+   * Sign in, create account and reset password have their own main button, so the bar's
+   * "Create Account" is quiet there: one purple button a screen (MtgEngine#1200).
+   */
+  readonly onAccountForm = computed(() => /^\/(login|register|recover-account)\b/.test(this.url()));
   accountOpen = signal(false);
   private leaveAccount?: () => void;
   @ViewChild('accountPanel') set accountPanel(panel: ElementRef<HTMLElement> | undefined) {

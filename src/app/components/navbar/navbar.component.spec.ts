@@ -516,6 +516,26 @@ describe('NavbarComponent current link', () => {
     });
   });
 
+  it('makes the bar’s Create Account quiet on the pages with their own main button', async () => {
+    signedIn = false;
+    TestBed.inject(MockStore).overrideSelector(selectIsLoggedIn, false);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(NavbarComponent);
+    const quiet = async (url: string) => {
+      await router.navigateByUrl(url);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement)
+        .querySelector('a.nav-btn')!
+        .classList.contains('is-quiet');
+    };
+    expect(await quiet('/login')).toBeTrue();
+    expect(await quiet('/register')).toBeTrue();
+    expect(await quiet('/recover-account?from=x')).toBeTrue();
+    expect(await quiet('/')).toBeFalse();
+    expect(await quiet('/tools')).toBeFalse();
+    fixture.destroy();
+  });
+
   it('marks Sign In and Create Account for a signed-out reader', async () => {
     signedIn = false;
     expect(await currentAt('/login')).toEqual({ bar: ['Sign In'], drawer: ['Sign In'], rail: [] });

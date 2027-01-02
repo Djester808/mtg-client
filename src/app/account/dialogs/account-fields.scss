@@ -1,0 +1,72 @@
+// The fields of the five account windows (MtgEngine#1200): label to field 6, field to message
+// 8, and the field takes the window's width, as the approved sketch draws them.
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
+@use '../../../styles/dialog' as *;
+@use '../../../styles/form-controls' as *;
+
+.account-lead {
+  @include dialog-lead;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@include field-stack;
+
+// A status line stands where a message would: 8 px under the field.
+.field-group > .field-hint:not(:empty) {
+  margin: 2px 0 0;
+}
+
+.account-field {
+  @include ctl-field;
+  height: auto;
+  min-height: var(--ctl-h);
+  width: 100%;
+  min-width: 0;
+}
+
+// A code is a number: a small box on every screen. Six digits at 16 px need the padding.
+.account-field.is-code {
+  width: calc(88px * var(--text-scale, 1));
+  padding-inline: 8px;
+}
+
+// A field with a quiet button beside it; on a phone the button takes the next line.
+.account-beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+
+  .account-field {
+    flex: 1 1 calc(180px * var(--text-scale, 1));
+    width: auto;
+
+    &.is-code {
+      flex: none;
+      width: calc(88px * var(--text-scale, 1));
+    }
+  }
+}
+
+.account-side {
+  @include ctl-button;
+  @include ctl-wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@include upto($bp-phone) {
+  .account-beside .account-field:not(.is-code) {
+    flex-basis: 100%;
+  }
+}
+
+// A status line that is always in the page, so that it is announced, and takes no room empty.
+.field-hint:empty {
+  position: absolute;
+}
+
+.account-good {
+  color: var(--value-up);
+}

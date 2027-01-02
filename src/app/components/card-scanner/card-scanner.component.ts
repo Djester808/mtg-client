@@ -28,7 +28,7 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { buildTypeLine } from '../../utils/card.utils';
 import { matchPrinting } from './printing-match';
 import { edgeMap } from './edge-map';
-import { describeAiError } from '../../utils/http-error.utils';
+import { describeAiError, LoadFailure } from '../../utils/http-error.utils';
 import { freezeFrame } from '../../shared/layer-motion';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { LocationSelectComponent } from '../location-select/location-select.component';
@@ -163,7 +163,7 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   /** Why there is no printing to choose. It stays up while its own retry runs. */
-  get printingsFailed(): { message: string } | null {
+  get printingsFailed(): LoadFailure | null {
     return this.printings.length || !this.matchedCard
       ? null
       : this.printingsApi.failure(this.matchedCard.oracleId);

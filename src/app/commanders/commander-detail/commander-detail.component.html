@@ -7,7 +7,7 @@
   <app-load-error
     class="cd-error"
     *ngIf="profileFailure as failure"
-    [message]="failure === 'missing' ? '' : failure.message"
+    [failure]="failure === 'missing' ? null : failure"
     [heading]="profileFailure === 'missing' ? 'Commander not found' : 'This commander didn\'t load'"
     [actionLabel]="profileFailure === 'missing' ? 'Back to Commander Hub' : 'Try again'"
     [busy]="loading"
@@ -107,7 +107,7 @@
       inline
       class="suggest-error"
       *ngIf="suggestionsFailed as failure"
-      [message]="failure.message"
+      [failure]="failure"
       heading="Recommendations didn't load"
       [busy]="suggestionsLoading"
       [focusTarget]="suggestionsTitle"
@@ -255,7 +255,7 @@
       <app-load-error
         inline
         *ngIf="cardsFailed as failure"
-        [message]="failure.message"
+        [failure]="failure"
         heading="Cards didn't load"
         [busy]="cardsLoading"
         [focusTarget]="cardsTitle"
@@ -473,7 +473,7 @@
       <app-load-error
         inline
         *ngIf="decksFailed as failure"
-        [message]="failure.message"
+        [failure]="failure"
         heading="Decks didn't load"
         [busy]="decksLoading"
         [focusTarget]="decksTitle"

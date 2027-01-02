@@ -1,0 +1,53 @@
+<section class="account-card" aria-labelledby="devices-title">
+  <!-- Focusable: the button that was pressed goes with its row. -->
+  <h2 #heading id="devices-title" tabindex="-1">Signed-in devices</h2>
+  <p class="account-notice" role="status">{{ notice() }}</p>
+  <p class="account-error" role="alert">{{ error() }}</p>
+  @for (device of devices(); track device.session.id) {
+    <div class="account-row account-session">
+      <div class="account-text">
+        <strong>{{ device.name }}</strong>
+        <p class="account-meta">
+          {{ device.session.current ? 'This device · active' : 'Active' }}
+          {{ device.session.lastUsedAt | date: 'MMM d, h:mm a' }}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="account-button"
+        [attr.aria-label]="
+          'Sign out ' + device.name + (device.session.current ? ', this device' : '')
+        "
+        [attr.aria-busy]="sending() === device.session.id || null"
+        [offButFocusable]="!!sending()"
+        [appNeedsConnection]="false"
+        #row
+        (click)="revoke(device, row, heading)"
+      >
+        Sign out
+      </button>
+    </div>
+  } @empty {
+    <div class="account-row">
+      <p class="account-meta">
+        This sign-in predates device tracking. Sign out and sign in again to track this device.
+      </p>
+    </div>
+  }
+  <div class="account-row">
+    <div class="account-text">
+      <strong>All devices</strong>
+      <p class="account-meta">This one too</p>
+    </div>
+    <button
+      type="button"
+      class="account-button account-everywhere"
+      [attr.aria-busy]="sending() === 'all' || null"
+      [offButFocusable]="!!sending()"
+      [appNeedsConnection]="false"
+      (click)="signOutAll()"
+    >
+      Sign out everywhere
+    </button>
+  </div>
+</section>

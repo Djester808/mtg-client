@@ -511,9 +511,50 @@ for (const face of ['system', 'dejavu'] as const)
     },
   );
 
+// The wide face is what Linux and a reader's own font draw (MtgEngine#1202).
+for (const face of ['system', 'dejavu'] as const)
+  test('at 1280 the row has room for a chip and Clear all in ' + face, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await fonts(page, face);
+    await open(page, 1280, 800);
+    const before = await boxes(page);
+    const held = async () => {
+      await settleLayout(page);
+      expect(await boxes(page)).toEqual(before);
+      // The field drops to "Search" when its own full placeholder no longer fits.
+      await expect(page.locator('app-binder-search input')).toHaveAttribute(
+        'placeholder',
+        'Search this deck',
+      );
+    };
+    await held();
+    await capture(page, 'room-' + face + '-0');
+
+    await mana(page);
+    await expect(page.locator(chips)).toHaveText(['Mana value: 3']);
+    await held();
+    await capture(page, 'room-' + face + '-1');
+
+    await page.locator(trigger).click();
+    const types = page.locator('.binder-panel [data-chips="types"]');
+    for (const type of ['Creature', 'Instant', 'Artifact', 'Enchantment'])
+      await types.getByRole('button', { name: type, exact: true }).click();
+    await page.locator(panel + ' .done').click();
+    await page.locator('app-binder-search input').fill('a');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.filters-trigger .badge-count')).toHaveText('6');
+    await expect(page.locator(chips).last()).toHaveText('Clear all');
+    await held();
+    await capture(page, 'room-' + face + '-6');
+    await page.locator('.filter-tokens .clear').click();
+    await expect(page.locator(stack)).toHaveCount(8);
+    await held();
+  });
+
 for (const [face, width, wanted] of [
   ['system', 1280, null],
-  ['dejavu', 1280, []],
+  ['dejavu', 1024, []],
+  ['dejavu', 1280, ['Clear all']],
   ['dejavu', 1440, ['Clear all']],
 ] as const)
   test(`with no room for a chip the row offers Clear all or nothing, ${face} ${width}`, async ({
@@ -538,7 +579,7 @@ for (const [face, width, wanted] of [
     await settleLayout(page);
     // The system face is the platform's, so its room decides: Clear all where it fits.
     const { clear, room } = await rowRoom(page);
-    if (face === 'dejavu' && width === 1280) expect(clear).toBeGreaterThan(room);
+    if (face === 'dejavu' && width === 1024) expect(clear).toBeGreaterThan(room);
     await expect(page.locator(chips)).toHaveText(
       wanted ? [...wanted] : clear <= room ? ['Clear all'] : [],
     );

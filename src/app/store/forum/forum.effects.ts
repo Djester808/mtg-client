@@ -24,12 +24,7 @@ import { ForumActions } from './forum.actions';
 import { ForumApiService } from '../../services/forum-api.service';
 import { PublishWindow } from './publish-window';
 import { ToastService } from '../../services/toast.service';
-import {
-  describeHttpError,
-  loadFailure,
-  SIGN_IN_LIST,
-  signInMessage,
-} from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, signInOnly } from '../../utils/http-error.utils';
 import {
   CommentDraft,
   clearSent,
@@ -101,6 +96,7 @@ export class ForumEffects {
               ForumActions.loadPostsFailure({
                 error: loadFailure(err).message,
                 offset: 'offset' in action ? action.offset : 0,
+                ...signInOnly(loadFailure(err)),
               }),
             ),
           ),
@@ -128,6 +124,7 @@ export class ForumEffects {
                 error: loadFailure(err).message,
                 status: err.status,
                 id,
+                ...signInOnly(loadFailure(err)),
               }),
             ),
           ),
@@ -146,14 +143,17 @@ export class ForumEffects {
           map((post) =>
             ForumActions.loadMoreCommentsSuccess({ id, offset, comments: post.comments }),
           ),
-          catchError((err) =>
-            of(
+          catchError((err) => {
+            const failure = loadFailure(err);
+            const signIn = signInOnly(failure);
+            return of(
               ForumActions.loadMoreCommentsFailure({
                 id,
-                error: signInMessage(err) || "More comments didn't load. Try again.",
+                error: signIn.kind ? failure.message : "More comments didn't load. Try again.",
+                ...signIn,
               }),
-            ),
-          ),
+            );
+          }),
           takeUntil(
             this.actions$.pipe(
               ofType(
@@ -316,11 +316,8 @@ export class ForumEffects {
         ),
         tap((failure) => {
           if ('deckId' in failure && failure.deckId === this.publishWindow.deckId) return;
-          if (
-            failure.type === ForumActions.loadMoreCommentsFailure.type &&
-            failure.error === SIGN_IN_LIST
-          )
-            return;
+          // The panel under the comments says it, with Sign in.
+          if ('kind' in failure && failure.kind === 'sign-in') return;
           this.toast.error(failure.error);
         }),
       ),

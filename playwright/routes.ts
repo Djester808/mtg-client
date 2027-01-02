@@ -13,7 +13,7 @@ export interface SnapshotRoute {
 export const ROUTES: SnapshotRoute[] = [
   { id: 'home', path: '/', ready: 'app-home' },
   { id: 'login', path: '/login', ready: 'app-login .remember-choice' },
-  { id: 'register', path: '/register', ready: 'app-register .auth-terms' },
+  { id: 'register', path: '/register', ready: 'app-register .terms-link' },
   { id: 'settings', path: '/settings', ready: 'app-account-nav' },
   { id: 'kb', path: '/kb', ready: 'app-kb .sidebar-item' },
   {

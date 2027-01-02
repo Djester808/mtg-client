@@ -1,0 +1,21 @@
+@use '../../styles/auth-frame' as *;
+
+@include auth-frame;
+
+a.submit-btn {
+  text-decoration: none;
+}
+
+// A code is a small box on every screen; every other field takes the card's width.
+.auth-form .code-field {
+  width: calc(88px * var(--text-scale, 1));
+}
+
+.recovery-notice {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  &:not(:empty) {
+    margin: var(--step) 0;
+  }
+}

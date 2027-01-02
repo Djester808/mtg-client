@@ -1,0 +1,13 @@
+@use '../../styles/account-rows' as *;
+@use '../../styles/controls' as *;
+
+:host {
+  display: block;
+}
+
+@include account-rows;
+
+// Focus is moved here when the row that held it goes; it is not a control.
+h2:focus {
+  outline: none;
+}

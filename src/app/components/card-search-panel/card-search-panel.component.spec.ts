@@ -12,11 +12,8 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { tap } from 'rxjs/operators';
-import {
-  CardSearchPanelComponent,
-  searchFailure,
-  setMenuPlacement,
-} from './card-search-panel.component';
+import { CardSearchPanelComponent, setMenuPlacement } from './card-search-panel.component';
+import { searchFailure } from './search-failure';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { CardModalComponent } from '../card-modal/card-modal.component';

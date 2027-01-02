@@ -1,23 +1,44 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, ChangeDetectionStrategy, ElementRef, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, FormBuilder, Validators, AbstractControl } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { HeldWhilePressed } from '../../utils/held-while-pressed';
-import { selectAuthLoading, selectAuthError } from '../../store/auth/auth.selectors';
+import { selectAuthLoading } from '../../store/auth/auth.selectors';
+import { serverFaults } from '../server-faults';
+import { FieldNoteComponent } from '../../components/field-note/field-note.component';
+import { TermsDialogComponent } from './terms-dialog.component';
+import { withNextStep } from '../../utils/http-error.utils';
+
+type Field = 'username' | 'email' | 'password';
+
+const SENTENCES: Record<Field, string> = {
+  username: 'Use 3–32 letters, numbers or underscores.',
+  email: 'Enter an email like you@example.com.',
+  password: 'Use 8 to 128 characters.',
+};
+
+/** Which field a sentence from the server is about, by the words it uses. */
+const ABOUT: Record<Field, RegExp> = {
+  username: /username/i,
+  email: /e-?mail/i,
+  password: /password/i,
+};
 
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, FieldNoteComponent, TermsDialogComponent],
   templateUrl: './register.component.html',
   styleUrls: ['./register.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RegisterComponent {
-  readonly termsText =
-    "# Compleat terms of use\n\nDraft for development. Replace before public release.\n\nLast updated: 2026-09-08\n\n## 1. The service\n\nCompleat is a companion app for Magic: The Gathering. It lets you track a card collection,\nbuild decks, read rules, talk with other players, and play. Compleat is not affiliated with\nWizards of the Coast. Card names, card text, set symbols and mana symbols are the property\nof Wizards of the Coast and are used to identify their products.\n\n## 2. Your account\n\n- You need an account to save data online. You can use the local tools without one.\n- Keep your password to yourself. You are responsible for what happens under your account.\n- One person, one account. Do not use another person's account.\n- You can delete your account at any time from Account settings. We remove your data within\n  30 days. Public posts are anonymised at once.\n\n## 3. Your content\n\n- Decks, posts, comments, profile text and avatars you upload stay yours.\n- By posting them publicly you allow Compleat to show them to other users.\n- Do not upload content you do not have the right to share, or content that is illegal,\n  hateful, harassing, or sexual.\n- We can remove content or suspend accounts that break these rules.\n\n## 4. Card data and prices\n\nCard data comes from public sources and may be out of date or wrong. Prices are estimates.\nDo not rely on them for a purchase or a sale.\n\n## 5. Privacy\n\n- We store your email address, a hash of your password, your profile, and the data you\n  save in the app.\n- We do not sell your data.\n- Your collection's value is never shown to other users.\n- We keep sign-in logs for security for 90 days.\n\n## 6. Changes\n\nWe may change these terms. We will show the new version in the app before it applies.\n\n## 7. Contact\n\nsupport@compleat.app (placeholder).\n";
+  private readonly fb = inject(FormBuilder);
+  private readonly store = inject(Store);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   form = this.fb.nonNullable.group(
     {
       username: [
@@ -42,12 +63,30 @@ export class RegisterComponent {
     },
   );
 
+  readonly loading = toSignal(this.store.select(selectAuthLoading));
+  /** A sentence that names one field stands under it; none or two make it the form's. */
+  private readonly server = serverFaults(this.form, (faults, said) => {
+    const named = (Object.keys(ABOUT) as Field[]).filter((field) => ABOUT[field].test(said));
+    if (named.length === 1) faults.say(named[0], said);
+    else faults.sayForm(withNextStep(said));
+  });
+  readonly faults = this.server.faults;
+  readonly termsOpen = signal(false);
+  /** The button was pressed with something missing. */
+  private readonly attempted = signal(false);
+  private readonly sentences = new HeldWhilePressed();
+
   get passwordStrength(): string {
     const length = this.form.controls.password.value.length;
     return length < 8 ? 'Too short' : length < 10 ? 'Weak' : length < 14 ? 'Okay' : 'Strong';
   }
 
-  private readonly sentences = new HeldWhilePressed();
+  /** What stands under Password while nothing is wrong. */
+  get passwordHint(): string {
+    return this.form.controls.password.value
+      ? 'Password strength: ' + this.passwordStrength
+      : '8 to 128 characters';
+  }
 
   /** Confirm password has been left and the two passwords differ. */
   get showMismatch(): boolean {
@@ -57,23 +96,50 @@ export class RegisterComponent {
     );
   }
 
-  /** Something was typed, the field has been left, and what was typed will not do. */
-  wrong(field: 'username' | 'email' | 'password'): boolean {
+  /**
+   * The field will not do, and either something was typed there and it was left, or the
+   * button was pressed.
+   */
+  wrong(field: Field): boolean {
     const control = this.form.controls[field];
-    return this.sentences.see(field, control.touched && control.invalid && !!control.value);
+    return this.sentences.see(
+      field,
+      control.invalid && (this.attempted() || (control.touched && !!control.value)),
+    );
   }
 
-  loading$ = this.store.select(selectAuthLoading);
-  error$ = this.store.select(selectAuthError);
+  /** The sentence under a field: its own rule first, else what the server said about it. */
+  problem(field: Field): string | null {
+    return this.wrong(field) ? SENTENCES[field] : this.faults.text(field) || null;
+  }
 
-  constructor(
-    private fb: FormBuilder,
-    private store: Store,
-  ) {}
+  get confirmProblem(): string | null {
+    if (this.attempted() && !this.form.controls.confirmPassword.value)
+      return 'Enter the password again.';
+    return this.showMismatch ? 'Passwords must match.' : null;
+  }
+
+  get termsMissing(): boolean {
+    return this.attempted() && !this.form.controls.acceptedTerms.value;
+  }
 
   submit(): void {
-    if (this.form.invalid) return;
+    if (this.loading()) return;
+    this.attempted.set(true);
+    if (this.form.invalid) {
+      this.focusFirstWrong();
+      return;
+    }
     const { username, email, password, acceptedTerms } = this.form.getRawValue();
+    this.server.sending();
     this.store.dispatch(AuthActions.register({ username, email, password, acceptedTerms }));
+  }
+
+  private focusFirstWrong(): void {
+    const { controls } = this.form;
+    const first = (['username', 'email', 'password'] as const).find((f) => controls[f].invalid);
+    const confirm = !controls.confirmPassword.value || this.form.hasError('passwordMismatch');
+    const name = first ?? (confirm ? 'confirmPassword' : 'acceptedTerms');
+    this.host.nativeElement.querySelector<HTMLElement>(`[formcontrolname="${name}"]`)?.focus();
   }
 }

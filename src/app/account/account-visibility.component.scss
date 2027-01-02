@@ -1,0 +1,30 @@
+@use '../../styles/account-rows' as *;
+@use '../../styles/controls' as *;
+
+:host {
+  display: block;
+}
+
+@include account-rows;
+
+.ctl-switch {
+  @include ctl-switch;
+  flex: none;
+  // The track stands on the title's line.
+  min-height: var(--ctl-h);
+  margin-top: -8px;
+  min-width: var(--ctl-h);
+  justify-content: flex-end;
+  padding-inline: 4px 0;
+}
+
+// The switch keeps the end of the first line; its text takes the rest.
+.account-row.is-top > .account-text {
+  flex-basis: 0;
+}
+
+.account-error,
+.account-row > [role='status'],
+app-load-error {
+  flex-basis: 100%;
+}

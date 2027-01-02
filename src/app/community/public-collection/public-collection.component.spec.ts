@@ -66,6 +66,7 @@ describe('Collection sharing', () => {
     c.load();
     expect(c.failed()).toEqual({
       heading: "Counts didn't load",
+      kind: 'server',
       message: 'The server is unavailable. Try again in a moment.',
     });
     expect(c.loading()).toBeFalse();

@@ -12,8 +12,9 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { SafetyApiService } from '../services/safety-api.service';
 import { BlockedUser, HiddenContent } from '../models/safety.models';
-import { describeHttpError, loadFailure } from '../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
+import { NeedsConnectionDirective } from '../shared/needs-connection.directive';
 
 /**
  * "Hidden and blocked" on Account & security: the players the member blocked and the decks
@@ -23,7 +24,7 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
 @Component({
   selector: 'app-account-safety',
   standalone: true,
-  imports: [DatePipe, NgFor, NgIf, RouterLink, LoadErrorComponent],
+  imports: [DatePipe, NgFor, NgIf, RouterLink, LoadErrorComponent, NeedsConnectionDirective],
   templateUrl: './account-safety.component.html',
   styleUrls: ['./account-safety.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,7 +39,7 @@ export class AccountSafetyComponent implements OnInit {
   readonly loading = signal(true);
   /** Why a button press failed. A failed read is `loadReason`, with its own panel. */
   readonly error = signal<string | null>(null);
-  readonly loadReason = signal<string | null>(null);
+  readonly loadReason = signal<LoadFailure | null>(null);
   /** The row whose request is in flight, so only its button waits. */
   readonly pending = signal<string | null>(null);
 
@@ -59,7 +60,7 @@ export class AccountSafetyComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
-        this.loadReason.set(loadFailure(err).message);
+        this.loadReason.set(loadFailure(err));
         this.loading.set(false);
       },
     });
@@ -100,7 +101,8 @@ export class AccountSafetyComponent implements OnInit {
     this.cdr.detectChanges();
     const root = this.host.nativeElement;
     const buttons = root.querySelectorAll<HTMLElement>(`[data-safety-action="${group}"]`);
-    const heading = root.querySelector<HTMLElement>(`[data-safety-heading="${group}"]`);
+    // With both lists empty one line stands for the two headings.
+    const heading = root.querySelector<HTMLElement>(`[data-safety-heading~="${group}"]`);
     const target = buttons[Math.min(removedAt, buttons.length - 1)] ?? heading;
     // mutation-gate equivalent `target.focus()`: the heading is rendered whenever the lists are, so target is never null
     target?.focus();

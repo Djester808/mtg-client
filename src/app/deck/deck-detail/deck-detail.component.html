@@ -282,7 +282,10 @@
     <ng-template #retryable>
       <app-load-error
         heading="This deck didn't load"
-        [message]="failure.message || 'Check your connection and try again. Your deck is safe.'"
+        [message]="
+          failure.failure?.message || 'Check your connection and try again. Your deck is safe.'
+        "
+        [failure]="failure.failure"
         [busy]="(loading$ | async) === true"
         (action)="retryLoad()"
       />
@@ -311,7 +314,7 @@
       (keydown.escape)="closePublishModal()"
     >
       <div class="publish-modal-header">
-        <h2 id="publish-modal-title">Publish to Forum</h2>
+        <h2 id="publish-modal-title">Publish to forum</h2>
         <button
           type="button"
           class="modal-close-btn"
@@ -526,6 +529,7 @@
             <app-load-error
               heading="Deck check didn't finish"
               [message]="deck.legalityError ?? ''"
+              [failure]="{ kind: deck.legalityKind }"
               [focusTarget]="emptyBox"
               (action)="recheck()"
             />
@@ -1599,7 +1603,7 @@
   <!-- Sort reset warning -->
   <app-confirm-dialog
     *ngIf="showSortResetModal"
-    heading="Reset Layout?"
+    heading="Reset layout?"
     [message]="
       pendingSortMode
         ? 'Changing the grouping will rebuild your columns and reset your custom layout.'
@@ -1614,7 +1618,7 @@
   <!-- Unsaved layout warning -->
   <app-confirm-dialog
     *ngIf="showUnsavedLayoutModal"
-    heading="Unsaved Layout"
+    heading="Unsaved layout"
     message="Your custom layout has unsaved changes. Save before leaving?"
     confirmLabel="Save & Continue"
     confirmTone="primary"

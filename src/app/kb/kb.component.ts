@@ -1,5 +1,5 @@
 import { SignInReturn } from '../services/sign-in-return.service';
-import { loadFailure } from '../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../utils/http-error.utils';
 import {
   Component,
   OnInit,
@@ -91,7 +91,7 @@ export class KbComponent implements OnInit, OnDestroy {
   private readonly destroyed = new Subject<void>();
   private selectionRequest?: Subscription;
   glossaryLoading = false;
-  glossaryFailed: { message: string } | null = null;
+  glossaryFailed: LoadFailure | null = null;
   @ViewChild('sidebar') sidebarRef?: ElementRef<HTMLElement>;
 
   meta: RulesMeta | null = null;
@@ -104,7 +104,7 @@ export class KbComponent implements OnInit, OnDestroy {
 
   tab: KbTab = 'rules';
   selected: KbSelection | null = null;
-  detailFailed: { key: string; heading: string; message: string; again: () => void } | null = null;
+  detailFailed: (LoadFailure & { key: string; heading: string; again: () => void }) | null = null;
   detailBusy = false;
 
   searchQuery = '';
@@ -118,11 +118,11 @@ export class KbComponent implements OnInit, OnDestroy {
   searchHits: RulesSearchHit[] = [];
   searchTotal = 0;
   searching = false;
-  searchFailed: { message: string } | null = null;
+  searchFailed: LoadFailure | null = null;
 
   loading = true;
   failed = false;
-  loadMessage = '';
+  loadFailed: LoadFailure | null = null;
 
   constructor(
     private api: RulesApiService,
@@ -203,7 +203,7 @@ export class KbComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.loading = false;
-          this.loadMessage = loadFailure(err).message;
+          this.loadFailed = loadFailure(err);
           this.failed = true;
           this.cdr.markForCheck();
         },
@@ -296,7 +296,7 @@ export class KbComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.detailBusy = false;
         this.selected = null;
-        this.detailFailed = { key, heading, message: loadFailure(err).message, again };
+        this.detailFailed = { key, heading, ...loadFailure(err), again };
         this.cdr.markForCheck();
       },
     });

@@ -267,6 +267,11 @@ export async function sweepFixtures(page: Page, screen: string) {
           r.request().method() === 'PUT' ? r.request().postDataJSON() : { hideProfileDecks: false },
       }),
     );
+    await page.route('**/api/profile/me/collection-visibility', (r) =>
+      r.request().method() === 'PUT'
+        ? r.fulfill({ status: 204 })
+        : r.fulfill({ json: { public: false } }),
+    );
   }
   for (const path of [
     'cards/search*',
@@ -276,6 +281,23 @@ export async function sweepFixtures(page: Page, screen: string) {
     'collections/*/value-history*',
   ])
     await page.route('**/api/' + path, (r) => r.fulfill({ json: [] }));
+  // An account always has at least the device it is read from.
+  if (screen === 'security') {
+    await page.route('**/api/account/sessions', (r) =>
+      r.fulfill({
+        json: [
+          {
+            id: 'here',
+            deviceLabel: 'Mozilla/5.0 (Windows NT 10.0) Chrome/128.0 Safari/537.36',
+            current: true,
+            createdAt: '2026-06-01T00:00:00Z',
+            lastUsedAt: '2026-06-14T18:42:00Z',
+            expiresAt: '2027-02-01T00:00:00Z',
+          },
+        ],
+      }),
+    );
+  }
   if (screen === 'deck-violations') {
     await deckViolations(page);
     await page.route('**/api/explore/commanders/**', (r) => r.fulfill({ status: 404, body: '' }));

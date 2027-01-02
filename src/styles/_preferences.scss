@@ -1,7 +1,9 @@
 @use 'breakpoints' as *;
 @use 'detail-page' as *;
+// The account pages are one 640 px column in the middle, the padding beside it; the column
+// grows with the reader's text (MtgEngine#1200).
 @mixin preferences-page {
-  max-width: 1040px;
+  max-width: calc(640px * var(--text-scale, 1) + 48px);
   margin: 0 auto;
   padding: 32px 24px 80px;
   @include upto($bp-phone) {
@@ -12,15 +14,14 @@
   font-family: var(--font-display);
   font-size: calc(22px * var(--text-scale, 1));
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: normal;
   color: var(--text-primary);
   margin: 0 0 8px;
 }
 @mixin preferences-section {
-  font: 700 calc(12px * var(--text-scale, 1)) var(--font-display);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent-text);
+  font: 700 calc(16px * var(--text-scale, 1)) var(--font-display);
+  letter-spacing: normal;
+  color: var(--text-primary);
   margin: 0 0 12px;
 }
 @mixin preferences-card {
@@ -30,25 +31,6 @@
   padding: 20px;
   @include upto($bp-phone) {
     padding: 16px;
-  }
-}
-/// One line of a settings list with its action at the end: a signed-in device, a blocked
-/// player, a hidden comment. Stacks the action under the text on a phone.
-@mixin preferences-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border-dim);
-  padding: 16px 0;
-  margin-bottom: 16px;
-  min-width: 0;
-  > div {
-    min-width: 0;
-  }
-  @include upto($bp-phone) {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
 @mixin preferences-action {

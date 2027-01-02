@@ -19,6 +19,7 @@ import { OfflineNoticeService } from './offline-notice.service';
       Select
     </button>
     <button id="waiting" appNeedsConnection [offButFocusable]="waiting">Move up</button>
+    <button id="described" appNeedsConnection aria-describedby="about">Share</button>
   `,
 })
 class HostComponent {
@@ -72,6 +73,16 @@ describe('NeedsConnectionDirective', () => {
     expect(button.disabled).toBeFalse();
     expect(button.title).toBe('Rename deck');
     expect(button.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('adds its reason to the control’s own description and takes only that back', () => {
+    const said = () => el('described').getAttribute('aria-describedby');
+    expect(said()).toBe('about');
+    goOffline();
+    expect(said()).toBe(`about ${NEEDS_CONNECTION_ID}`);
+    toasts.setStatus(null);
+    fixture.detectChanges();
+    expect(said()).toBe('about');
   });
 
   it('keeps a reason of the control’s own: off online without blaming the connection', () => {

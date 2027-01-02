@@ -47,6 +47,8 @@ export interface DeckStatus {
   checks: DeckCheck[];
   /** What the panel says while the state is `unchecked`. */
   uncheckedNote: string;
+  /** Present when the failed check needs a session: its panel offers Sign in. */
+  uncheckedKind?: 'sign-in';
 }
 
 /** The server judges no Oathbreaker construction rules, so no reload completes its check. */
@@ -81,6 +83,7 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
       problems: [],
       checks: checks(deck).map(({ label }) => ({ label, ok: null })),
       uncheckedNote: failed ? (deck.legalityError ?? '') : 'Checking the deck…',
+      ...(failed && deck.legalityKind && { uncheckedKind: deck.legalityKind }),
     };
   }
   if (!verdict)

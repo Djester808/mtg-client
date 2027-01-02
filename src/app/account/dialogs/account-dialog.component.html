@@ -1,0 +1,61 @@
+<div class="account-overlay" (click)="close()">
+  <div
+    class="account-panel"
+    appDialogFocus
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-labelledby]="headingId"
+    [attr.aria-describedby]="leadId"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="account-panel-header">
+      <h2 [id]="headingId">{{ heading }}</h2>
+      <button
+        type="button"
+        class="modal-close-btn"
+        aria-label="Close"
+        [attr.aria-disabled]="busy || null"
+        (click)="close()"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+    <form class="account-panel-body" novalidate (submit)="send($event)">
+      <ng-content />
+      <!-- Always in the page, so a sentence written into it is announced. -->
+      <div class="account-panel-message" role="alert">
+        @if (offline()) {
+          <p class="field-error">
+            <i class="bi bi-wifi-off" aria-hidden="true"></i
+            ><span>No connection. What you typed is kept.</span>
+          </p>
+        } @else if (message) {
+          <p class="field-error">
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>{{ message }}</span>
+          </p>
+        }
+      </div>
+      <div class="account-panel-actions">
+        <button
+          type="button"
+          class="account-cancel"
+          [attr.aria-disabled]="busy || null"
+          (click)="close()"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          class="account-submit"
+          [class.is-danger]="tone === 'danger'"
+          [class.is-loading]="busy"
+          [attr.aria-busy]="busy || null"
+          [attr.aria-label]="busy ? submitLabel + ', sending' : null"
+          [appNeedsConnection]="false"
+        >
+          <span>{{ submitLabel }}</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
