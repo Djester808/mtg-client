@@ -1119,7 +1119,13 @@ describe('DeckEffects load failures', () => {
             ? 'The server had a fault. Try again in a moment.'
             : 'Cannot reach the server. Check your connection.';
       expect(out.splice(0)).toEqual(
-        ['a', 'b'].map((id) => ({ type: DeckActions.loadDeckFailure.type, id, status, error })),
+        ['a', 'b'].map((id) => ({
+          type: DeckActions.loadDeckFailure.type,
+          id,
+          status,
+          error,
+          kind: status ? ('server' as const) : ('offline' as const),
+        })),
       );
     }
     sub.unsubscribe();

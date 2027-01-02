@@ -1,3 +1,6 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { failureOf } from './collection-failures';
+import { selectCollectionDetailLoad } from './collection.selectors';
 import { collectionReducer, CollectionState } from './collection.reducer';
 import { CollectionActions } from './collection.actions';
 import {
@@ -204,6 +207,24 @@ describe('collectionReducer', () => {
     expect(state.detailError).toBeNull();
     expect(state.activeCollection).toEqual(detail);
   });
+
+  for (const [status, kind] of [
+    [401, 'sign-in'],
+    [500, undefined],
+  ] as const)
+    it('hands the page the kind of a ' + status + ' read', () => {
+      const failure = failureOf(new HttpErrorResponse({ status }));
+      const state = collectionReducer(
+        initialState(),
+        CollectionActions.loadCollectionFailure({ id: 'col-1', ...failure }),
+      );
+      const load = selectCollectionDetailLoad('col-1').projector(
+        state.detailLoading,
+        state.detailError,
+      );
+
+      expect(load.failure?.kind).toBe(kind);
+    });
 
   it('records the failed collection id and status on loadCollectionFailure', () => {
     const state = collectionReducer(

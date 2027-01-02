@@ -57,7 +57,7 @@ export const CARD_GROUP_OPTIONS: SelectMenuOption[] = [
   // the Sort chips say. This one keeps the caller's order and draws no headings, so a grid
   // can still be a plain sorted list — the collection's behaviour before it had sections.
   { value: 'none', label: 'No grouping' },
-  { value: 'cmc', label: 'CMC' },
+  { value: 'cmc', label: 'Mana value' },
   { value: 'type', label: 'Type' },
   { value: 'creature-split', label: 'Creature / Non-Creature' },
   { value: 'name', label: 'Name' },
@@ -680,7 +680,7 @@ export class CardGridFilterService {
     const sections: CardSection[] = [];
     for (const key of ['0', '1', '2', '3', '4', '5', '6', '7+']) {
       const inBucket = buckets.get(key);
-      if (inBucket?.length) sections.push(section(`CMC ${key}`, `cmc-${key}`, inBucket));
+      if (inBucket?.length) sections.push(section(`Mana value ${key}`, `cmc-${key}`, inBucket));
     }
     if (lands.length) sections.push(section('Lands', 'lands', lands));
     return sections;

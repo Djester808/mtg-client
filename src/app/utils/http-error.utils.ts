@@ -191,10 +191,26 @@ export function signInMessage(err: unknown, search = false): string {
     : '';
 }
 
+/**
+ * What a failed read needs from the reader: a session ('sign-in'), a connection ('offline':
+ * the API never answered), other words ('refused' search) or, for any answer left ('server'),
+ * another try. A panel picks its button by this, never by the words (MtgEngine#1189).
+ */
+export type FailureKind = 'sign-in' | 'offline' | 'refused' | 'server';
+
 export interface LoadFailure {
+  kind: FailureKind;
   message: string;
-  refused?: true;
+  /** A refused search: its Sign in button is brought into view. */
+  search?: true;
 }
+
+/** What an action or state keeps of a failure that needs a session; nothing of any other. */
+export const signInOnly = ({ kind }: { kind?: FailureKind }): { kind?: 'sign-in' } =>
+  kind === 'sign-in' ? { kind } : {};
+
+/** An action or read that needs a session: `words` say what signing in is for. */
+export const needsSignIn = (words: string): LoadFailure => ({ kind: 'sign-in', message: words });
 
 export function refusedQuery(err: unknown): string {
   return err instanceof HttpErrorResponse &&
@@ -225,17 +241,20 @@ export function afterSearchPause<T>(): MonoTypeOperatorFunction<T> {
  * with words: a 401 says to sign in to search, and every other failure reads as a list's.
  */
 export function loadFailure(err: unknown, kind: boolean | 'search' | 'query' = false): LoadFailure {
-  const signIn = signInMessage(err, kind === 'search' || kind === 'query');
-  if (signIn) return { message: signIn };
+  const search = kind === 'search' || kind === 'query';
+  const signIn = signInMessage(err, search);
+  if (signIn) return { ...needsSignIn(signIn), ...(search && { search }) };
   if (kind === 'search') {
     const message = refusedQuery(err);
-    if (message) return { message, refused: true };
+    if (message) return { kind: 'refused', message };
   }
   // A request given up on at its own time limit: the server never answered (MtgEngine#1046).
-  if (err instanceof TimeoutError) return { message: TOO_SLOW };
-  const message =
-    err instanceof HttpErrorResponse && saysMore(err.status) ? reason(err, kind === true) : '';
-  return { message };
+  if (err instanceof TimeoutError) return { kind: 'offline', message: TOO_SLOW };
+  if (!(err instanceof HttpErrorResponse)) return { kind: 'server', message: '' };
+  return {
+    kind: neverReachedApi(err) ? 'offline' : 'server',
+    message: saysMore(err.status) ? reason(err, kind === true) : '',
+  };
 }
 
 /**

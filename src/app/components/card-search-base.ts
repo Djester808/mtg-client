@@ -114,7 +114,7 @@ export abstract class CardSearchBase {
   /** Replay only the failed request, after distinctUntilChanged and independent of the other search. */
   readonly retrySets$ = new BehaviorSubject<void>(undefined);
   readonly retrySearch$ = new BehaviorSubject<void>(undefined);
-  setsFailed: { message: string } | null = null;
+  setsFailed: LoadFailure | null = null;
   setsLoading = false;
   pageFailed: LoadFailure | null = null;
   refused = false;
@@ -134,7 +134,9 @@ export abstract class CardSearchBase {
         return this.fetchPage(this.pageOffset + size).pipe(
           catchError((err) =>
             this.failedPage(err, (problem) => {
-              this.pageFailed = problem === null ? null : loadFailure(problem, 'search');
+              // Not a new search: a reader who scrolled on while it loaded stays there (#1189).
+              this.pageFailed =
+                problem === null ? null : { ...loadFailure(problem, 'search'), search: undefined };
               if (problem === null) mark();
             }),
           ),

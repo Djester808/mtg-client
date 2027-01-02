@@ -13,7 +13,7 @@ import { CollectionValuePointDto, PricePointDto } from '../../models/collection.
 import { CollectionApiService } from '../../services/collection-api.service';
 import { PriceHistoryChartComponent } from '../price-history-chart/price-history-chart.component';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /**
@@ -53,7 +53,7 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
   loading = false;
   // mutation-gate equivalent `true`: ngOnChanges runs load() before the first render, and load() clears failed first.
   failed = false;
-  failureReason = '';
+  failure: LoadFailure | null = null;
 
   /** Keyed by `${collectionId}:${days}`, so going back to a loaded range is instant. */
   private readonly cache = new Map<string, PricePointDto[]>();
@@ -114,7 +114,7 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
         this.cdr.markForCheck();
       },
       error: (err) => {
-        this.failureReason = loadFailure(err).message;
+        this.failure = loadFailure(err);
         // mutation-gate equivalent `["Stryker was here"]`: a list with no priced day builds the same empty chart as [], and the chart is hidden while failed.
         this.points = [];
         // mutation-gate equivalent `true`: the chart is hidden while failed, and every way out (retry, another range) calls load(), which sets loading again.

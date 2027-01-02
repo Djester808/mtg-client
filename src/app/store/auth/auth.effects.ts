@@ -1,5 +1,13 @@
-import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
+import {
+  saveAuth,
+  clearAuth,
+  cookieAccount,
+  forgetCookieAccount,
+  ownerOf,
+  storedAuth,
+} from '../../services/auth-storage';
 import { forgetKeptFilters } from '../../services/kept-filters';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { SignInReturn } from '../../services/sign-in-return.service';
 import { Injectable } from '@angular/core';
 import {
@@ -81,10 +89,23 @@ export class AuthEffects {
     () =>
       this.actions$.pipe(
         ofType(AuthActions.logout),
-        tap(({ expired }) => {
-          this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
-          if (expired) this.signInReturn.sessionEnded();
-          clearAuth();
+        tap(({ expired, account }) => {
+          // Storage and the refresh cookie are every tab's: end this page's session only.
+          const { token } = this.drafts.session();
+          const mine = ownerOf(() => token);
+          const holder = cookieAccount() ?? ownerOf(() => storedAuth('auth_token'));
+          const ownCookie = !mine || !holder || holder === mine;
+          if (expired) this.signInReturn.sessionEnded(account);
+          else this.signInReturn.forgetEnded();
+          // A report is private, and the computer may be shared. A session that ends by itself
+          // keeps it, for the sign-in that follows.
+          this.drafts.forget(expired ? undefined : 'report');
+          // A page that shows nobody has no session: what a tab left since is not its to end.
+          if (token || (cookieAccount() ?? storedAuth('auth_token')) === null) {
+            this.authService.logout(token, ownCookie).subscribe({ error: () => undefined });
+            clearAuth(mine);
+            if (ownCookie) forgetCookieAccount();
+          }
           forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).
           void this.offlineReads.clear();
@@ -93,6 +114,17 @@ export class AuthEffects {
           if (!expired) void this.router.navigate(['/login']);
           else this.leaveGuardedPage();
         }),
+      ),
+    { dispatch: false },
+  );
+
+  /** A restored session is not the one that ran out: its note goes. */
+  forgetEndedOnRestore$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(AuthActions.restoreSession),
+        filter(() => storedAuth('auth_token') !== null),
+        tap(() => this.signInReturn.forgetEnded()),
       ),
     { dispatch: false },
   );
@@ -147,5 +179,7 @@ export class AuthEffects {
     private router: Router,
     private signInReturn: SignInReturn,
     private offlineReads: OfflineReadCache,
+    // Made with the effects, so that it has seen the session before a sign-out clears it.
+    private drafts: OwnerDraftsService,
   ) {}
 }

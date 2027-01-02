@@ -18,7 +18,7 @@ import { SearchInputComponent } from '../../components/search-input/search-input
 import { matchesColorSelection } from '../../utils/color-filter';
 import { COLOR_CHIPS } from '../../components/filter-chips/filter-chip-sets';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 
 @Component({
@@ -45,7 +45,7 @@ export class CommanderListComponent implements OnInit, OnDestroy {
   }
   commanders: CommanderSummary[] = [];
   loading = true;
-  error: string | null = null;
+  error: LoadFailure | null = null;
   /** A list has arrived: from then on a reload keeps the filter bar up. */
   private answered = false;
 
@@ -112,7 +112,7 @@ export class CommanderListComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       },
       error: (err) => {
-        this.error = loadFailure(err, q ? 'query' : false).message;
+        this.error = loadFailure(err, q ? 'query' : false);
         this.loading = false;
         this.cdr.markForCheck();
       },

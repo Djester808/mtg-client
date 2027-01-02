@@ -167,6 +167,9 @@ describe('Explore', () => {
     expect(c.loading()).toBeFalse();
     c.search();
     expect(api.search).not.toHaveBeenCalled();
+    c.searchText = '   ';
+    c.search();
+    expect(api.search).not.toHaveBeenCalled();
     c.searchText = ' Ring ';
     c.searchKind = 'card';
     c.search();
@@ -438,7 +441,7 @@ describe('Explore', () => {
       tick(100);
       leave(f.nativeElement.querySelector('.explore-search input'));
       tick(400);
-      expect(c.refusal()).toBe(detail);
+      expect(c.refusal()?.message).toBe(detail);
       f.destroy();
       discardPeriodicTasks();
       flush();

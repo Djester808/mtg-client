@@ -6,6 +6,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideMockStore } from '@ngrx/store/testing';
 import { AppComponent } from './app.component';
+import { ToastService } from './services/toast.service';
 import { RouteFocusService } from './shared/route-focus.service';
 
 describe('AppComponent', () => {
@@ -37,6 +38,19 @@ describe('AppComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('app-brand-intro')).toBeNull();
     expect(fixture.nativeElement.querySelector('.app-shell').hasAttribute('inert')).toBeFalse();
+    fixture.destroy();
+  }));
+
+  // Said once the intro is gone: a toast under it would have run out unread (MtgEngine#1208).
+  it('says who took over only when the intro completes', fakeAsync(() => {
+    sessionStorage.setItem('auth_switched', 'Nissa');
+    const show = spyOn(TestBed.inject(ToastService), 'show');
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    expect(show).not.toHaveBeenCalled();
+    fixture.nativeElement.querySelector('.intro-skip').click();
+    tick(320);
+    expect(show).toHaveBeenCalledOnceWith('Signed in as Nissa in another tab.', 'info', 5000);
     fixture.destroy();
   }));
 

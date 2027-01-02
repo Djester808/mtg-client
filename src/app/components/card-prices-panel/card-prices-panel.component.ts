@@ -20,7 +20,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { FinishPipe } from '../../pipes/finish.pipe';
 import { LoadErrorComponent } from '../load-error/load-error.component';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 
 /**
  * The card modal's Prices tab: today's prices for the viewed printing (each linked to
@@ -65,7 +65,7 @@ export class CardPricesPanelComponent implements OnInit, OnChanges, OnDestroy {
   rangeDays = 90;
   history: PricePointDto[] = [];
   historyLoading = false;
-  historyFailed: { message: string } | null = null;
+  historyFailed: LoadFailure | null = null;
   view: 'chart' | 'table' = 'chart';
 
   /** Keyed by `${scryfallId}:${days}` — returning to a loaded range is instant. */

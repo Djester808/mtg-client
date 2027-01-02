@@ -11,7 +11,7 @@ import { RouterLink } from '@angular/router';
 import { Subject, switchMap, EMPTY, catchError, takeUntil } from 'rxjs';
 import { KeywordDetail, RulesApiService } from '../../services/rules-api.service';
 import { RuleBlockComponent } from '../rule-block/rule-block.component';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /**
@@ -46,7 +46,7 @@ export class KeywordSheetComponent implements OnDestroy {
   keyword: KeywordDetail | null = null;
   loadingName: string | null = null;
   failed = false;
-  failureReason = '';
+  failure: LoadFailure | null = null;
   private asked = '';
 
   /** Latest-wins by operator, not by a hand-written check on the pending name. */
@@ -81,7 +81,7 @@ export class KeywordSheetComponent implements OnDestroy {
                 catchError((err) => {
                   this.loadingName = null;
                   this.failed = true;
-                  this.failureReason = loadFailure(err).message;
+                  this.failure = loadFailure(err);
                   this.cdr.markForCheck();
                   return EMPTY;
                 }),

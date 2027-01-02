@@ -1,7 +1,7 @@
 import { createSelector } from '@ngrx/store';
 import { AppState } from '..';
 import { CollectionState } from './collection.reducer';
-import { LoadFailure } from './collection.actions';
+import { CollectionReadFailure } from './collection.actions';
 
 const selectCollectionState = (state: AppState) => state.collection as CollectionState;
 
@@ -62,7 +62,7 @@ export const selectCollectionQueryNotice = (id: string) =>
 /** The detail load as one collection's page sees it: a failure for another id is not ours. */
 export interface CollectionDetailLoad {
   loading: boolean;
-  failure: LoadFailure | null;
+  failure: CollectionReadFailure | null;
 }
 
 export const selectCollectionDetailLoad = (id: string) =>
@@ -71,6 +71,13 @@ export const selectCollectionDetailLoad = (id: string) =>
     selectActiveCollectionError,
     (loading, error): CollectionDetailLoad => ({
       loading,
-      failure: error?.id === id ? { status: error.status, message: error.message } : null,
+      failure:
+        error?.id === id
+          ? {
+              status: error.status,
+              message: error.message,
+              ...(error.kind && { kind: error.kind }),
+            }
+          : null,
     }),
   );

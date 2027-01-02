@@ -282,7 +282,10 @@
     <ng-template #retryable>
       <app-load-error
         heading="This deck didn't load"
-        [message]="failure.message || 'Check your connection and try again. Your deck is safe.'"
+        [message]="
+          failure.failure?.message || 'Check your connection and try again. Your deck is safe.'
+        "
+        [failure]="failure.failure"
         [busy]="(loading$ | async) === true"
         (action)="retryLoad()"
       />
@@ -526,6 +529,7 @@
             <app-load-error
               heading="Deck check didn't finish"
               [message]="deck.legalityError ?? ''"
+              [failure]="{ kind: deck.legalityKind }"
               [focusTarget]="emptyBox"
               (action)="recheck()"
             />

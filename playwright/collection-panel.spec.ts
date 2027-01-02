@@ -72,7 +72,10 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
   await move.press('Enter');
   await expect(dialog.getByRole('radio')).toHaveCount(9);
   await search.fill('trade');
+  // The shared search field's clear button stands between the field and the choices.
   await search.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Clear search' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
   const confirm = dialog.getByRole('button', { name: 'Move to Trade binder' });
   await expect(confirm).toBeInViewport({ ratio: 1 });
@@ -591,6 +594,10 @@ test.describe('collection filter panel on a phone', () => {
   }) => {
     await openRoute(page, context, route);
     await openPanel(page);
+    // The pointer rests where it clicked Filters, which is on a chip: its hover edge is not the
+    // resting one.
+    await page.mouse.move(0, 0);
+    await settle(page);
     const { panel, chips, edge } = await page.evaluate(() => ({
       edge: getComputedStyle(document.querySelector('.binder-panel [data-chips=cmc] button')!)
         .borderTopColor,

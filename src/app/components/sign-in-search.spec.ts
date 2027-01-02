@@ -1,4 +1,5 @@
 import { styledFrame, setPointer } from '../testing/styled-frame';
+import { provideLocationMocks } from '@angular/common/testing';
 import { Component } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
@@ -74,6 +75,8 @@ describe('A search that needs sign-in', () => {
 
   beforeEach(() => {
     clearAuth();
+    // A test that ends a session leaves its note, and the random order decides who reads it.
+    sessionStorage.removeItem('auth_ended');
     guardedPage = new Promise((done) => (showGuardedPage = () => done(PageComponent)));
     TestBed.configureTestingModule({
       providers: [
@@ -89,15 +92,19 @@ describe('A search that needs sign-in', () => {
         ]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
+        // Signing in steps back in the history: Karma's own must not move.
+        provideLocationMocks(),
         provideStore(appReducers, { metaReducers: appMetaReducers }),
         provideEffects(AuthEffects, ForumEffects),
       ],
     });
+    TestBed.inject(Router).setUpLocationChangeListener();
   });
   afterEach(() => {
     // Stop the forum effects' repeat() before TestBed completes the action stream.
     TestBed.inject(EffectsRunner).ngOnDestroy();
     clearAuth();
+    sessionStorage.removeItem('auth_ended');
   });
 
   const failure401 = { status: 401, statusText: 'Unauthorized' };
@@ -173,6 +180,101 @@ describe('A search that needs sign-in', () => {
       }),
     );
   }
+
+  it('forgets whose session ran out at a sign-out by hand', () => {
+    signInAs('other');
+    sessionStorage.setItem('auth_ended', 'reader');
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    expect(sessionStorage.getItem('auth_ended')).toBeNull();
+  });
+
+  /** The page signed in as `me`, with that account's drafts and another's in storage. */
+  function draftsOfTwo() {
+    const token = (sub: string) => 'x.' + btoa(JSON.stringify({ sub })) + '.x';
+    saveAuth(token('me'), 'me');
+    TestBed.inject(Store).dispatch(AuthActions.restoreSession());
+    const keys = ['me.report.Post.p', 'me.comment.p', 'you.report.Post.p'].map(
+      (k) => 'compleat.draft.v1.' + k,
+    );
+    keys.forEach((k) => localStorage.setItem(k, '{}'));
+    return {
+      token,
+      left: (throughHttp = true) => {
+        if (throughHttp)
+          TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+        const kept = keys.map((k) => localStorage.getItem(k));
+        keys.forEach((k) => localStorage.removeItem(k));
+        return kept;
+      },
+    };
+  }
+
+  it("removes the page's report drafts at a sign-out by hand, whatever another tab stored", () => {
+    const drafts = draftsOfTwo();
+    // A second tab signs somebody else in.
+    saveAuth(drafts.token('you'), 'you');
+    const sent = spyOn(window, 'fetch').and.resolveTo(new Response(null, { status: 204 }));
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    // The cookie is theirs: the sign-out goes without it, as the page's account (MtgEngine#1206).
+    const init = sent.calls.mostRecent().args[1]!;
+    expect(init.credentials).toBe('omit');
+    expect(init.headers).toEqual({ Authorization: 'Bearer ' + drafts.token('me') });
+    expect(drafts.left(false)).toEqual([null, '{}', '{}']);
+  });
+
+  it('keeps the report draft where a session ends by itself', () => {
+    const drafts = draftsOfTwo();
+    TestBed.inject(Store).dispatch(AuthActions.logout(true, 'me'));
+    expect(drafts.left()).toEqual(['{}', '{}', '{}']);
+  });
+
+  it('keeps the report draft at a sign-out that follows an expired session', () => {
+    const drafts = draftsOfTwo();
+    TestBed.inject(Store).dispatch(AuthActions.logout(true, 'me'));
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    // The page shows no account by now, so there is none whose drafts to drop.
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    expect(drafts.left()).toEqual(['{}', '{}', '{}']);
+  });
+
+  it('forgets the ended session where a session is restored', () => {
+    sessionStorage.setItem('auth_ended', 'reader');
+    signInAs('other');
+    expect(sessionStorage.getItem('auth_ended')).toBeNull();
+  });
+
+  it('leaves the page where it is when a later page of Home is refused', fakeAsync(() => {
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(SearchHostComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    const paint = () => {
+      tick(50);
+      fixture.detectChanges();
+      tick(50);
+    };
+    fixture.detectChanges();
+    void TestBed.inject(Router).navigateByUrl('/');
+    paint();
+    const input = host.querySelector<HTMLInputElement>('.search-input')!;
+    input.value = 'Sprite';
+    input.dispatchEvent(new Event('input'));
+    tick(350);
+    const search = () => http.expectOne((r) => r.url === '/api/cards/search');
+    search().flush(Array.from({ length: 60 }, (_, i) => makeCard({ name: 'Sprite ' + i })));
+    paint();
+    const more = host.querySelector<HTMLButtonElement>('.load-more-btn')!;
+    more.click();
+    const scroll = spyOn(Element.prototype, 'scrollIntoView');
+    search().flush(null, failure401);
+    paint();
+    expect(host.querySelector('app-load-error button')?.textContent?.trim()).toBe('Sign in');
+    expect(scroll).not.toHaveBeenCalled();
+    fixture.destroy();
+    host.remove();
+    tick(1200);
+  }));
 
   it('sends a guest to sign in with the address the guard stopped', fakeAsync(() => {
     const router = TestBed.inject(Router);

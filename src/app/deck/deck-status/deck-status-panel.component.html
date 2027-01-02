@@ -3,6 +3,7 @@
     *ngIf="status.state === 'failed'"
     heading="Deck check didn't finish"
     [message]="status.uncheckedNote"
+    [failure]="{ kind: status.uncheckedKind }"
     [focusTarget]="body"
     (action)="retry.emit()"
   />

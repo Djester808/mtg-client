@@ -11,7 +11,7 @@ import {
   PublicCollectionApiService,
   PublicCollectionSummary,
 } from '../../services/public-collection-api.service';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 
 @Component({
@@ -33,7 +33,7 @@ export class PublicCollectionComponent {
   readonly loading = signal(true);
   /** Why saving the setting failed. A failed read is `failed`, with its own panel. */
   readonly error = signal('');
-  readonly failed = signal<{ heading: string; message: string } | null>(null);
+  readonly failed = signal<(LoadFailure & { heading: string }) | null>(null);
   readonly notice = signal('');
   readonly visible = signal(false);
   readonly saving = signal(false);
@@ -72,7 +72,7 @@ export class PublicCollectionComponent {
           error: (err) => {
             this.failed.set({
               heading: "Your sharing setting didn't load",
-              message: loadFailure(err).message,
+              ...loadFailure(err),
             });
             this.loading.set(false);
           },
@@ -95,7 +95,7 @@ export class PublicCollectionComponent {
                     error.status === 404
                       ? 'This collection is private or unavailable'
                       : "Counts didn't load",
-                  message: loadFailure(error).message,
+                  ...loadFailure(error),
                 });
                 return of(null);
               }),

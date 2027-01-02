@@ -4,7 +4,9 @@ import { provideRouter, Router } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpRequest } from '@angular/common/http';
 import { ROOT_EFFECTS_INIT } from '@ngrx/effects';
-import { clearAuth, saveAuth } from '../../services/auth-storage';
+import { Store } from '@ngrx/store';
+import { clearAuth, cookieAccount, saveAuth } from '../../services/auth-storage';
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { AuthEffects } from './auth.effects';
 import { AuthActions } from './auth.actions';
 import { AuthService } from '../../services/auth.service';
@@ -13,8 +15,11 @@ import { OfflineReadCache } from '../../services/offline-read-cache.service';
 describe('AuthEffects', () => {
   let actions$: Observable<unknown>;
   let auth: jasmine.SpyObj<AuthService>;
+  /** The session the page shows; none unless a test signs it in. */
+  let page: { token: string; username: string } | undefined;
 
   beforeEach(() => {
+    page = undefined;
     auth = jasmine.createSpyObj('AuthService', ['login', 'register', 'logout']);
 
     auth.logout.and.returnValue(of(undefined));
@@ -24,6 +29,7 @@ describe('AuthEffects', () => {
         provideRouter([]),
         provideMockActions(() => actions$),
         { provide: AuthService, useValue: auth },
+        { provide: Store, useValue: { select: () => of(page) } },
       ],
     });
 
@@ -108,10 +114,64 @@ describe('AuthEffects', () => {
 
     TestBed.inject(AuthEffects).clearOnLogout$.subscribe();
 
-    expect(auth.logout).toHaveBeenCalledWith('ending-jwt');
+    expect(auth.logout).toHaveBeenCalledWith('ending-jwt', true);
     expect(() => tick()).not.toThrow();
     expect(localStorage.getItem('auth_token')).toBeNull();
   }));
+
+  // Two tabs share storage and the refresh cookie (MtgEngine#1206).
+  describe('sign-out of a page whose account is not the one stored', () => {
+    const jwt = (sub: string, n = '') => 'x.' + btoa(JSON.stringify({ sub })) + '.x' + n;
+    const signOut = (action = AuthActions.logout()) => {
+      actions$ = of(action);
+      TestBed.inject(AuthEffects).clearOnLogout$.subscribe();
+    };
+    beforeEach(() => (page = { token: jwt('ann'), username: 'Ann' }));
+    afterEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+
+    for (const [name, action] of [
+      ['by hand', AuthActions.logout()],
+      ['when its session ran out', AuthActions.logout(true, 'Ann')],
+    ] as const)
+      it(`ends the page’s own session ${name} and leaves the other signed in`, () => {
+        saveAuth(jwt('bob'), 'Bob');
+        spyOn(TestBed.inject(SignInReturn), 'signIn');
+        signOut(action);
+
+        expect(auth.logout).toHaveBeenCalledOnceWith(jwt('ann'), false);
+        expect(localStorage.getItem('auth_token')).toBe(jwt('bob'));
+        expect(cookieAccount()).toBe('bob');
+      });
+
+    it('leaves the cookie of an account whose tab does not remember it', () => {
+      // Bob's sign-in is in his own tab's storage; only the cookie note says so here.
+      localStorage.setItem('auth_cookie_account', 'bob');
+      signOut();
+      expect(auth.logout).toHaveBeenCalledOnceWith(jwt('ann'), false);
+    });
+
+    it('reads the holder from storage for a sign-in that left no cookie note', () => {
+      localStorage.setItem('auth_token', jwt('bob'));
+      signOut();
+      expect(auth.logout).toHaveBeenCalledOnceWith(jwt('ann'), false);
+    });
+
+    it('takes the cookie, and the newer token, when both tabs hold one account', () => {
+      saveAuth(jwt('ann', '2'), 'Ann');
+      signOut();
+      expect(auth.logout).toHaveBeenCalledOnceWith(jwt('ann', '2'), true);
+      expect(localStorage.getItem('auth_token')).toBeNull();
+      expect(cookieAccount()).toBeNull();
+    });
+
+    it('signs out with the page’s token when another tab has cleared storage', () => {
+      signOut();
+      expect(auth.logout).toHaveBeenCalledOnceWith(jwt('ann'), true);
+    });
+  });
 
   // Kept filters go with the session, and with a change of account (MtgEngine#1081).
   for (const [name, action] of [

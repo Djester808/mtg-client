@@ -101,7 +101,7 @@
         inline
         *ngIf="fineTuneState === 'error'"
         heading="AI insight didn't load"
-        [message]="failureReason"
+        [failure]="failure"
         [busy]="retrying"
         [focusTarget]="aiHeader"
         (action)="retry()"

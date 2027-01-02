@@ -15,7 +15,7 @@ import { Subscription } from 'rxjs';
 import { CardHistoryEntryDto, CardHistoryEventType } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
 import { absoluteTime, timeAgo } from '../../utils/time';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /** One entry plus everything the template needs, computed once instead of per binding. */
@@ -62,7 +62,7 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   entries: CardHistoryEntryDto[] = [];
   loading = false;
   failed = false;
-  failureReason = '';
+  failure: LoadFailure | null = null;
 
   /**
    * How long to wait after a change before refetching. The host's store updates
@@ -245,7 +245,7 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
         this.entries = [];
         this.loading = false;
         this.failed = true;
-        this.failureReason = loadFailure(err).message;
+        this.failure = loadFailure(err);
         this.cdr.markForCheck();
       },
     });

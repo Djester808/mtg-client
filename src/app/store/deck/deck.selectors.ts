@@ -8,7 +8,7 @@ export const selectDecks = createSelector(selectDeckState, (s) => s.decks);
 export const selectActiveDeck = createSelector(selectDeckState, withBuildSteps);
 export const selectDeckLoading = createSelector(selectDeckState, (s) => s.loading);
 export const selectDeckError = createSelector(selectDeckState, (s) => s.error);
-export const selectDeckListAdvice = createSelector(selectDeckState, (s) => s.listAdvice);
+export const selectDeckListFailure = createSelector(selectDeckState, (s) => s.listFailure);
 /** The deck list did not load and has nothing on screen (MtgEngine#447). */
 export const selectDeckListLoadFailed = createSelector(selectDeckState, (s) => !!s.listLoadFailed);
 /** The deck that did not load, or null. */

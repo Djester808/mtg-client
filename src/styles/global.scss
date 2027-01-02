@@ -2188,7 +2188,8 @@ app-card-search-panel {
     // Fill the space allocated to Sort when the toolbar wraps on a narrow sheet.
     .tools .sort button.asm-btn[aria-expanded] {
       width: 100%;
-      max-width: 100%;
+      // At its 240 px limit it still ends where the search field ends.
+      margin-left: auto;
     }
     .commander-result .choice .add-result-btn {
       flex: 1;
@@ -6827,5 +6828,22 @@ app-deck-build app-card-search-panel.workspace-panel {
         }
       }
     }
+  }
+}
+
+// Sideways, a binder or a deck list that did not load: the panel has the whole area to stand in
+// the middle of, without the room its cards would keep round them.
+@include short-landscape {
+  :is(app-collection-detail .detail-shell .detail-body .grid-area, app-deck-list .list-content):has(
+    > app-load-error:not([inline], .stale-rows)
+  ) {
+    padding-block: 0;
+  }
+}
+
+// A shared deck's shell is a plain block, so its panel asks for the height itself.
+@include short-landscape {
+  app-forum-detail > .detail-shell.detail-shell > app-load-error:not([inline]) {
+    min-height: calc(100dvh - var(--nav-top));
   }
 }

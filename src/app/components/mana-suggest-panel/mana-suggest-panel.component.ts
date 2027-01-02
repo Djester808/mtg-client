@@ -15,7 +15,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { EMPTY, merge, Subject, Subscription } from 'rxjs';
 import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { isLand } from '../../services/card-grid-filter.service';
 import {
@@ -106,7 +106,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   fineTuneState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
   fineTuneResult: ManaFineTuneDto | null = null;
 
-  failureReason = '';
+  failure: LoadFailure | null = null;
   /** A Try again is out: its panel stays, busy, so focus stays on the button. */
   retrying = false;
 
@@ -154,7 +154,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
             })
             .pipe(
               catchError((err) => {
-                this.failureReason = loadFailure(err, true).message;
+                this.failure = loadFailure(err, true);
                 this.fineTuneState = 'error';
                 this.retrying = false;
                 this.cdr.markForCheck();

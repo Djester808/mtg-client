@@ -4,7 +4,7 @@ import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
-import { saysMore } from '../../utils/http-error.utils';
+import { FailureKind, LoadFailure, saysMore } from '../../utils/http-error.utils';
 import { changesVerdict, unjudged } from './deck-check';
 
 type MetaEdit = Omit<ReturnType<typeof DeckActions.updateDeckMeta>, 'type'>;
@@ -33,9 +33,9 @@ export interface DeckState {
   deletingIds?: string[];
   /** The list did not load and none is on screen: not the same as having no decks. */
   listLoadFailed?: boolean;
-  listAdvice?: string;
+  listFailure?: LoadFailure;
   /** The deck that did not load, so its page says so instead of "Loading…" for ever. */
-  failedDeck?: { id: string; status: number; message?: string } | null;
+  failedDeck?: { id: string; status: number; failure?: LoadFailure } | null;
 }
 
 /** The fields a patch actually sets: undefined means "not sent", never "clear". */
@@ -130,10 +130,27 @@ function awaitCheck(state: DeckState, deckId: string): DeckState {
   return deck.format ? { ...marked, activeDeck: { ...deck, ...unjudged(deck) } } : marked;
 }
 
-function failCheck(state: DeckState, deckId: string, error: string): DeckState {
+function failCheck(
+  state: DeckState,
+  deckId: string,
+  error: string,
+  legalityKind?: 'sign-in',
+): DeckState {
   const deck = state.activeDeck;
   if (deck?.id !== deckId || !deck.format) return state;
-  return { ...state, activeDeck: { ...deck, ...unjudged(deck, 'failed', error) } };
+  return {
+    ...state,
+    activeDeck: { ...deck, ...unjudged(deck, 'failed', error), legalityKind },
+  };
+}
+
+/** Why a read did not load, where its words say more than the panel's own advice. */
+function readFailure(
+  kind: FailureKind,
+  status: number | undefined,
+  message: string,
+): LoadFailure | undefined {
+  return kind === 'sign-in' || saysMore(status) ? { kind, message } : undefined;
 }
 
 /** An answer counts only for the deck as it is on screen, with nothing still being saved. */
@@ -300,17 +317,17 @@ export const deckReducer = createReducer(
     ...state,
     loading: false,
     listLoadFailed: false,
-    listAdvice: undefined,
+    listFailure: undefined,
     decks,
   })),
   // Recorded only with nothing on screen, as for collections: a failed refresh over a loaded
   // list keeps the list, and an empty list that never loaded is not "No decks yet" (#447).
-  on(DeckActions.loadDecksFailure, (state, { error, status }) => ({
+  on(DeckActions.loadDecksFailure, (state, { error, status, kind }) => ({
     ...state,
     loading: false,
     error,
     listLoadFailed: !state.decks.length,
-    listAdvice: saysMore(status) ? error : undefined,
+    listFailure: readFailure(kind, status, error),
   })),
 
   // A retry of the deck that failed keeps its failure until it settles, so the error panel
@@ -336,19 +353,19 @@ export const deckReducer = createReducer(
   }),
   // A deck that never reached the screen did not load; a failed refresh of one that is on
   // screen leaves it there.
-  on(DeckActions.loadDeckFailure, (state, { id, status, error }) => {
+  on(DeckActions.loadDeckFailure, (state, { id, status, error, kind }) => {
+    const failure = readFailure(kind, status, error);
     const next = {
       ...state,
       loading: false,
       error,
-      failedDeck: state.activeDeck
-        ? state.failedDeck
-        : { id, status, ...(saysMore(status) && { message: error }) },
+      failedDeck: state.activeDeck ? state.failedDeck : { id, status, ...(failure && { failure }) },
     };
     if (!next.activeDeck?.legalityCheck) return next;
     // A failed card write is counted as out until a read brings the deck back. This read failed,
     // so drop the count: kept, it would turn away the answer to every "Try again".
-    return failCheck({ ...next, pendingCardUpdates: {} }, id, error);
+    const signIn = kind === 'sign-in' ? kind : undefined;
+    return failCheck({ ...next, pendingCardUpdates: {} }, id, error, signIn);
   }),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({
@@ -393,8 +410,8 @@ export const deckReducer = createReducer(
         }
       : state,
   ),
-  on(DeckActions.refreshLegalityFailure, (state, { deckId, error }) =>
-    answers(state, deckId) ? failCheck(state, deckId, error) : state,
+  on(DeckActions.refreshLegalityFailure, (state, { deckId, error, kind }) =>
+    answers(state, deckId) ? failCheck(state, deckId, error, kind) : state,
   ),
   on(DeckActions.recheckLegality, (state, { deckId }) => awaitCheck(state, deckId)),
   // The cards are being read again, so the verdict on screen may be about other cards.
