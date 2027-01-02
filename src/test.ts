@@ -10,6 +10,7 @@ import { endPress } from './app/utils/held-while-pressed';
 import { hideRunReport, keepPage } from './testing/page-left-clean';
 
 getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
+// A visible browser shows no report during a run: press DEBUG in Karma's page to read it.
 hideRunReport(document, location.pathname);
 
 // TestBed can destroy a fixture after the spec's own afterEach. Its exit copy
@@ -31,13 +32,15 @@ jasmine.getEnv().addReporter({
       history.replaceState({ ...history.state, deckCommander: undefined }, '');
     // A spec that stubs history.back leaves BackEntry waiting for a popstate that never comes.
     dispatchEvent(new PopStateEvent('popstate'));
-    for (const copy of Array.from(document.querySelectorAll('[data-leaving]'))) {
-      const panel = copy.matches('[data-panel]') ? copy : copy.querySelector('[data-panel]')!;
-      const animationName = getComputedStyle(panel).animationName;
-      panel.dispatchEvent(new AnimationEvent('animationend', { animationName }));
+    try {
+      for (const copy of Array.from(document.querySelectorAll('[data-leaving]'))) {
+        const panel = copy.matches('[data-panel]') ? copy : copy.querySelector('[data-panel]')!;
+        const animationName = getComputedStyle(panel).animationName;
+        panel.dispatchEvent(new AnimationEvent('animationend', { animationName }));
+      }
+      if (document.querySelector('[data-leaving]')) throw new Error('Exit copy leaked after spec');
+    } finally {
+      restorePage();
     }
-    const leaked = document.querySelector('[data-leaving]');
-    restorePage();
-    if (leaked) throw new Error('Exit copy leaked after spec');
   },
 });

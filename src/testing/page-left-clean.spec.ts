@@ -33,11 +33,16 @@ describe('The page between two specs (MtgEngine#1215)', () => {
 
   it("starts a fixture at the top of the body: the run's report takes no room", () => {
     if (location.pathname.endsWith('/debug.html')) pending('the debug page shows the report');
-    expect(document.querySelector('.jasmine_html-reporter')).not.toBeNull();
+    // Its own report, as tall as one after failures: only some reporters draw one.
+    const report = document.createElement('div');
+    report.className = 'jasmine_html-reporter';
+    report.style.height = '800px';
+    document.body.prepend(report);
     const fixture = document.body.appendChild(document.createElement('div'));
     document.body.scrollTop = 0;
     const { top } = fixture.getBoundingClientRect();
     fixture.remove();
+    report.remove();
 
     expect(top).toBe(0);
   });
