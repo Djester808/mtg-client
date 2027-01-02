@@ -41,7 +41,10 @@ export class NeedsConnectionDirective {
   @Input() keepOnOffline = false;
   /** The control's own tooltip, shown whenever the connection is not the reason. */
   @Input() title: string | null = null;
-  /** The control's own description: the reason is added to it, never put in its place. */
+  /**
+   * The control's own description: the reason is added to it, never put in its place. Only a
+   * static `aria-describedby` is read; a bound one is not.
+   */
   private readonly description: string | null =
     inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.getAttribute('aria-describedby');
 

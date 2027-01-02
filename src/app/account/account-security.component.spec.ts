@@ -212,6 +212,30 @@ describe('Account management screens', () => {
       fixture.nativeElement.remove();
     });
 
+    it('does not bring a second signed-out device back when an older read lands late', () => {
+      const three = ['here', 'there', 'last'].map((id) => session(id, 'x', id === 'here'));
+      api.sessions.and.returnValue(of(three));
+      render();
+      const buttons = () =>
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+          '.account-session button',
+        );
+      api.revoke.and.returnValue(of(undefined));
+      const older = new Subject<typeof three>();
+      api.sessions.and.returnValue(older);
+      buttons()[1].click();
+      fixture.detectChanges();
+      api.sessions.and.returnValue(new Subject());
+      buttons()[1].click();
+      fixture.detectChanges();
+      expect(buttons().length).toBe(1);
+      // The read asked for after the first sign-out: it still names the second device.
+      older.next([three[0], three[2]]);
+      older.complete();
+      fixture.detectChanges();
+      expect(buttons().length).toBe(1);
+    });
+
     it('switches every action off when the connection is lost, and says so in a window', () => {
       api.sessions.and.returnValue(of([session('here', 'x', true), session('there', 'x', false)]));
       render();

@@ -69,6 +69,7 @@ export class AccountSecurityComponent implements OnInit {
   /** The address was not verified when the page opened: its row stays until the next visit. */
   readonly verification = signal(false);
 
+  private reads = 0;
   private readonly api = inject(AccountApiService);
   private readonly cdr = inject(ChangeDetectorRef);
   /** The banner's link was followed and its target has not been focused yet. */
@@ -96,8 +97,11 @@ export class AccountSecurityComponent implements OnInit {
     this.error.set('');
     // A retry keeps the panel, busy, so focus stays on its button.
     if (!retrying) this.loadReason.set(null);
+    // Only the newest read counts: an older one may name a device signed out since.
+    const read = ++this.reads;
     forkJoin({ account: this.api.get(), sessions: this.api.sessions() }).subscribe({
       next: ({ account, sessions }) => {
+        if (read !== this.reads) return;
         if (!account.emailVerified) this.verification.set(true);
         this.account.set(account);
         this.sessions.set(sessions);
@@ -105,6 +109,7 @@ export class AccountSecurityComponent implements OnInit {
         this.loading.set(false);
       },
       error: (error) => {
+        if (read !== this.reads) return;
         // A reload over a shown account keeps it and says so in a line.
         if (this.account())
           this.error.set(describeHttpError(error, 'Account settings could not load.'));

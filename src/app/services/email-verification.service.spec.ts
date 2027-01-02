@@ -78,6 +78,71 @@ describe('EmailVerificationService', () => {
     expect(service.status()).toBe('unverified');
   }));
 
+  describe('when the page changes hands', () => {
+    const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub, session: sub + '-1' }))}.s`;
+    const ANN = { ...ACCOUNT, email: 'ann@example.test' };
+    const BOB = { ...ACCOUNT, email: 'bob@example.test' };
+    const signIn = (sub: string | null) => store.setState({ auth: { token: sub && jwt(sub) } });
+    const WAIT = { sent: true, retryAfterSeconds: 60 };
+    const resend = () => http.expectOne('/api/account/verify-email/resend');
+
+    function annSignedIn() {
+      const service = start(jwt('ann'));
+      http.expectOne('/api/account').flush(ANN);
+      return service;
+    }
+
+    it('does not hand Ann’s wait for a code to Bob after a sign-out', () => {
+      const service = annSignedIn();
+      service.resend().subscribe();
+      resend().flush(WAIT);
+      expect(service.resendWait()).toBe(60);
+      signIn(null);
+      signIn('bob');
+      http.expectOne('/api/account').flush(BOB);
+      expect(service.resendWait()).toBe(0);
+    });
+
+    it('does not hand Ann’s wait to Bob who signs in over her', () => {
+      const service = annSignedIn();
+      service.resend().subscribe();
+      resend().flush(WAIT);
+      signIn('bob');
+      http.match('/api/account');
+      expect(service.resendWait()).toBe(0);
+    });
+
+    it('does not give Bob a wait from Ann’s late answer', () => {
+      const service = annSignedIn();
+      service.resend().subscribe();
+      const late = resend();
+      signIn(null);
+      signIn('bob');
+      http.expectOne('/api/account').flush(BOB);
+      late.flush(WAIT);
+      expect(service.resendWait()).toBe(0);
+    });
+
+    it('drops Ann’s details when Bob signs in over her, and reads his', () => {
+      const service = annSignedIn();
+      signIn('bob');
+      expect(service.account()).toBeNull();
+      http.expectOne('/api/account').flush(BOB);
+      expect(service.account()?.email).toBe('bob@example.test');
+    });
+
+    it('does not fill Bob’s page from a late answer for Ann', () => {
+      const service = start(jwt('ann'));
+      const late = http.expectOne('/api/account');
+      signIn('bob');
+      const his = http.match('/api/account');
+      late.flush(ANN);
+      expect(service.account()).toBeNull();
+      his.forEach((read) => read.flush(BOB));
+      expect(service.account()?.email).toBe('bob@example.test');
+    });
+  });
+
   it('takes the verified state from the server after a code is accepted, not from the 204', fakeAsync(() => {
     const service = start('jwt');
     tick();
