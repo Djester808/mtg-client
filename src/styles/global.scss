@@ -6840,3 +6840,10 @@ app-deck-build app-card-search-panel.workspace-panel {
     padding-block: 0;
   }
 }
+
+// A shared deck's shell is a plain block, so its panel asks for the height itself.
+@include short-landscape {
+  app-forum-detail > .detail-shell.detail-shell > app-load-error:not([inline]) {
+    min-height: calc(100dvh - var(--nav-top));
+  }
+}
