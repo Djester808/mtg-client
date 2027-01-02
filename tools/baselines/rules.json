@@ -21,7 +21,7 @@
     "src/app/explore/explore.component.fields.scss": 2
   },
   "viewport": {
-    "playwright/account-fields.spec.ts": 3,
+    "playwright/account-fields.spec.ts": 2,
     "playwright/build-header.spec.ts": 1,
     "playwright/card-modal-compact-bar.spec.ts": 5,
     "playwright/collection-group-heading.spec.ts": 1,
