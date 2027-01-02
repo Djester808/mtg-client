@@ -3,7 +3,7 @@
   <h2 #heading id="devices-title" tabindex="-1">Signed-in devices</h2>
   <p class="account-notice" role="status">{{ notice() }}</p>
   <p class="account-error" role="alert">{{ error() }}</p>
-  @for (device of devices; track device.session.id) {
+  @for (device of devices(); track device.session.id) {
     <div class="account-row account-session">
       <div class="account-text">
         <strong>{{ device.name }}</strong>
@@ -21,7 +21,8 @@
         [attr.aria-busy]="sending() === device.session.id || null"
         [offButFocusable]="!!sending()"
         [appNeedsConnection]="false"
-        (click)="revoke(device, heading)"
+        #row
+        (click)="revoke(device, row, heading)"
       >
         Sign out
       </button>

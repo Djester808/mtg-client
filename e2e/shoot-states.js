@@ -237,6 +237,9 @@ async function trySignIn(d) {
   if (!username || !password) return false;
   try { await ensureSignedIn(d); return true; } catch { return false; }
 }
+// Answers the account read as an unverified account would, for the window that only it has.
+const UNVERIFIED_ACCOUNT = `(()=>{const read=window.fetch;window.fetch=async function(input,init){const response=await read.apply(this,arguments);const url=String(input?.url??input);if(!response.ok||!/\\/api\\/account(\\?|$)/.test(url))return response;const account=await response.clone().json();return new Response(JSON.stringify({...account,emailVerified:false}),{status:response.status,headers:response.headers});};})();`;
+
 const STATES = [
   { id: 'card-prices', label: 'Card prices', root: 'app-card-prices-panel', async drive(d) {
     await STATES.find(state => state.id === 'card-modal').drive(d);
@@ -1016,25 +1019,36 @@ const STATES = [
     },
   },
   // The windows of Account & security (MtgEngine#1200). Nothing is typed or sent. The code
-  // window needs an unverified account; playwright/account-security.spec.ts measures it.
+  // window needs an unverified account, so the page is told its account is one.
   ...[
     ['username', '.change-username', 'app-username-dialog .account-panel'],
     ['password', '.change-password', 'app-password-dialog .account-panel'],
     ['email', '.change-email', 'app-email-dialog .account-panel'],
+    ['code', '.enter-code', 'app-code-dialog .account-panel', UNVERIFIED_ACCOUNT],
     ['delete', '.delete-account', 'app-delete-dialog .account-panel'],
-  ].map(([id, opener]) => ({
+  ].map(([id, opener, , fake]) => ({
     id: 'account-window-' + id,
     label: 'Account & security — ' + id + ' window',
     // The window is moved to the body, so its overlay is the root, not its host.
     root: '.account-overlay',
     async drive(d) {
       await ensureSignedIn(d);
-      await d.get(baseUrl + '/account/security');
-      const button = await d.wait(until.elementLocated(By.css(opener)), 15000);
-      await sleep(800);
-      await d.executeScript('arguments[0].click()', button);
-      await d.wait(until.elementLocated(By.css('.account-panel-body')), 5000);
-      await sleep(600);
+      // Run in the next page before the app loads, and taken back so no later state gets it.
+      const added =
+        fake &&
+        (await d.sendAndGetDevToolsCommand('Page.addScriptToEvaluateOnNewDocument', {
+          source: fake,
+        }));
+      try {
+        await d.get(baseUrl + '/account/security');
+        const button = await d.wait(until.elementLocated(By.css(opener)), 15000);
+        await sleep(800);
+        await d.executeScript('arguments[0].click()', button);
+        await d.wait(until.elementLocated(By.css('.account-panel-body')), 5000);
+        await sleep(600);
+      } finally {
+        if (added) await d.sendDevToolsCommand('Page.removeScriptToEvaluateOnNewDocument', added);
+      }
     },
   })),
 

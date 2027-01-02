@@ -75,6 +75,21 @@ describe('What others can see (MtgEngine#1200)', () => {
     expect(checked('collection-summary')).toBe('true');
   });
 
+  it('keeps focus on the switch through a save, so its new state is what gets read', () => {
+    document.body.append(fixture.nativeElement);
+    load();
+    const button = q<HTMLButtonElement>('#deck-privacy');
+    button.focus();
+    press('deck-privacy');
+    expect(document.activeElement).toBe(button);
+    expect(button.disabled).toBeFalse();
+    expect(checked('deck-privacy')).toBe('false');
+    http.expectOne(DECKS).flush({ hideProfileDecks: true });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(button);
+    fixture.nativeElement.remove();
+  });
+
   it('says which setting did not load and reads it again', () => {
     http.expectOne(DECKS).flush({}, { status: 500, statusText: 'Down' });
     http.expectOne(COLLECTION).flush({}, { status: 500, statusText: 'Down' });
@@ -86,6 +101,30 @@ describe('What others can see (MtgEngine#1200)', () => {
     load(false, false);
     expect(text()).not.toContain("didn't load");
     expect(checked('deck-privacy')).toBe('true');
+  });
+
+  it('reads a setting again from its Try again button and puts focus on the switch', async () => {
+    document.body.append(fixture.nativeElement);
+    http.expectOne(DECKS).flush({}, { status: 500, statusText: 'Down' });
+    http.expectOne(COLLECTION).flush({ public: false });
+    fixture.detectChanges();
+    const again = q<HTMLButtonElement>('app-load-error button');
+    again.focus();
+    again.click();
+    fixture.detectChanges();
+    http.expectOne(DECKS).flush({ hideProfileDecks: false });
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(q('#deck-privacy'));
+    fixture.nativeElement.remove();
+  });
+
+  it('ties each switch to the words that say what it covers', () => {
+    load();
+    expect(q('#deck-privacy').getAttribute('aria-describedby')).toBe('decks-about');
+    expect(q('#collection-summary').getAttribute('aria-describedby')).toBe('collection-about');
+    expect(q('#decks-about').textContent).toContain('Deck lists');
+    expect(q('#collection-about').textContent).toContain('Counts by color');
   });
 
   it('links to what is shared', () => {

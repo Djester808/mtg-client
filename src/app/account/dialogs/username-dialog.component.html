@@ -1,12 +1,13 @@
 <app-account-dialog
   heading="Change username"
   submitLabel="Change username"
+  leadId="username-lead"
   [busy]="busy()"
   [message]="faults.formText()"
   (submitted)="submit()"
   (closed)="closed.emit()"
 >
-  <p class="account-lead">
+  <p id="username-lead" class="account-lead">
     You sign in with it, and it is in your profile link. Old links stop working. You can change it
     once every 30 days. You will be signed out on every device.
   </p>

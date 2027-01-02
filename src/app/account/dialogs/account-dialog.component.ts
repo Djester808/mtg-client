@@ -35,6 +35,11 @@ let nextId = 0;
 export class AccountDialogComponent implements OnInit, OnDestroy {
   @Input({ required: true }) heading = '';
   @Input({ required: true }) submitLabel = '';
+  /**
+   * The id of the projected lead. Focus goes straight to a field, so the window has to be
+   * described by its warning, or a screen reader is never given it.
+   */
+  @Input({ required: true }) leadId = '';
   /** `danger` paints the button red: it cannot be taken back. */
   @Input() tone: 'primary' | 'danger' = 'primary';
   @Input() busy = false;

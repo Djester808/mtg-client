@@ -41,6 +41,7 @@ export class CodeDialogComponent extends AccountForm {
     super();
     this.watch(this.code);
     inject(DestroyRef).onDestroy(() => this.stopTimer());
+    this.countDown(this.verification.resendWait());
   }
 
   resend(): void {

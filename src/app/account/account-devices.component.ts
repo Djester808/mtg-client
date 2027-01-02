@@ -30,15 +30,14 @@ interface Device {
 })
 export class AccountDevicesComponent {
   @Input({ required: true }) set sessions(sessions: AccountSession[]) {
-    this.devices = sessions.map((session) => ({
-      session,
-      name: deviceName(session.deviceLabel),
-    }));
+    this.devices.set(
+      sessions.map((session) => ({ session, name: deviceName(session.deviceLabel) })),
+    );
   }
   /** A device was signed out: the list has to be read again. */
   @Output() readonly changed = new EventEmitter<void>();
 
-  devices: Device[] = [];
+  readonly devices = signal<Device[]>([]);
   private readonly api = inject(AccountApiService);
   private readonly signOut = inject(SignOutService);
   /** The session id being signed out, or 'all'. */
@@ -46,13 +45,16 @@ export class AccountDevicesComponent {
   readonly notice = signal('');
   readonly error = signal('');
 
-  revoke({ session }: Device, heading: HTMLElement): void {
+  revoke({ session }: Device, button: HTMLElement, heading: HTMLElement): void {
     const asked = this.signOut.asked();
     this.send(session.id, this.api.revoke(session.id), () => {
       if (session.current) this.signOut.after(asked, 'You signed out.');
       else {
-        // The row, and the button in it, goes with the next read.
-        heading.focus();
+        // The row goes at once, so it cannot be pressed again; its button goes with it.
+        const next = button.closest('.account-session')?.nextElementSibling;
+        const row = next?.classList.contains('account-session') ? next : null;
+        (row?.querySelector<HTMLElement>('button') ?? heading).focus();
+        this.devices.update((all) => all.filter((d) => d.session.id !== session.id));
         this.notice.set('Device signed out.');
         this.changed.emit();
       }

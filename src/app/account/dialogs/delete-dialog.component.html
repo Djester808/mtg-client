@@ -2,12 +2,13 @@
   heading="Delete account"
   submitLabel="Delete my account"
   tone="danger"
+  leadId="delete-lead"
   [busy]="busy()"
   [message]="faults.formText()"
   (submitted)="submit()"
   (closed)="closed.emit()"
 >
-  <p class="account-lead">
+  <p id="delete-lead" class="account-lead">
     This permanently removes your collections, decks, profile and forum contributions. Shared game
     history may remain. This cannot be undone.
   </p>

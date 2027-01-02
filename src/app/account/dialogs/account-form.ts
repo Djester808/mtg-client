@@ -25,9 +25,18 @@ export class Field {
     return this.control.valid && this.extra(this.control.value);
   }
 
-  /** The field as {@link FieldFaults} reads it. */
-  get typed() {
-    return { touched: this.control.touched, invalid: !this.ok, value: this.control.value };
+  // With `invalid` and `value`, the field is what {@link FieldFaults} reads: the template asks
+  // on every check, so nothing is built to answer it.
+  get touched(): boolean {
+    return this.control.touched;
+  }
+
+  get invalid(): boolean {
+    return !this.ok;
+  }
+
+  get value(): string {
+    return this.control.value;
   }
 }
 
@@ -56,14 +65,14 @@ export abstract class AccountForm {
   }
 
   error(field: Field): string | null {
-    const said = this.faults.text(field.id, field.typed, field.rule);
+    const said = this.faults.text(field.id, field, field.rule);
     if (said) return said;
     if (!this.attempted() || field.ok) return null;
     return field.control.value ? field.rule : field.missing;
   }
 
   bad(field: Field): true | null {
-    return this.faults.bad(field.id, field.typed) || (this.attempted() && !field.ok) || null;
+    return this.faults.bad(field.id, field) || (this.attempted() && !field.ok) || null;
   }
 
   submit(): void {

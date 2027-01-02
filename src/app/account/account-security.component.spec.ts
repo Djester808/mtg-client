@@ -6,6 +6,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { IntroState } from '../shared/intro-state';
+import { ToastService } from '../services/toast.service';
 import { AccountSecurityComponent } from './account-security.component';
 import { AccountRecoveryComponent } from './account-recovery.component';
 import { AccountApiService } from '../services/account-api.service';
@@ -168,6 +169,73 @@ describe('Account management screens', () => {
       await tick();
       expect(document.activeElement).toBe(q('.enter-code'));
       fixture.nativeElement.remove();
+    });
+
+    it('takes a signed-out device off the list at once, and focus goes to the next one', () => {
+      const three = ['here', 'there', 'last'].map((id) => session(id, 'x', id === 'here'));
+      api.sessions.and.returnValue(of(three));
+      render();
+      document.body.append(fixture.nativeElement);
+      const buttons = () =>
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+            '.account-session button',
+          ),
+        );
+      const answer = new Subject<undefined>();
+      // A request is one subscription: that is what reaches the server.
+      let sent = 0;
+      api.revoke.and.returnValue(
+        new Observable<undefined>((subscriber) => {
+          sent++;
+          return answer.subscribe(subscriber);
+        }),
+      );
+      // The read that follows never comes back: the list must not wait for it.
+      api.sessions.and.returnValue(new Subject());
+
+      const [, there, last] = buttons();
+      there.click();
+      fixture.detectChanges();
+      there.click();
+      expect(sent).toBe(1);
+      answer.next(undefined);
+      fixture.detectChanges();
+      expect(buttons().length).toBe(2);
+      expect(document.activeElement).toBe(last);
+
+      last.click();
+      answer.next(undefined);
+      fixture.detectChanges();
+      expect(buttons().length).toBe(1);
+      expect(document.activeElement).toBe(q('#devices-title'));
+      fixture.nativeElement.remove();
+    });
+
+    it('switches every action off when the connection is lost, and says so in a window', () => {
+      api.sessions.and.returnValue(of([session('here', 'x', true), session('there', 'x', false)]));
+      render();
+      const actions = () =>
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>(
+            'section button',
+          ),
+        );
+      // Three rows, the code, two switches, two devices and all of them, and delete.
+      expect(actions().length).toBe(10);
+      press('.change-password');
+      const toasts = TestBed.inject(ToastService);
+      toasts.setStatus('You’re offline.');
+      fixture.detectChanges();
+      for (const button of actions())
+        expect(button.disabled)
+          .withContext(button.getAttribute('aria-label') ?? button.textContent!.trim())
+          .toBeTrue();
+      expect(document.querySelector('.account-panel-message')!.textContent).toContain(
+        'No connection. What you typed is kept.',
+      );
+      expect(document.querySelector<HTMLButtonElement>('.account-submit')!.disabled).toBeTrue();
+      toasts.setStatus(null);
     });
 
     it('names each device, says which is this one and signs one out', () => {

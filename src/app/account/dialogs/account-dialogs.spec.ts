@@ -139,6 +139,14 @@ describe('account windows', () => {
         }
       });
 
+      it(`${what}: gives a screen reader its warning as the window's description`, () => {
+        open(component, inputs);
+        http.match('/api/account');
+        const about = q('[role=dialog]').getAttribute('aria-describedby');
+        expect(about).withContext('tied').toBeTruthy();
+        expect(q(`#${about}`)).toBe(q('.account-lead'));
+      });
+
       it(`${what}: marks the first empty field on a press and sends nothing`, () => {
         open(component, inputs);
         http.match('/api/account');
@@ -150,6 +158,20 @@ describe('account windows', () => {
         http.expectNone((r) => r.method !== 'GET');
       });
     }
+  });
+
+  it('stays open when Back is pressed while a change is being sent', () => {
+    open(PasswordDialogComponent);
+    type('current-password', 'fixture-old');
+    type('new-password', 'fixture-new-1');
+    press();
+    // Back has left the window's history entry.
+    history.replaceState({}, '');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(closed).toBe(0);
+    expect(history.state?.accountDialog).withContext('the entry is taken again').toBeTrue();
+    http.expectOne('/api/account/password').flush(null);
+    history.replaceState({}, '');
   });
 
   describe('change password', () => {
@@ -485,6 +507,21 @@ describe('account windows', () => {
       fixture.destroy();
       tick(60_000);
       expect(component.retryIn()).toBe(60);
+    }));
+
+    it('goes on counting when the window is closed and opened again', fakeAsync(() => {
+      start();
+      press('.verification-resend');
+      http
+        .expectOne('/api/account/verify-email/resend')
+        .flush({ sent: true, retryAfterSeconds: 60 });
+      fixture.destroy();
+      tick(5000);
+      start();
+      expect(resend().textContent!.trim()).toBe('Send new code in 55 s');
+      press('.verification-resend');
+      http.expectNone('/api/account/verify-email/resend');
+      discardPeriodicTasks();
     }));
 
     it('says so when a new code could not be sent, and can be pressed again', () => {

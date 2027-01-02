@@ -26,6 +26,8 @@ export class EmailVerificationService {
   });
   /** The shell banner was put away for this session; the status itself is unchanged. */
   readonly bannerDismissed = signal(false);
+  /** When the server will send another code. It outlives the window that asked. */
+  private nextCodeAt = 0;
 
   constructor() {
     inject(Store)
@@ -68,7 +70,16 @@ export class EmailVerificationService {
   }
 
   resend() {
-    return this.api.resend();
+    return this.api.resend().pipe(
+      tap(({ retryAfterSeconds }) => {
+        this.nextCodeAt = Date.now() + retryAfterSeconds * 1000;
+      }),
+    );
+  }
+
+  /** Seconds still to wait before another code can be asked for. */
+  resendWait(): number {
+    return Math.max(0, Math.ceil((this.nextCodeAt - Date.now()) / 1000));
   }
 
   dismissBanner() {
@@ -79,5 +90,6 @@ export class EmailVerificationService {
     this.account.set(null);
     this.loadFailed.set(false);
     this.bannerDismissed.set(false);
+    this.nextCodeAt = 0;
   }
 }

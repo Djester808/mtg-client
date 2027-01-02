@@ -1,12 +1,13 @@
 <app-account-dialog
   heading="Change email"
   submitLabel="Change email"
+  leadId="email-lead"
   [busy]="busy()"
   [message]="faults.formText()"
   (submitted)="submit()"
   (closed)="closed.emit()"
 >
-  <p class="account-lead">
+  <p id="email-lead" class="account-lead">
     You will be signed out on every device. We send a code to the new address to verify it.
   </p>
   <div class="field-group">

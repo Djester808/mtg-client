@@ -1,12 +1,13 @@
 <app-account-dialog
   heading="Verify your email"
   submitLabel="Verify email"
+  leadId="code-lead"
   [busy]="busy()"
   [message]="faults.formText()"
   (submitted)="submit()"
   (closed)="closed.emit()"
 >
-  <p class="account-lead">
+  <p id="code-lead" class="account-lead">
     Enter the six-digit code we sent to <strong>{{ email }}</strong
     >. It works for 10 minutes.
   </p>
