@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 
@@ -131,6 +132,34 @@
     .empty-icon {
       display: none;
     }
+  }
+}
+
+// A page's button stands further from the words than they stand from each other: 16 px.
+:host:not([inline]) .le-actions {
+  margin-top: 8px;
+}
+
+// In a short window it is 12 px. Sideways, the panel takes its area and stands in the middle of
+// it, and starts at the top where it does not fit. A line over a list that is still shown stays
+// as small as it is.
+@include short {
+  :host:not([inline]) {
+    gap: 12px;
+
+    .le-actions {
+      margin-top: 0;
+    }
+  }
+}
+
+@include short-landscape {
+  :host:not([inline]):not(.stale-rows) {
+    flex: 1 0 auto;
+    min-height: 100%;
+    box-sizing: border-box;
+    justify-content: safe center;
+    padding-block: 12px;
   }
 }
 

@@ -42,6 +42,38 @@ export async function panelInView(page: Page, info: TestInfo, name: string, butt
         const box = (await rail.boundingBox())!;
         expect(box.y + box.height, where + ': rail bottom').toBeGreaterThanOrEqual(size.height - 1);
       }
+      // Gaps: 8 px from heading to sentence, 16 px to the button, 12 px in a short window.
+      // Sideways, the panel stands in the middle of its area, or starts 12 px under its top.
+      const { gaps, centre } = await panel.evaluate((el) => {
+        const box = (s: string) => el.querySelector(s)?.getBoundingClientRect();
+        const title = box('.empty-title')!;
+        const sub = box('.empty-sub');
+        const text = box('.le-text')!;
+        const actions = box('.le-actions')!;
+        const icon = box('.empty-icon');
+        const top = icon?.height ? icon.top : text.top;
+        const rail = document
+          .querySelector('.detail-shell > .detail-header')
+          ?.getBoundingClientRect();
+        const areaTop = el.closest('.list-content, .detail-shell')!.getBoundingClientRect().top;
+        const areaLeft = rail && rail.right < actions.left ? rail.right : 0;
+        const fits = actions.bottom - top + 24 <= innerHeight - areaTop;
+        return {
+          gaps: [sub ? sub.top - title.bottom : 8, actions.top - text.bottom].map(Math.round),
+          centre: fits
+            ? [
+                (actions.left + actions.right) / 2 -
+                  (areaLeft + document.documentElement.clientWidth) / 2,
+                (top + actions.bottom) / 2 - (areaTop + innerHeight) / 2,
+              ]
+            : [0, top - areaTop - 12],
+        };
+      });
+      expect(gaps, where + ': gaps').toEqual([8, size.height <= 540 ? 12 : 16]);
+      if (info.project.name === 'phone-landscape') {
+        expect(Math.abs(centre[0]), where + ': off centre across').toBeLessThanOrEqual(2);
+        expect(Math.abs(centre[1]), where + ': off centre down').toBeLessThanOrEqual(2);
+      }
       await action.scrollIntoViewIfNeeded();
       await expect(action, where).toBeInViewport({ ratio: 1 });
     }

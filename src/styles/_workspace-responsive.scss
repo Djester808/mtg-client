@@ -617,6 +617,11 @@ $board-full-names: 1100px;
     app-deck-detail > .detail-shell.detail-shell.has-load-error {
       // The body also gave the rail its height.
       min-height: calc(100dvh - var(--nav-top));
+      // The panel has the cards' whole column, to stand in its middle.
+      > app-load-error {
+        grid-row: 1 / span 2;
+        align-self: stretch;
+      }
       > .detail-body {
         display: none;
       }

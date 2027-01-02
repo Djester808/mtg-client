@@ -882,6 +882,13 @@ app-card-grid-filters.cgf-covering .cgf-group {
   }
 }
 
+// Sideways, a post that did not load has the screen under the navbar, to stand in its middle.
+@include short-landscape {
+  .detail-shell > app-load-error:not([inline]) {
+    min-height: calc(100dvh - var(--nav-top));
+  }
+}
+
 // ---- Loading ----
 
 .loading-state {
